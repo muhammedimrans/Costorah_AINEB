@@ -1,0 +1,24 @@
+{
+  "gw_id": "gw-1",
+  "iss": "idp.example",
+  "aud": "gw.example",
+  "tenant": "acme",
+  "listen": "0.0.0.0:8443",
+  "admin_listen": "127.0.0.1:8444",
+  "upstream": "10.0.0.5:9000",
+  "service_keys": [ { "kid": 1, "pubkey": "<64 hex chars: identity service public key>" } ],
+  "approvers": [ { "name": "alice-device", "pubkey": "<64 hex chars: approver public key>" } ],
+  "revocation": { "ra_addr": "10.0.0.6:7000", "ra_pubkey": "<64 hex chars: revocation authority public key>", "stale_ms": 3000 },
+  "allow_no_revocation": false,
+  "routes": [
+    { "prefix": "/web",   "methods": ["GET"], "effect": "read", "response_untrusted": true },
+    { "prefix": "/files", "methods": ["GET"], "effect": "read", "response_sensitive": true, "plant_canary": true },
+    { "prefix": "/ext",   "effect": "write_reversible" },
+    { "prefix": "/pay",   "effect": "money" }
+  ],
+  "limits": { "max_body": 1048576, "max_conns": 512, "per_agent_rps": 50 },
+  "audit_dir": "/var/lib/aineb/audit",
+  "secrets_dir": "/etc/aineb/secrets",
+  "checkpoint_every": 50,
+  "verbose_errors": false
+}

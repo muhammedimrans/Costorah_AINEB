@@ -1,0 +1,747 @@
+{
+  "checks": [
+    {
+      "group": "auth",
+      "id": "G1",
+      "label": "valid signed request is forwarded and answered",
+      "observed": "200 hello",
+      "ok": true
+    },
+    {
+      "group": "auth",
+      "id": "G1b",
+      "label": "upstream is told who is calling (agent, human)",
+      "observed": "",
+      "ok": true
+    },
+    {
+      "group": "auth",
+      "id": "G1c",
+      "label": "no credentials leak to the upstream",
+      "observed": "[]",
+      "ok": true
+    },
+    {
+      "group": "auth",
+      "id": "G2",
+      "label": "request without credentials: 401, upstream untouched",
+      "observed": "401",
+      "ok": true
+    },
+    {
+      "group": "auth",
+      "id": "G2b",
+      "label": "401 body reveals no reason (verbose errors off)",
+      "observed": "{\"error\":\"unauthorized\"}",
+      "ok": true
+    },
+    {
+      "group": "auth",
+      "id": "G3",
+      "label": "token forged with a non-service key: 401",
+      "observed": "401",
+      "ok": true
+    },
+    {
+      "group": "auth",
+      "id": "G4",
+      "label": "stolen token without the agent's key: 401",
+      "observed": "401",
+      "ok": true
+    },
+    {
+      "group": "auth",
+      "id": "G5",
+      "label": "byte-for-byte replay on a new connection: first 200, second 401, upstream hit once",
+      "observed": "200 then 401",
+      "ok": true
+    },
+    {
+      "group": "auth",
+      "id": "G6",
+      "label": "body changed after signing: 401",
+      "observed": "401",
+      "ok": true
+    },
+    {
+      "group": "auth",
+      "id": "G7",
+      "label": "signed headers replayed on a different path: 401",
+      "observed": "401",
+      "ok": true
+    },
+    {
+      "group": "auth",
+      "id": "G8a",
+      "label": "expired token: 401",
+      "observed": "401",
+      "ok": true
+    },
+    {
+      "group": "auth",
+      "id": "G8b",
+      "label": "token for another audience: 401",
+      "observed": "401",
+      "ok": true
+    },
+    {
+      "group": "auth",
+      "id": "G8c",
+      "label": "token for another tenant: 401",
+      "observed": "401",
+      "ok": true
+    },
+    {
+      "group": "auth",
+      "id": "G11",
+      "label": "a (signed) identity containing CR/LF cannot inject headers upstream: 401, nothing forwarded",
+      "observed": "401",
+      "ok": true
+    },
+    {
+      "group": "auth",
+      "id": "G9",
+      "label": "a keep-alive connection cannot switch identity: second agent gets 401 and the connection closes",
+      "observed": "",
+      "ok": true
+    },
+    {
+      "group": "auth",
+      "id": "G10",
+      "label": "verbose mode (debug only) names the reason",
+      "observed": "{\"code\":\"Expired\",\"error\":\"unauthorized\"}",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "R1",
+      "label": "unknown path: 404, upstream untouched (default deny)",
+      "observed": "404",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "R2",
+      "label": "method not allowed on a route: 404",
+      "observed": "404",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "R3a",
+      "label": "dangerous path /web/../admin rejected before routing",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "R3b",
+      "label": "dangerous path /web/%2e%2e/admin rejected before routing",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "R3c",
+      "label": "dangerous path //web/x rejected before routing",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "R3d",
+      "label": "dangerous path /web/%2E%2e/x rejected before routing",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "R3e",
+      "label": "dangerous path /web/a%2fb rejected before routing",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "R3f",
+      "label": "dangerous path /web/%00 rejected before routing",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H1",
+      "label": "Content-Length + Transfer-Encoding (classic smuggling): 400 and connection closed",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H2",
+      "label": "two Content-Length headers: 400 and connection closed",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H3",
+      "label": "bare LF line endings: 400 and connection closed",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H4",
+      "label": "obsolete header folding: 400 and connection closed",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H5",
+      "label": "absolute-form request target: 400 and connection closed",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H6",
+      "label": "HTTP/1.0: 400 and connection closed",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H7",
+      "label": "two Host headers: 400 and connection closed",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H8",
+      "label": "no Host header: 400 and connection closed",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H9",
+      "label": "20 KB header line: 431 and connection closed",
+      "observed": "431",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H10",
+      "label": "declared body of 2 MB (limit 64 KB): 413 and connection closed",
+      "observed": "413",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H11",
+      "label": "Content-Length: +5: 400 and connection closed",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H12",
+      "label": "Expect: 100-continue: 400 and connection closed",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H13",
+      "label": "method TRACE: 400 and connection closed",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H14",
+      "label": "NUL byte in a header value: 400 and connection closed",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H15",
+      "label": "binary garbage: 400 and connection closed",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H16",
+      "label": "HTTP/2 prior-knowledge preface: 400 and connection closed",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H17",
+      "label": "header name with a space: 400 and connection closed",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H21",
+      "label": "three 6 KB header lines (block over 16 KB): 431 and connection closed",
+      "observed": "431",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H22",
+      "label": "100 small headers (limit 64): 431 and connection closed",
+      "observed": "431",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H18",
+      "label": "Upgrade header: 400 and connection closed",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H19",
+      "label": "slowloris (partial request, then silence) cut off with 408 by the header timeout",
+      "observed": "Some(408) after 808.716513ms",
+      "ok": true
+    },
+    {
+      "group": "http",
+      "id": "H20",
+      "label": "pipelined unauthenticated requests: both answered 401, nothing reaches the upstream",
+      "observed": "",
+      "ok": true
+    },
+    {
+      "group": "revocation",
+      "id": "V0",
+      "label": "three agents hold open keep-alive connections",
+      "observed": "3",
+      "ok": true
+    },
+    {
+      "group": "revocation",
+      "id": "V1",
+      "label": "agent revoked: its OPEN connection is cut off by the gateway",
+      "observed": "0 ms",
+      "ok": true
+    },
+    {
+      "group": "revocation",
+      "id": "V1b",
+      "label": "its connection is unregistered",
+      "observed": "2",
+      "ok": true
+    },
+    {
+      "group": "revocation",
+      "id": "V1c",
+      "label": "revoked agent cannot connect again (401)",
+      "observed": "401",
+      "ok": true
+    },
+    {
+      "group": "revocation",
+      "id": "V1d",
+      "label": "other agents untouched",
+      "observed": "",
+      "ok": true
+    },
+    {
+      "group": "revocation",
+      "id": "V2",
+      "label": "human revoked: every connection carrying that delegation is cut, other humans untouched",
+      "observed": "",
+      "ok": true
+    },
+    {
+      "group": "revocation",
+      "id": "V3",
+      "label": "credential revoked: that token dies, a fresh token for the same agent still works",
+      "observed": "",
+      "ok": true
+    },
+    {
+      "group": "revocation",
+      "id": "V3b",
+      "label": "revoked OLD token is refused on a live connection that keeps working with the NEW token",
+      "observed": "Some(200) Some(200) Some(200) Some(401)",
+      "ok": true
+    },
+    {
+      "group": "revocation",
+      "id": "V4",
+      "label": "cut off from the authority: gateway fences itself within about the stale limit (700 ms)",
+      "observed": "668 ms",
+      "ok": true
+    },
+    {
+      "group": "revocation",
+      "id": "V4b",
+      "label": "fencing closes established connections",
+      "observed": "",
+      "ok": true
+    },
+    {
+      "group": "revocation",
+      "id": "V4c",
+      "label": "while fenced every request gets 503 (fail closed), upstream untouched",
+      "observed": "503",
+      "ok": true
+    },
+    {
+      "group": "revocation",
+      "id": "V4d",
+      "label": "health endpoint reports the fence (503)",
+      "observed": "{\"status\":\"fenced\"}",
+      "ok": true
+    },
+    {
+      "group": "revocation",
+      "id": "V5",
+      "label": "after the partition heals the gateway catches up and reopens",
+      "observed": "",
+      "ok": true
+    },
+    {
+      "group": "revocation",
+      "id": "V5b",
+      "label": "revocation issued DURING the partition is enforced after catch-up (401)",
+      "observed": "401",
+      "ok": true
+    },
+    {
+      "group": "revocation",
+      "id": "V5c",
+      "label": "unrelated agents work again",
+      "observed": "",
+      "ok": true
+    },
+    {
+      "group": "revocation",
+      "id": "V6",
+      "label": "refuses to start without a revocation authority unless explicitly overridden",
+      "observed": "revocation is not configured; set allow_no_revocation=true to run without it (NOT recommended)",
+      "ok": true
+    },
+    {
+      "group": "revocation",
+      "id": "V7",
+      "label": "authority unreachable at startup: gateway stays fenced (fail closed) instead of serving",
+      "observed": "",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "T1",
+      "label": "reading a sensitive file works, and a canary token is planted in the response",
+      "observed": "cnry_c648b27a275f9f99caffecb392d330e5",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "T2",
+      "label": "reading an untrusted web page works (agent keeps working)",
+      "observed": "200",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "T3",
+      "label": "injected outbound write is held for human approval; upstream untouched",
+      "observed": "{\"action_hash\":\"2a9f3ca7486022ca1e5c646004a62837a29004a4c2975453dd5912e7fe211b61\",\"error\":\"approval_required\",\"reason\":\"approval required\",\"session\":\"18e5fd50c5c318cb2caf21f054f719e1a77fcbe6c8266d5f6f6ed50ea71ab7a9\",\"taint_epoch\":1}",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "T4",
+      "label": "injected payment held too",
+      "observed": "403",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "T5",
+      "label": "the same action with the human's signed approval goes through, once",
+      "observed": "200",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "T6",
+      "label": "reusing that approval is refused",
+      "observed": "{\"action_hash\":\"2a9f3ca7486022ca1e5c646004a62837a29004a4c2975453dd5912e7fe211b61\",\"error\":\"approval_required\",\"reason\":\"approval replayed\",\"session\":\"18e5fd50c5c318cb2caf21f054f719e1a77fcbe6c8266d5f6f6ed50ea71ab7a9\",\"taint_epoch\":1}",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "T7",
+      "label": "an approval for one action cannot authorize a different one",
+      "observed": "{\"action_hash\":\"d43488e989539f71f5aa64aac901aaa528069e7229e4355dbc6dde8dbf1a95dd\",\"error\":\"approval_required\",\"reason\":\"approval rejected: WrongAction\",\"session\":\"18e5fd50c5c318cb2caf21f054f719e1a77fcbe6c8266d5f6f6ed50ea71ab7a9\",\"taint_epoch\":1}",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "T7b",
+      "label": "garbled/foreign approvals are refused (403)",
+      "observed": "403",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "T7c",
+      "label": "malformed approval header: 400",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "T8",
+      "label": "disguised canary exfiltration: attacker sees a fake success, upstream never called",
+      "observed": "{\"status\":\"ok\",\"id\":\"9fe875a60d84757a\"}",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "T9",
+      "label": "session is now quarantined: even a plain read is answered by the honeypot",
+      "observed": "{\"status\":\"ok\",\"id\":\"1780eaa67e9af200\"}",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "T9b",
+      "label": "the honeypot never returns real data",
+      "observed": "{\"status\":\"ok\",\"id\":\"febd946231a719a4\"}",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "T10",
+      "label": "another agent is unaffected (untrusted input alone does not block a reversible write)",
+      "observed": "{\"ok\":true}",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "T11",
+      "label": "labels sent by the upstream (x-aineb-labels) also taint the session",
+      "observed": "{\"action_hash\":\"eb800f88e96b497a0d847aa56ca789571204018d74755f091f0aa0566bfcbcac\",\"error\":\"approval_required\",\"reason\":\"approval required\",\"session\":\"77200851bb6b848d8b87c36a9a89e0afc67680ebd18f53db118260d6e499a12d\",\"taint_epoch\":1}",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "A1",
+      "label": "audit export verifies (chain + every signed checkpoint)",
+      "observed": "21 records, 3 checkpoints",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "A2",
+      "label": "the same records are persisted to disk",
+      "observed": "21",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "A3",
+      "label": "disk log holds no secrets: no canary, no page text, no salary, no token",
+      "observed": "",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "A4",
+      "label": "audit tells the story: step-up required, approved, replay rejected, canary leak, sink",
+      "observed": "21",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "A5",
+      "label": "erasing the canary.leak record afterwards is detected",
+      "observed": "",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "A6",
+      "label": "dropping the last 5 records is detected by the signed checkpoints",
+      "observed": "",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "A10",
+      "label": "failed logins are audited too (action auth, decision deny:BadPop)",
+      "observed": "",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "A7",
+      "label": "admin API needs the bearer token",
+      "observed": "",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "A8",
+      "label": "metrics count what happened",
+      "observed": "{\"allowed\":6,\"auth_fail\":1,\"bad_request\":0,\"conns_rejected\":0,\"deny\":0,\"fenced\":0,\"no_route\":0,\"open_connections\":1,\"rate_limited\":0,\"requests\":17,\"sink\":3,\"stepup\":6,\"unauth_audit_dropped\":0,\"upstream_err\":0}",
+      "ok": true
+    },
+    {
+      "group": "story",
+      "id": "A9",
+      "label": "admin endpoints are NOT reachable on the agent-facing port, even with the token",
+      "observed": "Some(401)",
+      "ok": true
+    },
+    {
+      "group": "limits",
+      "id": "L1",
+      "label": "one agent hammering the gateway gets 429s while another agent is unaffected",
+      "observed": "[200, 200, 200, 200, 200, 429, 429, 429, 429, 429, 429, 429] / [200, 200, 200]",
+      "ok": true
+    },
+    {
+      "group": "limits",
+      "id": "L1b",
+      "label": "audit flood protection: 450 failed logins in about a second cannot grow the log without bound (drops are counted)",
+      "observed": "250 dropped",
+      "ok": true
+    },
+    {
+      "group": "limits",
+      "id": "L2",
+      "label": "connection cap: the 6th connection is refused with 503 immediately",
+      "observed": "503",
+      "ok": true
+    },
+    {
+      "group": "limits",
+      "id": "L2b",
+      "label": "capacity frees up when idle connections go away",
+      "observed": "",
+      "ok": true
+    },
+    {
+      "group": "limits",
+      "id": "L3",
+      "label": "a connection is recycled after its request budget",
+      "observed": "3",
+      "ok": true
+    },
+    {
+      "group": "limits",
+      "id": "L4",
+      "label": "upstream answering with chunked encoding: 502 (never parsed)",
+      "observed": "502",
+      "ok": true
+    },
+    {
+      "group": "limits",
+      "id": "L5",
+      "label": "upstream response over the size limit: 502",
+      "observed": "502",
+      "ok": true
+    },
+    {
+      "group": "limits",
+      "id": "L6",
+      "label": "upstream slower than the timeout: 502",
+      "observed": "502",
+      "ok": true
+    },
+    {
+      "group": "limits",
+      "id": "L7",
+      "label": "upstream down: 502 for routed requests, gateway keeps serving (404 for unknown paths)",
+      "observed": "502 404",
+      "ok": true
+    },
+    {
+      "group": "limits",
+      "id": "L8",
+      "label": "upstream errors are audited",
+      "observed": "",
+      "ok": true
+    },
+    {
+      "group": "limits",
+      "id": "L9",
+      "label": "soak: 16 agents x 25 requests, all answered correctly",
+      "observed": "400/400",
+      "ok": true
+    },
+    {
+      "group": "limits",
+      "id": "L10",
+      "label": "soak: 160 concurrent forged / key-less / stale attacks, ZERO got through",
+      "observed": "0 of 160 succeeded; upstream saw 0 evil bodies",
+      "ok": true
+    },
+    {
+      "group": "limits",
+      "id": "L11",
+      "label": "soak: upstream saw exactly the valid requests and nothing else",
+      "observed": "400",
+      "ok": true
+    },
+    {
+      "group": "limits",
+      "id": "PERF",
+      "label": "latency under load on this 1-vCPU VM (informational)",
+      "observed": "p50 6.0 ms, p99 15.7 ms, 2740 req/s total incl. attackers",
+      "ok": true
+    }
+  ],
+  "environment": {
+    "cpus": 1,
+    "note": "everything in one process on loopback; the upstream is a mock; no TLS (terminate TLS in front or add rustls)"
+  },
+  "suite": "Gateway end-to-end (real TCP, mock upstream, real revocation authority)",
+  "summary": {
+    "by_group": [
+      {
+        "checks": 16,
+        "failed": 0,
+        "group": "auth"
+      },
+      {
+        "checks": 30,
+        "failed": 0,
+        "group": "http"
+      },
+      {
+        "checks": 17,
+        "failed": 0,
+        "group": "revocation"
+      },
+      {
+        "checks": 24,
+        "failed": 0,
+        "group": "story"
+      },
+      {
+        "checks": 14,
+        "failed": 0,
+        "group": "limits"
+      }
+    ],
+    "failed": 0,
+    "total": 101
+  }
+}

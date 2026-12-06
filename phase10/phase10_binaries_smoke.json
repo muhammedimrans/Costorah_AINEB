@@ -1,0 +1,85 @@
+{
+  "suite": "Real binaries smoke test (aineb-ra + aineb-gateway + aineb-tool)",
+  "checks": [
+    {
+      "check": "gateway becomes ready (caught up with the authority)",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "check": "signed request through the gateway reaches the upstream (200)",
+      "ok": true,
+      "observed": "HTTP/1.1 200 OK\n{\"hello\": \"from upstream\", \"path\": \"/api/ping\"}"
+    },
+    {
+      "check": "upstream saw the attribution headers and no credentials",
+      "ok": true,
+      "observed": "[('/api/ping', {'Host': '127.0.0.1:37601', 'X-Aineb-Agent': 'agent-a', 'X-Aineb-Human': 'alice@acme', 'X-Aineb-Session': 'b5a375dcec2c23cb'})]"
+    },
+    {
+      "check": "unknown route is refused (404, default deny)",
+      "ok": true,
+      "observed": "404"
+    },
+    {
+      "check": "request signed for a different gateway is refused (401)",
+      "ok": true,
+      "observed": "401"
+    },
+    {
+      "check": "request without credentials is refused (401)",
+      "ok": true,
+      "observed": "HTTP/1.1 401 Unauthorized"
+    },
+    {
+      "check": "operator revokes agent-a through the authority (epoch 1)",
+      "ok": true,
+      "observed": "(200, {'epoch': 1})"
+    },
+    {
+      "check": "revoked agent is refused immediately (401)",
+      "ok": true,
+      "observed": "401"
+    },
+    {
+      "check": "other agents are unaffected (200)",
+      "ok": true,
+      "observed": "200"
+    },
+    {
+      "check": "authority restarted: epoch still 1 (log reloaded)",
+      "ok": true,
+      "observed": "(200, {'epoch': 1})"
+    },
+    {
+      "check": "next revocation continues the sequence (epoch 2)",
+      "ok": true,
+      "observed": "(200, {'epoch': 2})"
+    },
+    {
+      "check": "gateway reconnected to the restarted authority and enforces the new revocation (401)",
+      "ok": true,
+      "observed": "401"
+    },
+    {
+      "check": "gateway still serves other users after the restart (200)",
+      "ok": true,
+      "observed": "200"
+    },
+    {
+      "check": "wrong admin token is refused by the authority",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "check": "audit export has records and signed checkpoints",
+      "ok": true,
+      "observed": "(200, 8)"
+    },
+    {
+      "check": "audit log persisted to disk",
+      "ok": true,
+      "observed": ""
+    }
+  ]
+}

@@ -1,0 +1,243 @@
+{
+  "suite": "BPF hash map memory + lookup latency: checking the FO-06 / IMP-06 claims on a real kernel",
+  "environment": {
+    "kernel": "6.18.44-fc-v1252",
+    "cpus": 1,
+    "key_bytes": 16,
+    "value_bytes": 16,
+    "method": "memlock from /proc/self/fdinfo (kernel map_mem_usage) cross-checked with MemAvailable drop; latency via BPF_PROG_TEST_RUN"
+  },
+  "memory": {
+    "A": {
+      "mode": "prealloc",
+      "max_entries": 1048576,
+      "fill": 0,
+      "insert_failures": 0,
+      "memlock_after_create_mb": 96.0,
+      "memlock_after_fill_mb": 96.0,
+      "memavailable_drop_after_create_mb": 94.2,
+      "memavailable_drop_after_fill_mb": 94.2,
+      "create_ms": 33.0,
+      "fill_ms": 0.1,
+      "case": "A"
+    },
+    "B": {
+      "mode": "noprealloc",
+      "max_entries": 1048576,
+      "fill": 0,
+      "insert_failures": 0,
+      "memlock_after_create_mb": 16.0,
+      "memlock_after_fill_mb": 16.0,
+      "memavailable_drop_after_create_mb": 0.0,
+      "memavailable_drop_after_fill_mb": 0.0,
+      "create_ms": 5.6,
+      "fill_ms": 0.0,
+      "case": "B"
+    },
+    "C": {
+      "mode": "prealloc",
+      "max_entries": 65536,
+      "fill": 0,
+      "insert_failures": 0,
+      "memlock_after_create_mb": 6.0,
+      "memlock_after_fill_mb": 6.0,
+      "memavailable_drop_after_create_mb": 0.0,
+      "memavailable_drop_after_fill_mb": 0.0,
+      "create_ms": 0.8,
+      "fill_ms": 0.0,
+      "case": "C"
+    },
+    "D": {
+      "mode": "noprealloc",
+      "max_entries": 65536,
+      "fill": 0,
+      "insert_failures": 0,
+      "memlock_after_create_mb": 1.0,
+      "memlock_after_fill_mb": 1.0,
+      "memavailable_drop_after_create_mb": 0.0,
+      "memavailable_drop_after_fill_mb": 0.0,
+      "create_ms": 0.2,
+      "fill_ms": 0.0,
+      "case": "D"
+    },
+    "E": {
+      "mode": "prealloc",
+      "max_entries": 1048576,
+      "fill": 65536,
+      "insert_failures": 0,
+      "memlock_after_create_mb": 96.0,
+      "memlock_after_fill_mb": 96.0,
+      "memavailable_drop_after_create_mb": 0.0,
+      "memavailable_drop_after_fill_mb": 0.0,
+      "create_ms": 23.1,
+      "fill_ms": 24.4,
+      "case": "E"
+    },
+    "F": {
+      "mode": "noprealloc",
+      "max_entries": 1048576,
+      "fill": 65536,
+      "insert_failures": 0,
+      "memlock_after_create_mb": 16.0,
+      "memlock_after_fill_mb": 21.5,
+      "memavailable_drop_after_create_mb": 0.0,
+      "memavailable_drop_after_fill_mb": 0.0,
+      "create_ms": 5.3,
+      "fill_ms": 51.3,
+      "case": "F"
+    },
+    "G": {
+      "mode": "prealloc",
+      "max_entries": 1048576,
+      "fill": 1048576,
+      "insert_failures": 0,
+      "memlock_after_create_mb": 96.0,
+      "memlock_after_fill_mb": 96.0,
+      "memavailable_drop_after_create_mb": 23.4,
+      "memavailable_drop_after_fill_mb": 23.4,
+      "create_ms": 62.8,
+      "fill_ms": 510.9,
+      "case": "G"
+    },
+    "H": {
+      "mode": "noprealloc",
+      "max_entries": 1048576,
+      "fill": 1048576,
+      "insert_failures": 0,
+      "memlock_after_create_mb": 16.0,
+      "memlock_after_fill_mb": 104.0,
+      "memavailable_drop_after_create_mb": 0.0,
+      "memavailable_drop_after_fill_mb": 39.1,
+      "create_ms": 5.6,
+      "fill_ms": 981.7,
+      "case": "H"
+    },
+    "I": {
+      "mode": "noprealloc",
+      "max_entries": 16777216,
+      "fill": 0,
+      "insert_failures": 0,
+      "memlock_after_create_mb": 256.0,
+      "memlock_after_fill_mb": 256.0,
+      "memavailable_drop_after_create_mb": 253.3,
+      "memavailable_drop_after_fill_mb": 253.3,
+      "create_ms": 204.6,
+      "fill_ms": 0.1,
+      "case": "I"
+    },
+    "J": {
+      "mode": "noprealloc",
+      "max_entries": 16777216,
+      "fill": 65536,
+      "insert_failures": 0,
+      "memlock_after_create_mb": 256.0,
+      "memlock_after_fill_mb": 261.5,
+      "memavailable_drop_after_create_mb": 263.4,
+      "memavailable_drop_after_fill_mb": 263.4,
+      "create_ms": 244.5,
+      "fill_ms": 158.5,
+      "case": "J"
+    },
+    "K": {
+      "mode": "prealloc",
+      "max_entries": 16777216,
+      "fill": 0,
+      "insert_failures": 0,
+      "memlock_after_create_mb": 1536.0,
+      "memlock_after_fill_mb": 1536.0,
+      "memavailable_drop_after_create_mb": 1167.1,
+      "memavailable_drop_after_fill_mb": 1167.1,
+      "create_ms": 1341.2,
+      "fill_ms": 0.1,
+      "case": "K"
+    }
+  },
+  "latency": {
+    "L1": {
+      "mode": "prealloc",
+      "max_entries": 65536,
+      "fill": 65536,
+      "ns_per_run_with_lookup": 97,
+      "ns_per_run_baseline": 15,
+      "net_ns_per_lookup": 82,
+      "case": "L1"
+    },
+    "L2": {
+      "mode": "noprealloc",
+      "max_entries": 65536,
+      "fill": 65536,
+      "ns_per_run_with_lookup": 132,
+      "ns_per_run_baseline": 15,
+      "net_ns_per_lookup": 117,
+      "case": "L2"
+    },
+    "L3": {
+      "mode": "prealloc",
+      "max_entries": 1048576,
+      "fill": 65536,
+      "ns_per_run_with_lookup": 128,
+      "ns_per_run_baseline": 15,
+      "net_ns_per_lookup": 113,
+      "case": "L3"
+    },
+    "L4": {
+      "mode": "noprealloc",
+      "max_entries": 1048576,
+      "fill": 65536,
+      "ns_per_run_with_lookup": 87,
+      "ns_per_run_baseline": 15,
+      "net_ns_per_lookup": 72,
+      "case": "L4"
+    },
+    "L5": {
+      "mode": "prealloc",
+      "max_entries": 1048576,
+      "fill": 1048576,
+      "ns_per_run_with_lookup": 460,
+      "ns_per_run_baseline": 15,
+      "net_ns_per_lookup": 445,
+      "case": "L5"
+    },
+    "L6": {
+      "mode": "noprealloc",
+      "max_entries": 1048576,
+      "fill": 1048576,
+      "ns_per_run_with_lookup": 377,
+      "ns_per_run_baseline": 15,
+      "net_ns_per_lookup": 362,
+      "case": "L6"
+    }
+  },
+  "claims_checked": {
+    "plan_claim_1M_87.2MB_to_14.5MB_83pct": {
+      "measured_prealloc_1M_empty_mb": 96.0,
+      "measured_noprealloc_1M_empty_mb": 16.0,
+      "measured_noprealloc_1M_with_65536_entries_mb": 21.5,
+      "reduction_empty_pct": 83.3,
+      "reduction_with_65536_entries_pct": 77.6,
+      "if_map_is_actually_filled_to_1M_prealloc_mb": 96.0,
+      "noprealloc_filled_to_1M_mb": 104.0,
+      "right_sized_65536_prealloc_mb": 6.0
+    },
+    "plan_claim_16.7M_startup_OOM_eliminated": {
+      "prealloc_16.7M_mb": 1536.0,
+      "noprealloc_16.7M_empty_mb": 256.0,
+      "noprealloc_16.7M_with_65536_entries_mb": 261.5,
+      "reduction_pct": 83.3,
+      "create_ms_prealloc": 1341.2,
+      "create_ms_noprealloc": 204.6,
+      "vm_total_ram_mb": 3991
+    },
+    "plan_claim_1.73us_p50_lookup_latency": {
+      "in_kernel_net_ns_per_lookup": {
+        "L1": 82,
+        "L2": 117,
+        "L3": 113,
+        "L4": 72,
+        "L5": 445,
+        "L6": 362
+      },
+      "note": "measured with BPF_PROG_TEST_RUN (no syscall overhead), average over 300k runs, best of 5; the plan quoted 1.73 us p50 as a result of the fix, but it is a baseline figure from the old prealloc map"
+    }
+  }
+}

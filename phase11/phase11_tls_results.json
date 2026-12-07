@@ -1,0 +1,116 @@
+{
+  "checks": [
+    {
+      "id": "TL1",
+      "label": "signed request over TLS 1.3 is served (200) and the upstream is reached",
+      "observed": "Some(200) Some(TLSv1_3)",
+      "ok": true
+    },
+    {
+      "id": "TL1b",
+      "label": "the negotiated protocol is TLS 1.3",
+      "observed": "Some(TLSv1_3)",
+      "ok": true
+    },
+    {
+      "id": "TL2",
+      "label": "keep-alive works over TLS (second request on the same connection)",
+      "observed": "Some(200)",
+      "ok": true
+    },
+    {
+      "id": "TL3",
+      "label": "plain HTTP sent to the TLS port gets no HTTP answer; upstream untouched",
+      "observed": "None",
+      "ok": true
+    },
+    {
+      "id": "TL4",
+      "label": "garbage that looks like a TLS record is rejected (alert or close, never HTTP)",
+      "observed": "0 bytes back",
+      "ok": true
+    },
+    {
+      "id": "TL5",
+      "label": "a TLS 1.2-only client is refused",
+      "observed": "None",
+      "ok": true
+    },
+    {
+      "id": "TL6",
+      "label": "a client that starts a handshake and goes silent is cut off by the header timeout (0.7 s limit; about 2x that over TLS)",
+      "observed": "Ok(0) after 1.408815462s",
+      "ok": true
+    },
+    {
+      "id": "TL7",
+      "label": "revoking an agent cuts its established TLS connection",
+      "observed": "Some(200) after 172.034µs",
+      "ok": true
+    },
+    {
+      "id": "TL7b",
+      "label": "the revoked agent is refused on a new TLS connection (401)",
+      "observed": "",
+      "ok": true
+    },
+    {
+      "id": "PERF",
+      "label": "new connection + one request: TLS vs plain (informational)",
+      "observed": "TLS p50 2.40 ms p99 5.03 ms; plain p50 2.17 ms p99 2.44 ms",
+      "ok": true
+    },
+    {
+      "id": "TL8",
+      "label": "mutual TLS: a client with NO certificate cannot talk to the gateway",
+      "observed": "None",
+      "ok": true
+    },
+    {
+      "id": "TL9",
+      "label": "mutual TLS: a certificate from a DIFFERENT CA is refused",
+      "observed": "None",
+      "ok": true
+    },
+    {
+      "id": "TL10",
+      "label": "mutual TLS: a certificate from the right CA works (200)",
+      "observed": "Some(200)",
+      "ok": true
+    },
+    {
+      "id": "TL11",
+      "label": "missing certificate file: the gateway refuses to start",
+      "observed": "/nonexistent.crt: No such file or directory (os error 2)",
+      "ok": true
+    },
+    {
+      "id": "TL12",
+      "label": "certificate and key that do not match: the gateway refuses to start",
+      "observed": "tls: keys may not be consistent: KeyMismatch",
+      "ok": true
+    },
+    {
+      "id": "TL13",
+      "label": "admin port on a non-loopback address is refused unless explicitly allowed",
+      "observed": "admin_listen is not a loopback address; set allow_remote_admin=true only behind a firewall",
+      "ok": true
+    },
+    {
+      "id": "TL13b",
+      "label": "...and is accepted with allow_remote_admin=true",
+      "observed": "",
+      "ok": true
+    }
+  ],
+  "environment": {
+    "note": "ring has no post-quantum key exchange; aws-lc-rs would add X25519MLKEM768 (not done)",
+    "tls": "rustls 0.23 with the ring backend, TLS 1.3 only; test CA made with openssl"
+  },
+  "suite": "Gateway TLS 1.3 termination, mutual TLS, revocation over TLS",
+  "summary": {
+    "failed": 0,
+    "skipped": false,
+    "total": 17
+  }
+}

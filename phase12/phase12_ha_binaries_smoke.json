@@ -1,0 +1,71 @@
+{
+  "suite": "HA smoke test: real processes (3 x aineb-ra cluster + aineb-gateway), SIGKILL failover and no-quorum fail-closed",
+  "failover_seconds_kill_to_acknowledged_revocation": 1.3,
+  "checks": [
+    {
+      "check": "3 authority processes elect a ready leader",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "check": "gateway (pointed at all 3 nodes) becomes ready",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "check": "agents are served before any revocation",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "check": "revoking agent-a through the leader is acknowledged and enforced (401)",
+      "ok": true,
+      "observed": "epoch 2"
+    },
+    {
+      "check": "leader killed with SIGKILL: a new leader acknowledges a revocation",
+      "ok": true,
+      "observed": "1.3 s from kill to acknowledged revocation"
+    },
+    {
+      "check": "the NEW revocation is enforced and earlier ones still are; bystanders unaffected",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "check": "the gateway never became unhealthy during the failover",
+      "ok": true,
+      "observed": "0 unhealthy samples"
+    },
+    {
+      "check": "the killed node restarts from its disk and catches up",
+      "ok": true,
+      "observed": "[4, 4, 4]"
+    },
+    {
+      "check": "with 1 of 3 nodes alive a revocation is NOT acknowledged",
+      "ok": true,
+      "observed": "(503, {'error': 'not_acknowledged'})"
+    },
+    {
+      "check": "without a quorum the gateway stops trusting its state (health 503) within seconds",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "check": "and refuses requests while fenced (503)",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "check": "quorum restored: the gateway reopens by itself",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "check": "all earlier revocations are still enforced, new agents are served",
+      "ok": true,
+      "observed": ""
+    }
+  ]
+}

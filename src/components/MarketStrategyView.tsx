@@ -1,10 +1,27 @@
 import React, { useState } from 'react';
 import {
+  BUILD_STATUS_LABEL,
+  BuildStatus,
   COMPETITOR_MATRIX,
   PHASE_SUMMARIES,
   UNIFIED_PRODUCT_PILLARS,
 } from '../lib/researchData';
-import { ArrowRight, CheckCircle2, ShieldAlert, Layers, Terminal } from 'lucide-react';
+import { ArrowRight, CheckCircle2, CircleDashed, FlaskConical, ShieldAlert, Layers, Terminal } from 'lucide-react';
+
+const STATUS_STYLE: Record<BuildStatus, string> = {
+  BUILT_AND_TESTED: 'text-emerald-300 border-emerald-500/40 bg-emerald-500/10',
+  LAB_ONLY: 'text-amber-300 border-amber-500/40 bg-amber-500/10',
+  PLANNED: 'text-slate-300 border-slate-600 bg-slate-800/60',
+};
+
+const StatusIcon: React.FC<{ status: BuildStatus }> = ({ status }) =>
+  status === 'BUILT_AND_TESTED' ? (
+    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+  ) : status === 'LAB_ONLY' ? (
+    <FlaskConical className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+  ) : (
+    <CircleDashed className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" aria-hidden="true" />
+  );
 
 interface MarketStrategyViewProps {
   onNavigateTab: (tab: 'strategy' | 'scale' | 'token' | 'failopen' | 'corpus') => void;
@@ -35,11 +52,9 @@ export const MarketStrategyView: React.FC<MarketStrategyViewProps> = ({
         <div className="lg:col-span-7 flex flex-col justify-between space-y-6">
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-xs text-slate-400 font-mono tabular-nums">
-              <span>46 Research Files Analyzed</span>
+              <span>Phases 1–12 + Gateway ADR</span>
               <span aria-hidden="true">·</span>
-              <span>Phases 1–7 + Gateway ADR</span>
-              <span aria-hidden="true">·</span>
-              <span>Decision: Protocol Closed / Product Ready</span>
+              <span>Decision: Protocol Closed / Reference Gateway Built (not production-ready)</span>
             </div>
             <h1
               className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-50"
@@ -48,7 +63,7 @@ export const MarketStrategyView: React.FC<MarketStrategyViewProps> = ({
               Do Not Build a New Network Protocol. Build the O(P) Policy-Class AI Security Gateway.
             </h1>
             <p className="text-base text-slate-300 leading-relaxed max-w-2xl">
-              Across 7 phases of empirical falsification (real Linux 6.18 eBPF, Envoy 1.31.0,
+              Across 7 research phases of empirical falsification (real Linux 6.18 eBPF, Envoy 1.31.0,
               OpenSSL Ed25519, HTTP/2 &amp; QUIC wire inspection) and your commercial API Gateway
               ADR, the verdict is unambiguous: a new L3/L4 protocol (<code className="text-sky-300">AIBP</code>)
               or generic &ldquo;AI Firewall&rdquo; is a dead end. The category-winning product merges your{' '}
@@ -143,17 +158,20 @@ export const MarketStrategyView: React.FC<MarketStrategyViewProps> = ({
         </div>
 
         <div className="border border-slate-800 bg-slate-900/40 rounded-lg p-5">
-          <div className="text-xs text-slate-400">Kernel eBPF Verdict Map @ 10M Rules</div>
+          <div className="text-xs text-slate-400">Kernel eBPF Verdict Map @ 10M Rules (Phase 6B lab)</div>
           <div className="text-2xl font-bold text-slate-50 font-mono tabular-nums mt-1">
             1.73 µs <span className="text-sm font-normal text-slate-400">p50 lookup</span>
           </div>
           <div className="text-xs text-sky-400 font-mono tabular-nums mt-2">
             331,715 updates/s · Key: (id, daddr, dport)
           </div>
+          <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-1">
+            Old prealloc map. Phase 9 re-measured 72–445 ns per lookup.
+          </div>
         </div>
 
         <div className="border border-slate-800 bg-slate-900/40 rounded-lg p-5">
-          <div className="text-xs text-slate-400">Native C Ed25519 + SHA-256 Capacity</div>
+          <div className="text-xs text-slate-400">Native C Ed25519 + SHA-256 Capacity (Phase 6B lab)</div>
           <div className="text-2xl font-bold text-slate-50 font-mono tabular-nums mt-1">
             9,189 <span className="text-sm font-normal text-slate-400">verify/s/core</span>
           </div>
@@ -165,10 +183,13 @@ export const MarketStrategyView: React.FC<MarketStrategyViewProps> = ({
         <div className="border border-slate-800 bg-slate-900/40 rounded-lg p-5">
           <div className="text-xs text-slate-400">Silent Fail-Opens &amp; Revocation Bound</div>
           <div className="text-2xl font-bold text-slate-50 font-mono tabular-nums mt-1">
-            6 Found <span className="text-sm font-normal text-slate-400">/ &le;5.0s Revoke</span>
+            6 Found <span className="text-sm font-normal text-slate-400">/ 3.9 ms revoke p50</span>
           </div>
           <div className="text-xs text-amber-400 font-mono tabular-nums mt-2">
             24/24 Phase 7 attacks blocked (0 leak)
+          </div>
+          <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-1">
+            Revoke to open connection closed, 6,000 connections, one host over loopback.
           </div>
         </div>
       </section>
@@ -181,7 +202,15 @@ export const MarketStrategyView: React.FC<MarketStrategyViewProps> = ({
               01. The Unified Product Strategy: Merging Your Two Repository Tracks
             </h2>
             <p className="text-sm text-slate-400 mt-1">
-              Your repository contains two separate tracks: <code className="text-slate-300">security_gateway_product_roadmap_adr.md</code> (APISIX/Coraza Web &amp; API Gateway) and <code className="text-slate-300">Phase 1–7 AI Agent Research</code>. Unifying them solves both customer acquisition and deep technical defensibility.
+              Your repository contains two separate tracks: <code className="text-slate-300">security_gateway_product_roadmap_adr.md</code> (APISIX/Coraza Web &amp; API Gateway) and <code className="text-slate-300">Phase 1–12 AI Agent Research &amp; Build</code>. Unifying them solves both customer acquisition and deep technical defensibility.
+            </p>
+            <p className="text-xs text-slate-400 mt-2 leading-relaxed">
+              <span className="text-emerald-300">Built and tested</span>: code and tests are in{' '}
+              <code className="text-slate-300">phase12/aineb-token.zip</code> and{' '}
+              <code className="text-slate-300">evidence/reproduce.sh</code> re-runs them.{' '}
+              <span className="text-amber-300">Lab only</span>: measured once in a research script or on one lab VM.{' '}
+              <span className="text-slate-300">Planned</span>: not built yet. Everything was measured on one host over
+              loopback; nothing here is production-ready.
             </p>
           </div>
           <button
@@ -202,7 +231,10 @@ export const MarketStrategyView: React.FC<MarketStrategyViewProps> = ({
               <div className="space-y-3">
                 <div className="flex items-center justify-between text-xs font-mono text-sky-400">
                   <span>PILLAR {pillar.number}</span>
-                  <span>DEMONSTRATED IN LAB</span>
+                  <span>
+                    {pillar.capabilities.filter((c) => c.status === 'BUILT_AND_TESTED').length} of{' '}
+                    {pillar.capabilities.length} BUILT AND TESTED
+                  </span>
                 </div>
                 <h3 className="text-lg font-bold text-slate-100">{pillar.title}</h3>
                 <p className="text-xs text-slate-400 leading-relaxed">{pillar.subtitle}</p>
@@ -219,8 +251,20 @@ export const MarketStrategyView: React.FC<MarketStrategyViewProps> = ({
                 <ul className="space-y-2 text-xs text-slate-300">
                   {pillar.capabilities.map((cap, idx) => (
                     <li key={idx} className="flex items-start gap-2">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                      <span>{cap}</span>
+                      <StatusIcon status={cap.status} />
+                      <span>
+                        <span
+                          className={`inline-block mr-1.5 px-1.5 py-px rounded border text-[10px] font-mono uppercase tracking-wide ${STATUS_STYLE[cap.status]}`}
+                        >
+                          {BUILD_STATUS_LABEL[cap.status]}
+                        </span>
+                        {cap.text}
+                        {cap.evidence && (
+                          <span className="block mt-0.5 text-[11px] font-mono text-slate-500">
+                            Evidence: {cap.evidence}
+                          </span>
+                        )}
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -320,7 +364,7 @@ export const MarketStrategyView: React.FC<MarketStrategyViewProps> = ({
       <section className="space-y-5">
         <div className="border-b border-slate-800 pb-4">
           <h2 className="text-2xl font-bold text-slate-100">
-            03. Deep File-by-File Research Progression (Phases 1–7)
+            03. Deep File-by-File Research Progression (Phases 1–12)
           </h2>
           <p className="text-sm text-slate-400 mt-1">
             Select any research phase below to inspect what was tested, what was falsified, and how it shapes the commercial product.

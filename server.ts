@@ -560,6 +560,32 @@ const EXCLUDED_ROOT_FILES = new Set([
   'server.ts',
 ]);
 
+// Phase folders are named inconsistently ('phase1 test', 'phase 7', 'phase7 b', 'Phase4B_report', 'phase12'),
+// so read the phase number from the first path segment, or from a root file name like Phase_5_... / Claude_Phase2_...
+const PHASE_CATEGORY: Record<number, string> = {
+  1: 'Phase 1: Individuation',
+  2: 'Phase 2: Socket Falsification',
+  3: 'Phase 3: L7->L4 Demux & O(P)',
+  4: 'Phase 4 & 4B: Envoy & TLS HTTP/2',
+  5: 'Phase 5: eBPF, WPT & QUIC',
+  6: 'Phase 6 & 6B: 1M Scale & Crypto',
+  7: 'Phase 7: Closure & Remediation',
+  8: 'Phase 8: Taint, Approvals, Canaries & Audit',
+  9: 'Phase 9: Kernel Bypass Closure',
+  10: 'Phase 10: Real Gateway Binaries',
+  11: 'Phase 11: TLS 1.3 & Shared Nonce Store',
+  12: 'Phase 12: Post-Quantum TLS & HA Authority',
+};
+
+function researchCategory(rel: string): string {
+  const first = rel.split('/')[1] || '';
+  if (first === 'evidence') return 'Evidence Pack (reproduce every result)';
+  if (rel.includes('security_gateway_product_roadmap_adr')) return 'Commercial Gateway Product ADR';
+  const m = first.match(/^(?:claude_)?phase[ _]?(\d+)/i);
+  if (m && PHASE_CATEGORY[Number(m[1])]) return PHASE_CATEGORY[Number(m[1])];
+  return 'Core Research & Synthesis';
+}
+
 function scanResearchFiles(dirPath: string, baseDir: string): Array<{
   path: string;
   name: string;
@@ -585,19 +611,7 @@ function scanResearchFiles(dirPath: string, baseDir: string): Array<{
       if (dirPath === baseDir && EXCLUDED_ROOT_FILES.has(entry.name)) continue;
       const stat = fs.statSync(path.join(dirPath, entry.name));
       const ext = path.extname(entry.name).toLowerCase();
-      let category = 'Core Research & Synthesis';
-      if (rel.includes('phase1')) category = 'Phase 1: Individuation';
-      else if (rel.includes('phase2') || rel.includes('Phase2')) category = 'Phase 2: Socket Falsification';
-      else if (rel.includes('phase3') || rel.includes('Phase3')) category = 'Phase 3: L7->L4 Demux & O(P)';
-      else if (rel.includes('phase4') || rel.includes('Phase4') || rel.includes('Phase_4'))
-        category = 'Phase 4 & 4B: Envoy & TLS HTTP/2';
-      else if (rel.includes('phase5') || rel.includes('Phase_5'))
-        category = 'Phase 5: eBPF, WPT & QUIC';
-      else if (rel.includes('phase6') || rel.includes('Phase_6'))
-        category = 'Phase 6 & 6B: 1M Scale & Crypto';
-      else if (rel.includes('Phase_7')) category = 'Phase 7: Closure & Remediation';
-      else if (rel.includes('security_gateway_product_roadmap_adr'))
-        category = 'Commercial Gateway Product ADR';
+      const category = researchCategory(rel);
 
       results.push({
         path: rel,

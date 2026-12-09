@@ -42,7 +42,7 @@ export function App() {
             { id: 'scale', label: 'O(P) Scale & eBPF' },
             { id: 'token', label: 'Ed25519 Token Lab' },
             { id: 'failopen', label: 'Fail-Open Auditor' },
-            { id: 'corpus', label: '46-File Corpus' },
+            { id: 'corpus', label: 'Research Corpus' },
           ].map((item) => (
             <button
               key={item.id}
@@ -89,8 +89,8 @@ export function App() {
       <footer className="border-t border-slate-800/80 px-6 py-5 text-xs text-slate-400">
         <div className="max-w-[1360px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div>
-            AegisClass AI Agent Security Gateway &amp; Research Control Plane · Synthesizing Phases
-            1–7 &amp; Commercial Gateway ADR
+            AegisClass AI Agent Security Gateway &amp; Research Control Plane · Phases 1–12 &amp;
+            Commercial Gateway ADR · Evidence: /evidence/README.md
           </div>
           <div className="flex items-center gap-4">
             <button

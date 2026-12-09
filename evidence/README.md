@@ -1,0 +1,78 @@
+# Evidence pack: every published number, where it comes from, and how to re-run it
+
+All numbers below come from the Rust reference implementation in `phase12/aineb-token.zip`
+(sha256 `84cd63ec23d10f7eef641aaf3def6ff667535c5dc91852ade82ae452ec0cc212`).
+The result files in `results/` are byte-identical copies of the `results/` folder inside that package.
+`SHA256SUMS` lists every package and result file so a reader can check nothing was swapped:
+run `sha256sum -c evidence/SHA256SUMS` from the repository root.
+
+## One command
+
+```
+evidence/reproduce.sh              # about 5 minutes: build, every Rust suite, both real-binary smoke tests, compare
+evidence/reproduce.sh --mutants    # also break the code on purpose and check the tests notice (about 1 minute per mutant)
+sudo evidence/reproduce.sh --kernel   # also the eBPF suites (root, Linux 6.x, cgroup v2, clang, libbpf)
+```
+
+It checks the package hash, unpacks it into a scratch folder, runs everything, then prints one line per result file:
+`reproduced` (same checks present, none failing), `DIFFERS`, `MISSING` or `not re-run`. Exit code 0 means every re-run file reproduced.
+Timings (latency, failover) change from run to run; they are reported, not compared.
+
+Needs: Rust (`cargo`, tested with 1.97), a C compiler, `cmake` (for the aws-lc-rs crypto backend), Python 3,
+`redis-server` + `redis-cli`, and the `openssl` CLI. Without Redis or openssl those suites report SKIPPED, and the comparison
+then fails on purpose, because a skipped suite is not a passed suite.
+
+## What each number rests on
+
+Status: **Built and tested** = code and tests in the package, re-run by `reproduce.sh`. **Lab only** = needs root on a lab VM,
+re-run only with `--kernel`. Everything was measured on one host over loopback.
+
+| Claim | Result file | Checks | Re-run by | Status |
+|---|---|---|---|---|
+| 24 token forgery / delegation attacks blocked, 0 unexpected allow | `phase7_security_matrix.json` | 61 of 61 | default | Built and tested |
+| Replay hardening (nonce, timestamp, body hash, method, path, gateway id) | `phase7_replay_results.json` | 22 of 22 | default | Built and tested |
+| Revocation reaches gateways and closes open connections: 6,000 of 6,000 victims closed, p50 3.9 ms, 200 of 200 bystanders untouched; partitioned gateway fences itself | `phase7_revocation_results.json` | 6 of 6 tests | default | Built and tested |
+| Kernel cut-off of a revoked cgroup's open connections (eBPF drop + SOCK_DESTROY): 30 of 30 closed | `phase7_kernel_cutoff_results.json` | 4 of 4 | `--kernel` | Lab only |
+| Taint tracking, action-bound approvals, canaries, honeypot, signed audit log | `phase8_extras_results.json` | 69 of 69 | default | Built and tested |
+| Kernel bypass closure: final design blocks 13 of 15 bypasses; AF_PACKET and AF_NETLINK need capabilities an unprivileged agent lacks (tested) | `phase9_bypass_results.json` | 111 outcomes | `--kernel` | Lab only |
+| BPF map memory: 83% smaller empty 1M map; 72-445 ns per lookup | `phase9_map_memory_results.json` | measurements | `--kernel` | Lab only |
+| Gateway end to end: strict HTTP, auth, revocation, stories, limits | `phase10_gateway_results.json` | 101 of 101 | default | Built and tested |
+| Real binaries together (authority + gateway + tool + upstream, authority restart) | `phase10_binaries_smoke.json` | 16 of 16 | default | Built and tested |
+| Gateway replicas share a Redis nonce store; Redis errors and restarts fail closed | `phase11_redis_results.json` | 19 of 19 | default | Built and tested |
+| TLS 1.3, mutual TLS, hybrid post-quantum key exchange X25519MLKEM768 | `phase11_tls_results.json` | 27 of 27 | default | Built and tested |
+| 3-node Raft revocation authority: majority commit, fail closed without one; failover p50 339 ms | `phase12_ra_cluster_results.json` | 39 of 39 | default | Built and tested |
+| Real processes: SIGKILL the leader, revocation still acknowledged in about 1.3 s; no quorum fails closed | `phase12_ha_binaries_smoke.json` | 13 of 13 | default | Built and tested |
+| The tests can fail: 131 deliberate breakages, 130 caught, 1 equivalent mutant | `mutation_testing.json` | 130 of 131 | partly, see below | Built and tested |
+
+## Mutation testing: what can be re-run today
+
+`mutation/run_mutants.py` holds the 25 mutants written against the final code (TLS T1-T6, post-quantum Z1-Z5,
+HA authority R1-R14). `reproduce.sh --mutants` runs them and writes `results/mutation_rerun.json` in the scratch copy.
+
+The other 106 mutants (token verifier, revocation, extras, gateway HTTP, authority persistence, kernel IPv6 logic,
+Redis) were run during Phases 7-11, and their outcomes are recorded in `mutation_testing.json`, but the scripts that
+applied them were not kept. Until they are rewritten into `run_mutants.py`, those 106 results cannot be re-run
+from this repository. This is the one open gap in this evidence pack.
+
+## Earlier packages
+
+| Folder | Package sha256 (first 16) | What it added |
+|---|---|---|
+| `phase 7/`, `phase7 b/`, `phase8/` | `197346de442c39cb` | token verifier, replay, revocation, extras (the same package is stored three times) |
+| `phase10/` | `2c85df15b6569a26` | real gateway binaries |
+| `phase11/` | `0aa38f67fb02a818` | TLS 1.3, Redis nonce store |
+| `phase12/` | `84cd63ec23d10f7e` | post-quantum TLS, HA authority; current, used by `reproduce.sh` |
+
+Numbers quoted in older folders (TLS 17 of 17, mutation 54, 99 or 112) were correct for that package and are superseded by the table above.
+
+## Not proven (read before trusting any number)
+
+- One host, loopback, small VM. No multi-host test, no real network delay, no long soak.
+- Gateway replicas and Raft nodes in the main suites run in one process; the smoke tests use real processes on one host.
+- Post-quantum key exchange tested rustls to rustls only; certificates and signatures are still classical.
+- Raft nodes authenticate each other with an HMAC, not TLS, and every node holds the revocation signing key.
+- Identity comes from `aineb-tool mint`, a stand-in. Entra, Okta and SPIFFE intake is planned, not built.
+- Keys are read from files. No HSM or KMS, no threshold signing.
+- Canaries miss split, reversed, spaced or encrypted exfiltration. Audit records after the newest checkpoint are unprotected until the next one.
+- Kernel IPv6 was checked by running the decision logic in-kernel only; the lab VM had IPv6 off.
+- The app's Token Lab and Fail-Open Auditor tabs are TypeScript simulations; they are not the evidence.

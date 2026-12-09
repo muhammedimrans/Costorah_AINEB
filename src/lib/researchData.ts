@@ -285,7 +285,7 @@ export const PHASE_SUMMARIES: PhaseAnalysisSummary[] = [
       '24/24 adversarial token attacks blocked: 61 of 61 sub-checks, 0 unexpected ALLOW, including act.human delegation swap (Rust suite, phase7_security_matrix.json)',
       'Replay hardening: 22 of 22 checks (phase7_replay_results.json)',
       'Revocation: 6,000 of 6,000 open victim connections closed, p50 3.9 ms revoke-to-close, 200 of 200 bystanders untouched; partitioned gateway fenced 302 ms after the partition began with a 300 ms stale limit (loopback, one host)',
-      'The 6 silent fail-opens are documented with reproducible lab configs; the automated continuous checker is PLANNED, not built',
+      'The 6 silent fail-opens are documented with reproducible lab configs; the automated checker was built in Phase 13 (aineb-scan)',
     ],
     whatWasFalsified:
       'Falsified the belief that short JWT TTLs (60s) alone guarantee sub-5-second revocation or safe behavior during a control-plane partition.',
@@ -401,11 +401,31 @@ export const PHASE_SUMMARIES: PhaseAnalysisSummary[] = [
       'Revocation no longer has a single point of failure on one host. Still missing for production: multi-host lab, TLS between authority nodes (HMAC today), keys in an HSM, threshold signing.',
     files: ['/phase12/UPDATE_pq_tls_and_ha_authority.md', '/phase12/ra_cluster.rs', '/phase12/phase12_ra_cluster_results.json', '/phase12/phase12_ha_binaries_smoke.json', '/phase12/mutation_testing.json', '/evidence/README.md'],
   },
+  {
+    phaseId: 'Phase 13',
+    title: 'The Six Planned Items: Identity Intake, Coraza WAF, Fail-Open Scanner, Signed Releases, Live Attacker',
+    date: '2026-12-09',
+    coreQuestion:
+      'Can the six capabilities the product listed as planned be built and tested against real software: real SPIRE, a real Envoy, the real OWASP Coraza WAF with the Core Rule Set?',
+    headlineVerdict:
+      'BUILT AND TESTED on one host: 197 of 197 checks across five new suites. Identity intake runs against a real SPIRE 1.11; four Envoy fail-opens were reproduced live and matched by the scanner; Coraza + CRS v4 blocks five attack kinds and passes ordinary agent traffic. No real Entra or Okta tenant yet (final lab step).',
+    keyMetrics: [
+      'Identity service: 103 of 103 checks, incl. 6 with a real SPIRE server and agent (JWT-SVIDs, key rotation, revoked authority)',
+      'WAF: 30 of 30; enforce blocks SQLi, XSS, command injection, path traversal, Log4Shell; fails closed in 300 ms when the WAF is down or slow',
+      'Scanner: 31 of 31; FO-01, FO-02, FO-04, FO-06 confirmed live with Envoy 1.31; quick scan of 10,001 files in 0.07 s',
+      'Release tool: 23 of 23 (tampering, symlinks, replayed old versions, crash mid-deploy, live Envoy rollback); attacker: 10 of 10',
+    ],
+    whatWasFalsified:
+      'Falsified the assumption that a WAF can go straight to blocking: in monitor mode the CRS flagged a legitimate "run SQL" agent tool, which an exclusion scoped to that route fixed before the route was switched to enforce.',
+    productImplication:
+      'All six planned capabilities now exist as tested code. What remains is the lab step: real identity tenants, live APISIX and Istio, the kernel suites with IPv6, and several hosts.',
+    files: ['/phase13/README.md', '/phase13/UPDATE_phase13_planned_items.md', '/phase13/phase13_identity_results.json', '/phase13/phase13_waf_results.json', '/phase13/phase13_scan_results.json', '/evidence/LAB_STEP.md'],
+  },
 ];
 
 /**
  * How far each capability really is. Kept deliberately strict:
- * - BUILT_AND_TESTED: code and tests are in phase12/aineb-token.zip and `evidence/reproduce.sh` re-runs them.
+ * - BUILT_AND_TESTED: code and tests are in phase13/aineb-token.zip and `evidence/reproduce.sh` re-runs them.
  * - LAB_ONLY: measured once in a research script or on one lab VM; not part of the product code, or needs root.
  * - PLANNED: not built yet. Nothing has been measured.
  */
@@ -471,8 +491,14 @@ export const UNIFIED_PRODUCT_PILLARS: ProductPillar[] = [
         evidence: 'Phase 6B lab scripts (/phase6b_report)',
       },
       {
-        text: 'Consumes upstream human and agent identities from Microsoft Entra Agent ID, Okta or SPIFFE/SPIRE (today `aineb-tool mint` stands in for the identity service)',
-        status: 'PLANNED',
+        text: 'Identity service (aineb-idsvc): a human\'s delegated OIDC token (Entra ID / Okta shaped) + the agent\'s SPIFFE JWT-SVID + proof of key, exchanged for an AINEB token only under an explicit grant; tested with a real SPIRE 1.11 server and agent',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase13_identity_results.json',
+      },
+      {
+        text: 'The same exchange against a real Microsoft Entra ID (including Entra Agent ID) or Okta tenant',
+        status: 'LAB_ONLY',
+        evidence: 'not run yet: needs a test tenant (final lab step)',
       },
     ],
   },
@@ -517,8 +543,9 @@ export const UNIFIED_PRODUCT_PILLARS: ProductPillar[] = [
         evidence: 'Phase 5 Envoy 1.31 lab (/phase5_report)',
       },
       {
-        text: 'Integrated OWASP Coraza WAF with Monitor -> Enforce staged rollout',
-        status: 'PLANNED',
+        text: 'OWASP Coraza WAF + CRS v4 sidecar, per route off / monitor / enforce, fails closed when the WAF is down; staged rollout tested (monitor finds a false positive, exclusion, enforce)',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase13_waf_results.json',
       },
     ],
   },
@@ -528,7 +555,7 @@ export const UNIFIED_PRODUCT_PILLARS: ProductPillar[] = [
     title: 'Continuous Fail-Open Verification & Config Hardening Engine',
     subtitle: 'Turns the 6 silent fail-opens discovered in Phases 4–7 into an automated compliance & posture wedge',
     researchProof:
-      'The 6 silent fail-opens were reproduced in the lab on Envoy 1.31.0 and Linux 6.18.44: standard configurations return HTTP 200 OK on unauthorized or revoked agent traffic with no error log. The automated scanner itself is not built; the Fail-Open Auditor tab is an in-browser simulation.',
+      'The 6 silent fail-opens were reproduced in the lab on Envoy 1.31.0 and Linux 6.18.44: standard configurations return HTTP 200 OK on unauthorized or revoked agent traffic with no error log. Phase 13 built the scanner (aineb-scan) and confirmed four of them live; the Fail-Open Auditor tab in this app is still an in-browser simulation.',
     customerPainSolved:
       'Platform engineering teams deploying Envoy, Istio, APISIX, or Cilium for AI agents unknowingly ship fatal fail-opens (missing clear_route_cache, in-place RDS writes, non-hashable filter state, agent-held signing keys).',
     capabilities: [
@@ -538,20 +565,24 @@ export const UNIFIED_PRODUCT_PILLARS: ProductPillar[] = [
         evidence: 'mutation_testing.json',
       },
       {
-        text: 'Automated pre-deployment static and dynamic verification for Envoy, APISIX, Istio and eBPF configurations',
-        status: 'PLANNED',
+        text: 'aineb-scan: pre-deployment checks for Envoy, APISIX, Istio, AINEB configs, deploy scripts and eBPF C (six fail-opens + AINEB/Istio rules; text, JSON, SARIF); four Envoy fail-opens confirmed live with Envoy 1.31.0',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase13_scan_results.json',
       },
       {
-        text: 'Live synthetic canary attacker that keeps running the 24 Phase 7 attacks against staging gateways',
-        status: 'PLANNED',
+        text: 'aineb-attack: live synthetic attacker that runs the token, replay, revocation and HTTP attacks against a gateway every round with a canary identity, and alerts on any allow',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase13_attacker_results.json',
       },
       {
-        text: 'Atomic RDS bundle deployer with Ed25519 signature verification and last-known-good rollback',
-        status: 'PLANNED',
+        text: 'aineb-deploy: Ed25519-signed config bundles, anti-rollback, one-rename activation, health-checked automatic rollback; tested live with Envoy file-based RDS',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase13_deploy_results.json',
       },
       {
-        text: 'Product-led entry point: "Scan your Envoy / AI Gateway for the 6 Silent Fail-Opens in 60 seconds"',
-        status: 'PLANNED',
+        text: '"Scan for the 6 silent fail-opens in 60 seconds": aineb-scan quick (10,001 files scanned well inside 60 s in the test)',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase13_scan_results.json',
       },
     ],
   },

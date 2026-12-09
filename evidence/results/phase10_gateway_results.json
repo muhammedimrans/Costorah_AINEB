@@ -312,7 +312,7 @@
       "group": "http",
       "id": "H19",
       "label": "slowloris (partial request, then silence) cut off with 408 by the header timeout",
-      "observed": "Some(408) after 810.183047ms",
+      "observed": "Some(408) after 810.36135ms",
       "ok": true
     },
     {
@@ -333,7 +333,7 @@
       "group": "revocation",
       "id": "V1",
       "label": "agent revoked: its OPEN connection is cut off by the gateway",
-      "observed": "0 ms",
+      "observed": "1 ms",
       "ok": true
     },
     {
@@ -382,7 +382,7 @@
       "group": "revocation",
       "id": "V4",
       "label": "cut off from the authority: gateway fences itself within about the stale limit (700 ms)",
-      "observed": "661 ms",
+      "observed": "660 ms",
       "ok": true
     },
     {
@@ -599,7 +599,7 @@
       "group": "story",
       "id": "A8",
       "label": "metrics count what happened",
-      "observed": "{\"allowed\":6,\"auth_fail\":1,\"bad_request\":0,\"conns_rejected\":0,\"deny\":0,\"fenced\":0,\"no_route\":0,\"open_connections\":1,\"rate_limited\":0,\"requests\":17,\"sink\":3,\"stepup\":6,\"store_unavailable\":0,\"tls_classical_handshakes\":0,\"tls_handshake_failures\":0,\"tls_hybrid_handshakes\":0,\"unauth_audit_dropped\":0,\"upstream_err\":0}",
+      "observed": "{\"allowed\":6,\"auth_fail\":1,\"bad_request\":0,\"conns_rejected\":0,\"deny\":0,\"fenced\":0,\"no_route\":0,\"open_connections\":1,\"rate_limited\":0,\"requests\":17,\"sink\":3,\"stepup\":6,\"store_unavailable\":0,\"tls_classical_handshakes\":0,\"tls_handshake_failures\":0,\"tls_hybrid_handshakes\":0,\"unauth_audit_dropped\":0,\"upstream_err\":0,\"waf_blocked\":0,\"waf_errors\":0,\"waf_inspected\":0,\"waf_would_block\":0}",
       "ok": true
     },
     {
@@ -620,7 +620,7 @@
       "group": "limits",
       "id": "L1b",
       "label": "audit flood protection: 450 failed logins in about a second cannot grow the log without bound (drops are counted)",
-      "observed": "148 dropped",
+      "observed": "250 dropped",
       "ok": true
     },
     {
@@ -704,7 +704,7 @@
       "group": "limits",
       "id": "PERF",
       "label": "latency under load on this 1-vCPU VM (informational)",
-      "observed": "p50 4.9 ms, p99 18.7 ms, 3249 req/s total incl. attackers",
+      "observed": "p50 6.9 ms, p99 32.1 ms, 2296 req/s total incl. attackers",
       "ok": true
     }
   ],

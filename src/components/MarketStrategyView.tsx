@@ -52,7 +52,7 @@ export const MarketStrategyView: React.FC<MarketStrategyViewProps> = ({
         <div className="lg:col-span-7 flex flex-col justify-between space-y-6">
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-xs text-slate-400 font-mono tabular-nums">
-              <span>Phases 1–12 + Gateway ADR</span>
+              <span>Phases 1–13 + Gateway ADR</span>
               <span aria-hidden="true">·</span>
               <span>Decision: Protocol Closed / Reference Gateway Built (not production-ready)</span>
             </div>
@@ -202,11 +202,11 @@ export const MarketStrategyView: React.FC<MarketStrategyViewProps> = ({
               01. The Unified Product Strategy: Merging Your Two Repository Tracks
             </h2>
             <p className="text-sm text-slate-400 mt-1">
-              Your repository contains two separate tracks: <code className="text-slate-300">security_gateway_product_roadmap_adr.md</code> (APISIX/Coraza Web &amp; API Gateway) and <code className="text-slate-300">Phase 1–12 AI Agent Research &amp; Build</code>. Unifying them solves both customer acquisition and deep technical defensibility.
+              Your repository contains two separate tracks: <code className="text-slate-300">security_gateway_product_roadmap_adr.md</code> (APISIX/Coraza Web &amp; API Gateway) and <code className="text-slate-300">Phase 1–13 AI Agent Research &amp; Build</code>. Unifying them solves both customer acquisition and deep technical defensibility.
             </p>
             <p className="text-xs text-slate-400 mt-2 leading-relaxed">
               <span className="text-emerald-300">Built and tested</span>: code and tests are in{' '}
-              <code className="text-slate-300">phase12/aineb-token.zip</code> and{' '}
+              <code className="text-slate-300">phase13/aineb-token.zip</code> and{' '}
               <code className="text-slate-300">evidence/reproduce.sh</code> re-runs them.{' '}
               <span className="text-amber-300">Lab only</span>: measured once in a research script or on one lab VM.{' '}
               <span className="text-slate-300">Planned</span>: not built yet. Everything was measured on one host over
@@ -364,7 +364,7 @@ export const MarketStrategyView: React.FC<MarketStrategyViewProps> = ({
       <section className="space-y-5">
         <div className="border-b border-slate-800 pb-4">
           <h2 className="text-2xl font-bold text-slate-100">
-            03. Deep File-by-File Research Progression (Phases 1–12)
+            03. Deep File-by-File Research Progression (Phases 1–13)
           </h2>
           <p className="text-sm text-slate-400 mt-1">
             Select any research phase below to inspect what was tested, what was falsified, and how it shapes the commercial product.

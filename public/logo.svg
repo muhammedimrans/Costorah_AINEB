@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 80" role="img" aria-label="Costorah AINEB">
+  <g transform="translate(8 8)">
+    <path d="M48.85 46.14 A22 22 0 1 1 48.85 17.86" fill="none" stroke="#3ccfb4" stroke-width="7" stroke-linecap="round"/>
+    <path d="M48.85 17.86 L36.2 28.6" stroke="#3ccfb4" stroke-width="3.2" stroke-linecap="round"/>
+    <circle cx="32" cy="32" r="6.5" fill="#e6ecf5"/>
+  </g>
+  <text x="84" y="40" font-family="Archivo, Helvetica, Arial, sans-serif" font-size="30" font-weight="600" fill="#e6ecf5" letter-spacing="-0.3">Costorah</text>
+  <text x="85" y="62" font-family="Archivo, Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#8a9ab2" letter-spacing="0.3">AINEB agent gateway</text>
+</svg>

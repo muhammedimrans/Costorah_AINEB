@@ -3,18 +3,80 @@
 
 @layer base {
   :root {
-    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: 'Archivo', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: #020617;
+    background-color: #0b1424;
     color: #f1f5f9;
   }
 
   code, pre, .font-mono {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
+  }
+}
+
+@theme {
+  --color-ink: #0f1a2b;
+  --color-ink-2: #15233a;
+  --color-line: #2a3a52;
+  --color-paper: #e6ecf5;
+  --color-quiet: #8a9ab2;
+  --color-tether: #3ccfb4;
+  --color-signal: #f0b04a;
+  --color-deny: #f2555a;
+  --color-note: #8fb4ff;
+  --font-display: 'Archivo', -apple-system, sans-serif;
+}
+
+/* Headings in the explorer use Archivo's wide cut: technical, drawn-on-a-blueprint, not a default grotesk. */
+.font-display {
+  font-family: var(--font-display);
+  font-stretch: 112%;
+}
+
+/* The one orchestrated load moment: the logo ring draws itself, then the tether, then the node settles. */
+.logo-ring {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: logo-draw 900ms cubic-bezier(.6,.1,.2,1) 150ms forwards;
+}
+.logo-tether {
+  opacity: 0;
+  animation: logo-fade 300ms ease-out 950ms forwards;
+}
+.logo-node {
+  transform-origin: 32px 32px;
+  transform: scale(0);
+  animation: logo-pop 420ms cubic-bezier(.3,1.6,.5,1) 1100ms forwards;
+}
+@keyframes logo-draw { to { stroke-dashoffset: 0; } }
+@keyframes logo-fade { to { opacity: 1; } }
+@keyframes logo-pop { to { transform: scale(1); } }
+
+/* Packets and stage changes in the explorers move only when the reader plays or steps. */
+.flow-trail {
+  stroke-dasharray: 4 6;
+  animation: trail-run 900ms linear infinite;
+}
+@keyframes trail-run { to { stroke-dashoffset: -20; } }
+
+.step-enter {
+  animation: step-in 260ms ease-out;
+}
+@keyframes step-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo-ring, .logo-tether, .logo-node, .flow-trail, .step-enter {
+    animation: none !important;
+    stroke-dashoffset: 0;
+    opacity: 1;
+    transform: none;
   }
 }

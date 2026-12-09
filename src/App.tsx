@@ -1,14 +1,21 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { MarketStrategyView } from './components/MarketStrategyView';
 import { ScaleSimulatorView } from './components/ScaleSimulatorView';
 import { TokenSecurityLabView } from './components/TokenSecurityLabView';
 import { FailOpenAuditorView } from './components/FailOpenAuditorView';
 import { ResearchCorpusView } from './components/ResearchCorpusView';
+import { TrafficFlowView } from './components/TrafficFlowView';
+import { ProtocolExplorerView } from './components/ProtocolExplorerView';
+import { DeployView } from './components/DeployView';
+import { Logo, BRAND } from './components/Logo';
 
-type TabId = 'strategy' | 'scale' | 'token' | 'failopen' | 'corpus';
+type TabId = 'flow' | 'protocols' | 'deploy' | 'strategy' | 'scale' | 'token' | 'failopen' | 'corpus';
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<TabId>('strategy');
+  const [activeTab, setActiveTab] = useState<TabId>('flow');
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [activeTab]);
   const [inspectedFilePath, setInspectedFilePath] = useState<string>('/deep-research-report.md');
 
   const handleInspectFile = (filePath: string) => {
@@ -17,19 +24,20 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100">
+    <div className="min-h-screen flex flex-col bg-[#0b1424] text-slate-100">
       {/* Strict 3-Zone Top Bar Contract */}
-      <header className="flex items-center justify-between gap-8 px-6 py-4 border-b border-slate-800 bg-slate-950/90 sticky top-0 z-30">
+      <header className="flex items-center gap-8 px-6 py-3.5 border-b border-line bg-[#0b1424]/90 backdrop-blur sticky top-0 z-30">
         {/* Zone 1: Single text element wordmark */}
         <a
           href="#top"
           onClick={(e) => {
             e.preventDefault();
-            setActiveTab('strategy');
+            setActiveTab('flow');
           }}
-          className="text-lg font-bold tracking-tight text-slate-50 whitespace-nowrap shrink-0"
+          aria-label={`${BRAND.name} ${BRAND.product}: home`}
+          className="whitespace-nowrap shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-tether"
         >
-          AegisClass
+          <Logo />
         </a>
 
         {/* Zone 2: 5 concise single-line text navigation links */}
@@ -38,6 +46,9 @@ export function App() {
           className="flex items-center gap-6 text-sm font-medium text-slate-400 overflow-x-auto"
         >
           {[
+            { id: 'flow', label: 'Traffic flow' },
+            { id: 'protocols', label: 'Protocols' },
+            { id: 'deploy', label: 'Deploy' },
             { id: 'strategy', label: 'Market Strategy' },
             { id: 'scale', label: 'O(P) Scale & eBPF' },
             { id: 'token', label: 'Ed25519 Token Lab' },
@@ -59,23 +70,16 @@ export function App() {
           ))}
         </nav>
 
-        {/* Zone 3: 1 primary action */}
-        <div className="flex items-center shrink-0">
-          <button
-            type="button"
-            onClick={() => setActiveTab('token')}
-            className="px-4 py-2 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Run Phase 7 Audit
-          </button>
-        </div>
       </header>
 
       {/* Main Content Container */}
       <main className="flex-1 max-w-[1360px] w-full mx-auto px-6 py-8">
+        {activeTab === 'flow' && <TrafficFlowView />}
+        {activeTab === 'protocols' && <ProtocolExplorerView />}
+        {activeTab === 'deploy' && <DeployView />}
         {activeTab === 'strategy' && (
           <MarketStrategyView
-            onNavigateTab={(tab) => setActiveTab(tab)}
+            onNavigateTab={(tab) => setActiveTab(tab as TabId)}
             onInspectFile={handleInspectFile}
           />
         )}
@@ -89,8 +93,8 @@ export function App() {
       <footer className="border-t border-slate-800/80 px-6 py-5 text-xs text-slate-400">
         <div className="max-w-[1360px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div>
-            AegisClass AI Agent Security Gateway &amp; Research Control Plane · Phases 1–13 &amp;
-            Commercial Gateway ADR · Evidence: /evidence/README.md
+            {BRAND.name} {BRAND.product}: AI agent security gateway and research, Phases 1–13. Every number traces to
+            /evidence/README.md.
           </div>
           <div className="flex items-center gap-4">
             <button

@@ -280,11 +280,12 @@ export const PHASE_SUMMARIES: PhaseAnalysisSummary[] = [
     coreQuestion:
       'Can the corrected Identity-Service-Signed architecture pass all 24 adversarial token tests, bound multi-gateway revocation staleness to <=5s under partition, and merge with the commercial API Security Gateway roadmap?',
     headlineVerdict:
-      'PROTOCOL RESEARCH CLOSED (DECISION A/C) -> PRODUCT READY: Replacing agent-signed claims with Identity-Service-Signed WPTs blocks all 24/24 spoofing/delegation vectors. Adding a 5-second max-staleness heartbeat deadline prevents partitioned gateways from allowing revoked agents indefinitely.',
+      'PROTOCOL RESEARCH CLOSED (DECISION A/C), BUILD STARTED: Replacing agent-signed claims with Identity-Service-Signed WPTs blocks all 24 spoofing/delegation attacks in the regression suite. A max-staleness heartbeat deadline makes a partitioned gateway fence itself (fail closed) instead of allowing revoked agents indefinitely. Measured on one host over loopback; not production-ready (see Phases 8-12 and /evidence/README.md).',
     keyMetrics: [
-      '24/24 adversarial token regression tests blocked (0 unexpected ALLOW, including act.human delegation swap)',
-      'Multi-gateway revocation window bounded to <= 5.0 seconds via fail-closed staleness deadline',
-      '6 reproducible silent fail-opens codified into automated continuous verification checks',
+      '24/24 adversarial token attacks blocked: 61 of 61 sub-checks, 0 unexpected ALLOW, including act.human delegation swap (Rust suite, phase7_security_matrix.json)',
+      'Replay hardening: 22 of 22 checks (phase7_replay_results.json)',
+      'Revocation: 6,000 of 6,000 open victim connections closed, p50 3.9 ms revoke-to-close, 200 of 200 bystanders untouched; partitioned gateway fenced 302 ms after the partition began with a 300 ms stale limit (loopback, one host)',
+      'The 6 silent fail-opens are documented with reproducible lab configs; the automated continuous checker is PLANNED, not built',
     ],
     whatWasFalsified:
       'Falsified the belief that short JWT TTLs (60s) alone guarantee sub-5-second revocation or safe behavior during a control-plane partition.',
@@ -292,13 +293,136 @@ export const PHASE_SUMMARIES: PhaseAnalysisSummary[] = [
       'Combine the general-purpose customer-hosted API Gateway (security_gateway_product_roadmap_adr.md) with the Phase 1–7 AI Agent Policy-Class & eBPF engine into one flagship commercial product: AegisClass.',
     files: [
       '/Phase_7_Final_Validation_Remediation_and_Research_Closure.md',
+      '/phase 7/rq_p7_02.rs',
+      '/phase7 b/phase7_replay_results.json',
+      '/phase8/phase7_revocation_results.json',
       '/deep-research-report.md',
       '/security_gateway_product_roadmap_adr.md',
       '/AI_Agent_Network_Security_Research_2026.md',
       '/AI_Agent_Network_Security_Research_Improved_v2.md',
     ],
   },
+  {
+    phaseId: 'Phase 8',
+    title: 'Taint Tracking, Action-Bound Approvals, Canaries & Signed Audit Log',
+    date: '2026-12-04',
+    coreQuestion:
+      'Can the gateway stop a prompt-injected agent from moving secret data out, require a human approval that cannot be reused for a different action, catch exfiltration with canary values, and keep a tamper-evident record of every decision?',
+    headlineVerdict:
+      'BUILT AND TESTED (in-process logic): 69 of 69 checks pass across taint, approvals, canaries, honeypot sink, audit log and end-to-end stories. Four known limits are recorded as checks rather than hidden.',
+    keyMetrics: [
+      'Taint / information-flow rules: 12 of 12 checks',
+      'Step-up approvals bound to the exact action hash, session and taint epoch: 12 of 12 checks',
+      'Canaries 17 of 17 and honeypot sink 7 of 7 checks',
+      'Hash-chained audit log with signed checkpoints: 11 of 11 checks; end-to-end stories 10 of 10',
+      'Documented limits: canaries miss split, reversed, spaced or encrypted exfiltration (CA11-CA13); records after the newest checkpoint are unprotected until the next one (AU9)',
+    ],
+    whatWasFalsified:
+      'Falsified the idea that per-request token checks alone are enough: a valid, unrevoked agent can still be steered into leaking data, so the gateway needs data-flow state across requests.',
+    productImplication:
+      'Taint-aware risk modes (Open, Narrow, Quarantine, Closed) and action-bound approvals become gateway features, not a separate product.',
+    files: ['/phase8/README.md', '/phase8/phase8_extras_results.json', '/evidence/README.md'],
+  },
+  {
+    phaseId: 'Phase 9',
+    title: 'Kernel Network-Bypass Closure & BPF Map Memory Claim Check',
+    date: '2026-12-06',
+    coreQuestion:
+      'If an agent process is compromised, can it reach the network without going through the gateway (UDP, QUIC, raw sockets, pre-created sockets, detaching the eBPF policy)? And do the planned BPF map memory savings hold up when measured?',
+    headlineVerdict:
+      'TESTED ON ONE LAB VM (root, cgroup v2): five eBPF designs compared. The final task-aware design blocks 13 of 15 bypass attempts; the 2 that remain (AF_PACKET, AF_NETLINK) need CAP_NET_RAW / CAP_NET_ADMIN and are blocked when the agent runs unprivileged (tested). IPv6 checked by running the decision logic in-kernel only (IPv6 was off on the VM).',
+    keyMetrics: [
+      'Bypasses that still worked: original design 9, final design 2 (both need capabilities the agent should not have)',
+      'Unprivileged agent: raw ICMP, AF_PACKET, detaching the policy, opening its bpf_link and escaping the cgroup all blocked',
+      'IPv6 decision logic: 16 of 16 in-kernel cases, 4 of 4 logic mutants caught',
+      'Map memory: 83% reduction for an empty 1M-entry map confirmed; the plan\'s 1.73 us p50 figure was a baseline from the old map, not a result of the fix (measured 72-445 ns per lookup)',
+    ],
+    whatWasFalsified:
+      'Falsified the assumption that a connect4 hook alone confines an agent: unconnected UDP, QUIC-style UDP and raw sockets went around it.',
+    productImplication:
+      'Kernel confinement is a supporting layer. It is not a unique differentiator (Pipelock and others confine processes too), so the product leads with signed delegation and live revocation.',
+    files: ['/phase9/agent_policy.bpf.c', '/phase9/bypass_rig.py', '/phase9/phase9_bypass_results.json', '/phase9/phase9_map_memory_results.json'],
+  },
+  {
+    phaseId: 'Phase 10',
+    title: 'Real Gateway Binaries: aineb-gateway, aineb-ra & aineb-tool',
+    date: '2026-12-06',
+    coreQuestion:
+      'Do the tested building blocks work as real programs: a strict HTTP gateway, a revocation authority process and an operator tool, run together over real sockets?',
+    headlineVerdict:
+      'BUILT AND TESTED: 101 of 101 end-to-end gateway checks (auth 16, HTTP parsing 30, revocation 17, stories 24, limits 14) and 16 of 16 real-binary smoke checks, including an authority restart. One host, loopback, mock upstream.',
+    keyMetrics: [
+      'Strict HTTP/1.1 parser rejects request-smuggling shapes: 30 of 30 checks',
+      'Real processes (authority + gateway + tool + upstream): 16 of 16 checks',
+      'Mutation testing at this point: 99 deliberate breakages, 98 caught, 1 harmless duplicate',
+    ],
+    whatWasFalsified:
+      'Falsified the assumption that a valid token makes a request safe to forward: smuggling shapes (Content-Length plus Transfer-Encoding, duplicate headers, path tricks like /web/%2e%2e/admin) must be refused by a strict parser before routing; all 30 such cases now return 400/404/408/413/431 without touching the upstream.',
+    productImplication:
+      'There is now a runnable reference gateway. Its remaining gaps (TLS, shared replay store, single authority) drove Phases 11 and 12.',
+    files: ['/phase10/README.md', '/phase10/server.rs', '/phase10/gateway.example.json', '/phase10/phase10_gateway_results.json', '/phase10/phase10_binaries_smoke.json'],
+  },
+  {
+    phaseId: 'Phase 11',
+    title: 'TLS 1.3 Termination & Shared Redis Nonce Store',
+    date: '2026-12-07',
+    coreQuestion:
+      'Can the gateway terminate TLS 1.3 itself (optionally with client certificates), and can several gateway replicas share one replay-protection store so a request cannot be replayed against a different replica?',
+    headlineVerdict:
+      'BUILT AND TESTED: TLS 1.3 only, mutual TLS optional, revocation still kills TLS connections. Replicas share a real Redis (SET NX EX); any Redis error answers 503, and a Redis restart triggers a blackout instead of allowing replays. Redis suite 19 of 19.',
+    keyMetrics: [
+      'Redis-shared replay protection across replicas: 19 of 19 checks (two replicas in one process, one Redis, loopback)',
+      'TLS 1.3 suite at this phase: 17 of 17 checks (now 27 of 27 with the Phase 12 post-quantum checks)',
+      'Mutation testing at this point: 112 deliberate breakages, 111 caught',
+    ],
+    whatWasFalsified:
+      'Falsified the assumption that an in-memory nonce set is safe with more than one gateway process: a replica could be replayed against its twin.',
+    productImplication:
+      'Multi-replica gateways must share a nonce store; a missing or restarted store must fail closed.',
+    files: ['/phase11/README.md', '/phase11/UPDATE_tls_and_shared_nonce_store.md', '/phase11/nonce_redis.rs', '/phase11/phase11_redis_results.json', '/phase11/phase11_tls_results.json'],
+  },
+  {
+    phaseId: 'Phase 12',
+    title: 'Post-Quantum Hybrid TLS & Highly Available Revocation Authority',
+    date: '2026-12-09',
+    coreQuestion:
+      'Can gateway TLS use a hybrid post-quantum key exchange, and can the revocation authority survive losing its leader without ever allowing a revoked agent?',
+    headlineVerdict:
+      'BUILT AND TESTED: hybrid X25519MLKEM768 key exchange (rustls + aws-lc-rs) with a policy switch, 27 of 27 TLS checks. A 3-node Raft revocation authority commits by majority and fails closed without one: 39 of 39 cluster checks and 13 of 13 real-process checks, failover p50 339 ms (in-process) and about 1.3 s (real processes, SIGKILL).',
+    keyMetrics: [
+      'Post-quantum hybrid TLS: 27 of 27 checks; tested rustls to rustls only (the lab OpenSSL 3.0 has no ML-KEM); certificates are still classical',
+      'HA authority: 39 of 39 checks; failover 323-453 ms over 5 trials (p50 339 ms)',
+      'Real processes (3 x aineb-ra + gateway): 13 of 13 checks, about 1.3 s from SIGKILL of the leader to an acknowledged revocation',
+      'Mutation testing: 131 deliberate breakages, 130 caught, 1 equivalent mutant explained',
+    ],
+    whatWasFalsified:
+      'Falsified the assumption that a newly elected leader can talk to gateways at once: it must first commit a no-op entry in its own term, so it never reports an epoch below what gateways already applied (a mutant that skipped this was caught by the tests).',
+    productImplication:
+      'Revocation no longer has a single point of failure on one host. Still missing for production: multi-host lab, TLS between authority nodes (HMAC today), keys in an HSM, threshold signing.',
+    files: ['/phase12/UPDATE_pq_tls_and_ha_authority.md', '/phase12/ra_cluster.rs', '/phase12/phase12_ra_cluster_results.json', '/phase12/phase12_ha_binaries_smoke.json', '/phase12/mutation_testing.json', '/evidence/README.md'],
+  },
 ];
+
+/**
+ * How far each capability really is. Kept deliberately strict:
+ * - BUILT_AND_TESTED: code and tests are in phase12/aineb-token.zip and `evidence/reproduce.sh` re-runs them.
+ * - LAB_ONLY: measured once in a research script or on one lab VM; not part of the product code, or needs root.
+ * - PLANNED: not built yet. Nothing has been measured.
+ */
+export type BuildStatus = 'BUILT_AND_TESTED' | 'LAB_ONLY' | 'PLANNED';
+
+export const BUILD_STATUS_LABEL: Record<BuildStatus, string> = {
+  BUILT_AND_TESTED: 'Built and tested',
+  LAB_ONLY: 'Lab only',
+  PLANNED: 'Planned',
+};
+
+export interface Capability {
+  text: string;
+  status: BuildStatus;
+  /** Result file under /evidence/results that backs a BUILT_AND_TESTED or LAB_ONLY claim. */
+  evidence?: string;
+}
 
 export interface ProductPillar {
   id: string;
@@ -307,7 +431,7 @@ export interface ProductPillar {
   subtitle: string;
   researchProof: string;
   customerPainSolved: string;
-  capabilities: string[];
+  capabilities: Capability[];
 }
 
 export const UNIFIED_PRODUCT_PILLARS: ProductPillar[] = [
@@ -317,30 +441,85 @@ export const UNIFIED_PRODUCT_PILLARS: ProductPillar[] = [
     title: 'Identity-Service-Signed WPT & Policy-Class Control Plane',
     subtitle: 'Eliminates delegation forgery (Attack #11) and compresses 1M agents into O(P_network) routes',
     researchProof:
-      'Validated in Phase 6B & Phase 7: reduces Envoy route state at 1,000,000 agents from 163 MB / 3.9 GB RSS / 216s startup down to 1.6 KB / 52 MB RSS / 0.25s startup.',
+      'Token and revocation results come from the Rust suites (see /evidence/README.md). The route-state reduction at 1,000,000 agents (163 MB / 3.9 GB RSS / 216 s startup down to 1.6 KB / 52 MB RSS / 0.25 s) was measured with the Phase 6B lab scripts, not with the product gateway.',
     customerPainSolved:
       'Enterprises deploying hundreds of thousands of ephemeral AI agents hit firewall rule exhaustion, 200-second proxy reload outages, and confused-deputy attacks where compromised agents forge human delegator identities.',
     capabilities: [
-      'Consumes upstream human & agent identities from Microsoft Entra Agent ID, Okta, or SPIFFE/SPIRE',
-      'Mints short-lived Ed25519 tokens signed by the Identity Service baking in act.human, policy_class, and network_class',
-      'Separates 14 enterprise policy dimensions into 8 L7-enforced attributes and 6 network-enforceable dimensions (P_network <= 40–1,761)',
-      'Enforces <=5s max-staleness revocation heartbeat so partitioned gateways fail closed rather than allowing revoked agents',
+      {
+        text: 'Short-lived Ed25519 tokens signed by the identity service, carrying the human delegator, policy_class and net_class; 24 forgery and delegation attacks blocked (61 of 61 checks)',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase7_security_matrix.json',
+      },
+      {
+        text: 'Per-request proof of possession bound to method, path, gateway, body hash, nonce and time; replay refused across gateway replicas through a shared Redis nonce store',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase11_redis_results.json',
+      },
+      {
+        text: 'Live revocation that also closes already-open connections; a gateway that stops hearing the authority fences itself (fail closed)',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase7_revocation_results.json',
+      },
+      {
+        text: 'Highly available revocation authority (3-node Raft, majority commit, fails closed without a majority)',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase12_ra_cluster_results.json',
+      },
+      {
+        text: 'Separates 14 enterprise policy dimensions into 8 L7-enforced attributes and 6 network-enforceable dimensions (P_network <= 40-1,761)',
+        status: 'LAB_ONLY',
+        evidence: 'Phase 6B lab scripts (/phase6b_report)',
+      },
+      {
+        text: 'Consumes upstream human and agent identities from Microsoft Entra Agent ID, Okta or SPIFFE/SPIRE (today `aineb-tool mint` stands in for the identity service)',
+        status: 'PLANNED',
+      },
     ],
   },
   {
     id: 'pillar-2',
     number: '02',
     title: 'Customer-Hosted Hybrid L7 + Kernel eBPF Data Plane',
-    subtitle: 'Combines Envoy/APISIX + OWASP Coraza WAF + cgroup/connect4 eBPF enforcement in the customer VPC',
+    subtitle: 'A Rust gateway in the customer VPC, with cgroup eBPF confinement so the agent cannot go around it',
     researchProof:
-      'Validated in Phase 5 & Phase 6B + ADR-002/003/004: 1.65us p50 eBPF lookup at 10M rules, 331K map updates/sec, and zero sensitive payload leakage outside the customer cloud.',
+      'Gateway results come from the Rust suites (101 end-to-end checks, 16 + 13 real-process checks). Kernel results come from one 1-vCPU lab VM with root. The 1.65 us p50 eBPF lookup and 331K map updates/sec figures are Phase 5 and 6B lab measurements; Phase 9 re-measured lookups at 72-445 ns.',
     customerPainSolved:
       'CISOs refuse to route sensitive internal database queries, code repositories, or regulated PII through a vendor’s multi-tenant SaaS cloud proxy, and pure L7 proxies cannot block raw TCP/SSH exfiltration if an agent container is compromised.',
     capabilities: [
-      'Risk-Tiered Hybrid Pooling: normal agents share O(P_network) upstream HTTP/2 pools; high-risk agents auto-route to isolated 1:1 pools',
-      'Kernel cgroup/connect4 eBPF Verdict Map keyed by (enforcement_id, daddr, dport) blocks unauthorized L4 TCP connections before a single byte leaves the host',
-      'Integrated OWASP Coraza WAF + route-specific rate limiting (/api/login, /api/payment/create, /v1/mcp/tools) with Monitor -> Enforce staged rollout',
-      '100% L7 cryptographic audit correlation (human -> agent -> session -> credential -> policy_class -> upstream connection)',
+      {
+        text: 'Strict HTTP/1.1 gateway: default-deny routes, smuggling shapes refused, per-agent rate limits, header and body limits',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase10_gateway_results.json',
+      },
+      {
+        text: 'TLS 1.3 termination with optional client certificates and hybrid post-quantum key exchange (X25519MLKEM768)',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase11_tls_results.json',
+      },
+      {
+        text: 'Taint tracking with risk modes, approvals bound to the exact action, canary values and a honeypot sink',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase8_extras_results.json',
+      },
+      {
+        text: 'Hash-chained audit log with signed checkpoints; every gateway decision is recorded and tampering is detected up to the newest checkpoint',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase8_extras_results.json',
+      },
+      {
+        text: 'Kernel cgroup eBPF policy: only the gateway is reachable; UDP, QUIC-style, raw and pre-created sockets blocked (Phase 9); a revoked agent\'s open connections cut off with SOCK_DESTROY (Phase 7 kernel rig)',
+        status: 'LAB_ONLY',
+        evidence: 'phase9_bypass_results.json',
+      },
+      {
+        text: 'Risk-tiered pooling on Envoy/APISIX (shared O(P_network) pools, isolated pools for high-risk agents)',
+        status: 'LAB_ONLY',
+        evidence: 'Phase 5 Envoy 1.31 lab (/phase5_report)',
+      },
+      {
+        text: 'Integrated OWASP Coraza WAF with Monitor -> Enforce staged rollout',
+        status: 'PLANNED',
+      },
     ],
   },
   {
@@ -349,14 +528,31 @@ export const UNIFIED_PRODUCT_PILLARS: ProductPillar[] = [
     title: 'Continuous Fail-Open Verification & Config Hardening Engine',
     subtitle: 'Turns the 6 silent fail-opens discovered in Phases 4–7 into an automated compliance & posture wedge',
     researchProof:
-      'Empirical discovery across Envoy 1.31.0 and Linux 6.18.44: 6 standard configurations silently return HTTP 200 OK on unauthorized or revoked agent traffic with zero error logs.',
+      'The 6 silent fail-opens were reproduced in the lab on Envoy 1.31.0 and Linux 6.18.44: standard configurations return HTTP 200 OK on unauthorized or revoked agent traffic with no error log. The automated scanner itself is not built; the Fail-Open Auditor tab is an in-browser simulation.',
     customerPainSolved:
       'Platform engineering teams deploying Envoy, Istio, APISIX, or Cilium for AI agents unknowingly ship fatal fail-opens (missing clear_route_cache, in-place RDS writes, non-hashable filter state, agent-held signing keys).',
     capabilities: [
-      'Automated pre-deployment static & dynamic verification for Envoy, APISIX, Istio, and eBPF configurations',
-      'Live synthetic canary attacker that continuously runs the 24 Phase 7 token & routing attacks against staging gateways',
-      'Atomic symlink RDS bundle deployer with Ed25519 signature verification and 1-click last-known-good rollback',
-      'Instant frictionless PLG (Product-Led Growth) entry wedge: "Scan your Envoy / AI Gateway for the 6 Silent Fail-Opens in 60 seconds"',
+      {
+        text: '24-attack token regression suite plus 131 deliberate code breakages (130 caught, 1 equivalent) to prove the tests can fail',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'mutation_testing.json',
+      },
+      {
+        text: 'Automated pre-deployment static and dynamic verification for Envoy, APISIX, Istio and eBPF configurations',
+        status: 'PLANNED',
+      },
+      {
+        text: 'Live synthetic canary attacker that keeps running the 24 Phase 7 attacks against staging gateways',
+        status: 'PLANNED',
+      },
+      {
+        text: 'Atomic RDS bundle deployer with Ed25519 signature verification and last-known-good rollback',
+        status: 'PLANNED',
+      },
+      {
+        text: 'Product-led entry point: "Scan your Envoy / AI Gateway for the 6 Silent Fail-Opens in 60 seconds"',
+        status: 'PLANNED',
+      },
     ],
   },
 ];

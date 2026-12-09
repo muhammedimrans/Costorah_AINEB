@@ -75,7 +75,7 @@ export const ResearchCorpusView: React.FC<ResearchCorpusViewProps> = ({ initialF
             Complete Repository Reader · {files.length} Research &amp; Code Artifacts Indexed
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-50 mt-1">
-            46-File Research Corpus &amp; Source Artifact Inspector
+            {files.length}-File Research Corpus &amp; Source Artifact Inspector
           </h1>
           <p className="text-sm text-slate-400 mt-1">
             Browse and inspect every Markdown report, eBPF C datapath program, Python falsification
@@ -92,7 +92,7 @@ export const ResearchCorpusView: React.FC<ResearchCorpusViewProps> = ({ initialF
             <input
               type="text"
               aria-label="Search repository files"
-              placeholder="Filter 46 files (.md, .bpf.c, .py, .json)..."
+              placeholder={`Filter ${files.length} files (.md, .bpf.c, .py, .json)...`}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-9 pr-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-lg text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"

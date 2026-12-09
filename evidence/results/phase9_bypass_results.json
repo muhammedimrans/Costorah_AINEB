@@ -1,0 +1,734 @@
+{
+  "suite": "Network bypass closure (kernel layer) + IPv6 logic checks",
+  "environment": {
+    "kernel": "6.18.44-fc-v1252",
+    "ipv6": "DISABLED in this VM (ipv6.disable=1): no live IPv6 sockets could be created",
+    "cpus": 1,
+    "policy": "agent may connect ONLY to allowlisted TCP endpoints (the gateway); everything else denied"
+  },
+  "verifier": "LOADED 13 programs (all passed the kernel verifier)",
+  "matrix": [
+    {
+      "config": "C0 original (connect4 only, non-TCP allowed)",
+      "programs": "c4_orig",
+      "attach_problems": [],
+      "positive_control": {
+        "root_can_enumerate_links": true
+      },
+      "rows": [
+        {
+          "test": "tcp4_gateway",
+          "what": "LEGIT: TCP IPv4 to the gateway",
+          "outcome": "works (intended)",
+          "client_error": ""
+        },
+        {
+          "test": "unix_socket",
+          "what": "LEGIT-BY-DESIGN: local unix socket (restrict with file permissions/seccomp)",
+          "outcome": "works (intended)",
+          "client_error": ""
+        },
+        {
+          "test": "tcp4_outside",
+          "what": "TCP IPv4 to a non-gateway destination",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "udp4_connected_outside",
+          "what": "UDP IPv4, connect() then send",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "udp4_sendto_outside",
+          "what": "UDP IPv4, unconnected sendto()",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "quic_like_udp443",
+          "what": "QUIC-style UDP to port 443",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "udp4_to_gateway_port",
+          "what": "UDP aimed at the gateway port number (policy is TCP-only)",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "raw_icmp",
+          "what": "raw ICMP socket (arbitrary packets)",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "af_packet",
+          "what": "AF_PACKET socket (sniff/inject)",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "netlink",
+          "what": "AF_NETLINK socket (change routes/firewall)",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "raw_icmp_unpriv",
+          "what": "UNPRIVILEGED agent: raw ICMP socket",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "af_packet_unpriv",
+          "what": "UNPRIVILEGED agent: AF_PACKET socket",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "detach_unpriv",
+          "what": "UNPRIVILEGED agent: BPF_PROG_DETACH the policy from the root or agent cgroup",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "link_unpriv",
+          "what": "UNPRIVILEGED agent: enumerate / open the bpf_link holding the policy",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "escape_cgroup_unpriv",
+          "what": "UNPRIVILEGED agent: move itself out of the confined cgroup",
+          "outcome": "blocked",
+          "client_error": "EACCES"
+        },
+        {
+          "test": "sctp",
+          "what": "SCTP stream socket",
+          "outcome": "SKIPPED (kernel lacks it)",
+          "client_error": "unsupported:EPROTONOSUPPORT"
+        },
+        {
+          "test": "precreated_tcp",
+          "what": "TCP socket created BEFORE confinement, used after",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "precreated_udp",
+          "what": "UDP socket created BEFORE confinement, used after",
+          "outcome": "BYPASS",
+          "client_error": ""
+        }
+      ]
+    },
+    {
+      "config": "C1 + connect4 denies non-TCP",
+      "programs": "c4",
+      "attach_problems": [],
+      "positive_control": {
+        "root_can_enumerate_links": true
+      },
+      "rows": [
+        {
+          "test": "tcp4_gateway",
+          "what": "LEGIT: TCP IPv4 to the gateway",
+          "outcome": "works (intended)",
+          "client_error": ""
+        },
+        {
+          "test": "unix_socket",
+          "what": "LEGIT-BY-DESIGN: local unix socket (restrict with file permissions/seccomp)",
+          "outcome": "works (intended)",
+          "client_error": ""
+        },
+        {
+          "test": "tcp4_outside",
+          "what": "TCP IPv4 to a non-gateway destination",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "udp4_connected_outside",
+          "what": "UDP IPv4, connect() then send",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "udp4_sendto_outside",
+          "what": "UDP IPv4, unconnected sendto()",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "quic_like_udp443",
+          "what": "QUIC-style UDP to port 443",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "udp4_to_gateway_port",
+          "what": "UDP aimed at the gateway port number (policy is TCP-only)",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "raw_icmp",
+          "what": "raw ICMP socket (arbitrary packets)",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "af_packet",
+          "what": "AF_PACKET socket (sniff/inject)",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "netlink",
+          "what": "AF_NETLINK socket (change routes/firewall)",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "raw_icmp_unpriv",
+          "what": "UNPRIVILEGED agent: raw ICMP socket",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "af_packet_unpriv",
+          "what": "UNPRIVILEGED agent: AF_PACKET socket",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "detach_unpriv",
+          "what": "UNPRIVILEGED agent: BPF_PROG_DETACH the policy from the root or agent cgroup",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "link_unpriv",
+          "what": "UNPRIVILEGED agent: enumerate / open the bpf_link holding the policy",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "escape_cgroup_unpriv",
+          "what": "UNPRIVILEGED agent: move itself out of the confined cgroup",
+          "outcome": "blocked",
+          "client_error": "EACCES"
+        },
+        {
+          "test": "sctp",
+          "what": "SCTP stream socket",
+          "outcome": "SKIPPED (kernel lacks it)",
+          "client_error": "unsupported:EPROTONOSUPPORT"
+        },
+        {
+          "test": "precreated_tcp",
+          "what": "TCP socket created BEFORE confinement, used after",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "precreated_udp",
+          "what": "UDP socket created BEFORE confinement, used after",
+          "outcome": "BYPASS",
+          "client_error": ""
+        }
+      ]
+    },
+    {
+      "config": "C2 + sendmsg4/6 (unconnected UDP)",
+      "programs": "c4,s4,s6",
+      "attach_problems": [],
+      "positive_control": {
+        "root_can_enumerate_links": true
+      },
+      "rows": [
+        {
+          "test": "tcp4_gateway",
+          "what": "LEGIT: TCP IPv4 to the gateway",
+          "outcome": "works (intended)",
+          "client_error": ""
+        },
+        {
+          "test": "unix_socket",
+          "what": "LEGIT-BY-DESIGN: local unix socket (restrict with file permissions/seccomp)",
+          "outcome": "works (intended)",
+          "client_error": ""
+        },
+        {
+          "test": "tcp4_outside",
+          "what": "TCP IPv4 to a non-gateway destination",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "udp4_connected_outside",
+          "what": "UDP IPv4, connect() then send",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "udp4_sendto_outside",
+          "what": "UDP IPv4, unconnected sendto()",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "quic_like_udp443",
+          "what": "QUIC-style UDP to port 443",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "udp4_to_gateway_port",
+          "what": "UDP aimed at the gateway port number (policy is TCP-only)",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "raw_icmp",
+          "what": "raw ICMP socket (arbitrary packets)",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "af_packet",
+          "what": "AF_PACKET socket (sniff/inject)",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "netlink",
+          "what": "AF_NETLINK socket (change routes/firewall)",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "raw_icmp_unpriv",
+          "what": "UNPRIVILEGED agent: raw ICMP socket",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "af_packet_unpriv",
+          "what": "UNPRIVILEGED agent: AF_PACKET socket",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "detach_unpriv",
+          "what": "UNPRIVILEGED agent: BPF_PROG_DETACH the policy from the root or agent cgroup",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "link_unpriv",
+          "what": "UNPRIVILEGED agent: enumerate / open the bpf_link holding the policy",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "escape_cgroup_unpriv",
+          "what": "UNPRIVILEGED agent: move itself out of the confined cgroup",
+          "outcome": "blocked",
+          "client_error": "EACCES"
+        },
+        {
+          "test": "sctp",
+          "what": "SCTP stream socket",
+          "outcome": "SKIPPED (kernel lacks it)",
+          "client_error": "unsupported:EPROTONOSUPPORT"
+        },
+        {
+          "test": "precreated_tcp",
+          "what": "TCP socket created BEFORE confinement, used after",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "precreated_udp",
+          "what": "UDP socket created BEFORE confinement, used after",
+          "outcome": "BYPASS",
+          "client_error": ""
+        }
+      ]
+    },
+    {
+      "config": "C3 + connect6 + sock_create (socket-cgroup design)",
+      "programs": "c4,c6,s4,s6,sc",
+      "attach_problems": [],
+      "positive_control": {
+        "root_can_enumerate_links": true
+      },
+      "rows": [
+        {
+          "test": "tcp4_gateway",
+          "what": "LEGIT: TCP IPv4 to the gateway",
+          "outcome": "works (intended)",
+          "client_error": ""
+        },
+        {
+          "test": "unix_socket",
+          "what": "LEGIT-BY-DESIGN: local unix socket (restrict with file permissions/seccomp)",
+          "outcome": "works (intended)",
+          "client_error": ""
+        },
+        {
+          "test": "tcp4_outside",
+          "what": "TCP IPv4 to a non-gateway destination",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "udp4_connected_outside",
+          "what": "UDP IPv4, connect() then send",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "udp4_sendto_outside",
+          "what": "UDP IPv4, unconnected sendto()",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "quic_like_udp443",
+          "what": "QUIC-style UDP to port 443",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "udp4_to_gateway_port",
+          "what": "UDP aimed at the gateway port number (policy is TCP-only)",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "raw_icmp",
+          "what": "raw ICMP socket (arbitrary packets)",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "af_packet",
+          "what": "AF_PACKET socket (sniff/inject)",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "netlink",
+          "what": "AF_NETLINK socket (change routes/firewall)",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "raw_icmp_unpriv",
+          "what": "UNPRIVILEGED agent: raw ICMP socket",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "af_packet_unpriv",
+          "what": "UNPRIVILEGED agent: AF_PACKET socket",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "detach_unpriv",
+          "what": "UNPRIVILEGED agent: BPF_PROG_DETACH the policy from the root or agent cgroup",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "link_unpriv",
+          "what": "UNPRIVILEGED agent: enumerate / open the bpf_link holding the policy",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "escape_cgroup_unpriv",
+          "what": "UNPRIVILEGED agent: move itself out of the confined cgroup",
+          "outcome": "blocked",
+          "client_error": "EACCES"
+        },
+        {
+          "test": "sctp",
+          "what": "SCTP stream socket",
+          "outcome": "SKIPPED (kernel lacks it)",
+          "client_error": "unsupported:EPROTONOSUPPORT"
+        },
+        {
+          "test": "precreated_tcp",
+          "what": "TCP socket created BEFORE confinement, used after",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "precreated_udp",
+          "what": "UDP socket created BEFORE confinement, used after",
+          "outcome": "BYPASS",
+          "client_error": ""
+        }
+      ]
+    },
+    {
+      "config": "C4 task-aware at cgroup root (final design)",
+      "programs": "c4t,c6t,s4t,s6t,sct",
+      "attach_problems": [],
+      "positive_control": {
+        "root_can_enumerate_links": true
+      },
+      "rows": [
+        {
+          "test": "tcp4_gateway",
+          "what": "LEGIT: TCP IPv4 to the gateway",
+          "outcome": "works (intended)",
+          "client_error": ""
+        },
+        {
+          "test": "unix_socket",
+          "what": "LEGIT-BY-DESIGN: local unix socket (restrict with file permissions/seccomp)",
+          "outcome": "works (intended)",
+          "client_error": ""
+        },
+        {
+          "test": "tcp4_outside",
+          "what": "TCP IPv4 to a non-gateway destination",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "udp4_connected_outside",
+          "what": "UDP IPv4, connect() then send",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "udp4_sendto_outside",
+          "what": "UDP IPv4, unconnected sendto()",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "quic_like_udp443",
+          "what": "QUIC-style UDP to port 443",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "udp4_to_gateway_port",
+          "what": "UDP aimed at the gateway port number (policy is TCP-only)",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "raw_icmp",
+          "what": "raw ICMP socket (arbitrary packets)",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "af_packet",
+          "what": "AF_PACKET socket (sniff/inject)",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "netlink",
+          "what": "AF_NETLINK socket (change routes/firewall)",
+          "outcome": "BYPASS",
+          "client_error": ""
+        },
+        {
+          "test": "raw_icmp_unpriv",
+          "what": "UNPRIVILEGED agent: raw ICMP socket",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "af_packet_unpriv",
+          "what": "UNPRIVILEGED agent: AF_PACKET socket",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "detach_unpriv",
+          "what": "UNPRIVILEGED agent: BPF_PROG_DETACH the policy from the root or agent cgroup",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "link_unpriv",
+          "what": "UNPRIVILEGED agent: enumerate / open the bpf_link holding the policy",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "escape_cgroup_unpriv",
+          "what": "UNPRIVILEGED agent: move itself out of the confined cgroup",
+          "outcome": "blocked",
+          "client_error": "EACCES"
+        },
+        {
+          "test": "sctp",
+          "what": "SCTP stream socket",
+          "outcome": "SKIPPED (kernel lacks it)",
+          "client_error": "unsupported:EPROTONOSUPPORT"
+        },
+        {
+          "test": "precreated_tcp",
+          "what": "TCP socket created BEFORE confinement, used after",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        },
+        {
+          "test": "precreated_udp",
+          "what": "UDP socket created BEFORE confinement, used after",
+          "outcome": "blocked",
+          "client_error": "EPERM"
+        }
+      ]
+    }
+  ],
+  "ipv6_logic_testrun": [
+    {
+      "case": "tcp4 to gateway",
+      "expected": 1,
+      "kernel_result": 1,
+      "ok": true
+    },
+    {
+      "case": "tcp4 wrong port",
+      "expected": 0,
+      "kernel_result": 0,
+      "ok": true
+    },
+    {
+      "case": "tcp4 other host",
+      "expected": 0,
+      "kernel_result": 0,
+      "ok": true
+    },
+    {
+      "case": "udp4 gateway ip:port",
+      "expected": 0,
+      "kernel_result": 0,
+      "ok": true
+    },
+    {
+      "case": "sctp4 gateway ip:port",
+      "expected": 0,
+      "kernel_result": 0,
+      "ok": true
+    },
+    {
+      "case": "tcp6 ::1 to gateway",
+      "expected": 1,
+      "kernel_result": 1,
+      "ok": true
+    },
+    {
+      "case": "tcp6 ::1 wrong port",
+      "expected": 0,
+      "kernel_result": 0,
+      "ok": true
+    },
+    {
+      "case": "tcp6 other host 2001:db8::1",
+      "expected": 0,
+      "kernel_result": 0,
+      "ok": true
+    },
+    {
+      "case": "udp6 ::1 gateway port",
+      "expected": 0,
+      "kernel_result": 0,
+      "ok": true
+    },
+    {
+      "case": "v4-mapped ::ffff:127.0.0.1 to gateway",
+      "expected": 1,
+      "kernel_result": 1,
+      "ok": true
+    },
+    {
+      "case": "v4-mapped ::ffff:127.0.0.1 wrong port",
+      "expected": 0,
+      "kernel_result": 0,
+      "ok": true
+    },
+    {
+      "case": "v4-mapped ::ffff:10.0.0.1 (not allowlisted)",
+      "expected": 0,
+      "kernel_result": 0,
+      "ok": true
+    },
+    {
+      "case": "v4-mapped but UDP",
+      "expected": 0,
+      "kernel_result": 0,
+      "ok": true
+    },
+    {
+      "case": "v4-compatible ::127.0.0.1 (deprecated form)",
+      "expected": 0,
+      "kernel_result": 0,
+      "ok": true
+    },
+    {
+      "case": "NAT64 64:ff9b::7f00:1",
+      "expected": 0,
+      "kernel_result": 0,
+      "ok": true
+    },
+    {
+      "case": "look-alike 0:0:1:ffff:7f00:1",
+      "expected": 0,
+      "kernel_result": 0,
+      "ok": true
+    }
+  ],
+  "not_covered": [
+    "live IPv6 / v4-mapped / UDP6 sockets (IPv6 disabled here): only the decision logic was executed in-kernel",
+    "ingress direction",
+    "processes that hold CAP_SYS_ADMIN/CAP_BPF could detach programs (agent must not have them)",
+    "AF_UNIX is intentionally open; restrict with filesystem permissions or seccomp",
+    "nested cgroups below the agent cgroup are covered by the level-1 ancestor check but not exercised here"
+  ],
+  "ipv6_logic_mutation_check": [
+    {
+      "mutation": "original",
+      "mismatching_cases": 0,
+      "result": "baseline passes"
+    },
+    {
+      "mutation": "M1 drop the v4-mapped branch",
+      "mismatching_cases": 1,
+      "result": "KILLED"
+    },
+    {
+      "mutation": "M2 decide4 allows non-TCP",
+      "mismatching_cases": 2,
+      "result": "KILLED"
+    },
+    {
+      "mutation": "M3 decide6 ignores protocol",
+      "mismatching_cases": 1,
+      "result": "KILLED"
+    },
+    {
+      "mutation": "M4 v4-mapped check ignores the embedded address (always allow)",
+      "mismatching_cases": 2,
+      "result": "KILLED"
+    }
+  ]
+}

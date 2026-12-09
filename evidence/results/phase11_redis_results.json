@@ -27,7 +27,7 @@
     {
       "id": "PERF",
       "label": "per-request latency, 200 sequential requests (informational)",
-      "observed": "redis store p50 2.11 ms p99 2.90 ms; memory store p50 2.10 ms p99 2.72 ms",
+      "observed": "redis store p50 4.19 ms p99 8.44 ms; memory store p50 4.17 ms p99 6.79 ms",
       "ok": true
     },
     {
@@ -87,13 +87,13 @@
     {
       "id": "R8b",
       "label": "wrong Redis password: the gateway refuses to start",
-      "observed": "cannot reach redis at 127.0.0.1:46375: redis AUTH failed",
+      "observed": "cannot reach redis at 127.0.0.1:36421: redis AUTH failed",
       "ok": true
     },
     {
       "id": "R8c",
       "label": "missing Redis password: the gateway refuses to start",
-      "observed": "cannot reach redis at 127.0.0.1:46375: redis refused INFO: NOAUTH Authentication required.",
+      "observed": "cannot reach redis at 127.0.0.1:36421: redis refused INFO: NOAUTH Authentication required.",
       "ok": true
     },
     {
@@ -111,7 +111,7 @@
     {
       "id": "R9",
       "label": "Redis unreachable at startup: the gateway refuses to start (fail fast)",
-      "observed": "cannot reach redis at 127.0.0.1:35563: Connection refused (os error 111)",
+      "observed": "cannot reach redis at 127.0.0.1:38109: Connection refused (os error 111)",
       "ok": true
     }
   ],

@@ -3,7 +3,7 @@
     {
       "id": "K1",
       "label": "3 nodes elect exactly one ready leader",
-      "observed": "Some(2)",
+      "observed": "Some(0)",
       "ok": true
     },
     {
@@ -33,7 +33,7 @@
     {
       "id": "K2c",
       "label": "a follower refuses to take revocations (NotLeader, points at the leader)",
-      "observed": "Err(NotLeader(Some(3)))",
+      "observed": "Err(NotLeader(Some(1)))",
       "ok": true
     },
     {
@@ -45,7 +45,7 @@
     {
       "id": "K4",
       "label": "5 leader crashes in a row: a new leader acknowledges revocations every time",
-      "observed": "failover ms [323, 329, 339, 362, 453]",
+      "observed": "failover ms [335, 365, 385, 402, 434]",
       "ok": true
     },
     {
@@ -141,7 +141,7 @@
     {
       "id": "K10",
       "label": "whole cluster killed and restarted: a leader is elected again",
-      "observed": "Some(0)",
+      "observed": "Some(2)",
       "ok": true
     },
     {
@@ -183,7 +183,7 @@
     {
       "id": "K13b",
       "label": "without a quorum the gateways stop trusting their state and fence (fail closed)",
-      "observed": "2.508167924s",
+      "observed": "2.50399643s",
       "ok": true
     },
     {
@@ -231,7 +231,7 @@
     {
       "id": "K15",
       "label": "leader crashed, revocation made through the NEW leader: the real gateway refuses the victim (401) and still serves others",
-      "observed": "10.733698ms until the victim was refused",
+      "observed": "13.282106ms until the victim was refused",
       "ok": true
     }
   ],
@@ -244,9 +244,9 @@
       500
     ],
     "failover_ms_crash_to_first_acknowledged_revocation": {
-      "max": 453.190788,
-      "min": 323.416857,
-      "p50": 339.205256,
+      "max": 434.32072999999997,
+      "min": 335.622121,
+      "p50": 385.29824,
       "trials": 5
     },
     "heartbeat_ms": 50

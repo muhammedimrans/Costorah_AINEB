@@ -19,7 +19,7 @@ KERNEL_FILES = {
     'phase9_map_memory_results.json': 'needs root (reproduce.sh --kernel)',
 }
 NOT_RERUN = {} if kernel_rerun else dict(KERNEL_FILES)
-NOT_RERUN['mutation_testing.json'] = 'summary of all 131 mutants; reproduce.sh --mutants re-runs the scripted ones'
+NOT_RERUN['mutation_testing.json'] = 'summary of every mutant; reproduce.sh --mutants re-runs them'
 
 
 def checks(doc):

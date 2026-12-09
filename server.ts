@@ -575,6 +575,7 @@ const PHASE_CATEGORY: Record<number, string> = {
   10: 'Phase 10: Real Gateway Binaries',
   11: 'Phase 11: TLS 1.3 & Shared Nonce Store',
   12: 'Phase 12: Post-Quantum TLS & HA Authority',
+  13: 'Phase 13: Identity, WAF, Scanner, Release Tool, Attacker',
 };
 
 function researchCategory(rel: string): string {

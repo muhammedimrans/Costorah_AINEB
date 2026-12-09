@@ -1,7 +1,7 @@
 # Evidence pack: every published number, where it comes from, and how to re-run it
 
-All numbers below come from the Rust reference implementation in `phase12/aineb-token.zip`
-(sha256 `84cd63ec23d10f7eef641aaf3def6ff667535c5dc91852ade82ae452ec0cc212`).
+All numbers below come from the Rust reference implementation in `phase13/aineb-token.zip`
+(its sha256 is in `SHA256SUMS`).
 The result files in `results/` are byte-identical copies of the `results/` folder inside that package.
 `SHA256SUMS` lists every package and result file so a reader can check nothing was swapped:
 run `sha256sum -c evidence/SHA256SUMS` from the repository root.
@@ -9,7 +9,7 @@ run `sha256sum -c evidence/SHA256SUMS` from the repository root.
 ## One command
 
 ```
-evidence/reproduce.sh              # about 5 minutes: build, every Rust suite, both real-binary smoke tests, compare
+evidence/reproduce.sh              # about 10 minutes: fetch Envoy + SPIRE, build the WAF, every Rust suite, both smoke tests, compare
 evidence/reproduce.sh --mutants    # also break the code on purpose and check the tests notice (about 1 minute per mutant)
 sudo evidence/reproduce.sh --kernel   # also the eBPF suites (root, Linux 6.x, cgroup v2, clang, libbpf)
 ```
@@ -19,7 +19,8 @@ It checks the package hash, unpacks it into a scratch folder, runs everything, t
 Timings (latency, failover) change from run to run; they are reported, not compared.
 
 Needs: Rust (`cargo`, tested with 1.97), a C compiler, `cmake` (for the aws-lc-rs crypto backend), Python 3,
-`redis-server` + `redis-cli`, and the `openssl` CLI. Without Redis or openssl those suites report SKIPPED, and the comparison
+`redis-server` + `redis-cli`, the `openssl` CLI, Go 1.24 (the WAF sidecar) and access to GitHub (Envoy, SPIRE and the
+Go modules are fetched from there, pinned by SHA-256 / go.sum). Without Redis or openssl those suites report SKIPPED, and the comparison
 then fails on purpose, because a skipped suite is not a passed suite.
 
 ## What each number rests on
@@ -42,17 +43,22 @@ re-run only with `--kernel`. Everything was measured on one host over loopback.
 | TLS 1.3, mutual TLS, hybrid post-quantum key exchange X25519MLKEM768 | `phase11_tls_results.json` | 27 of 27 | default | Built and tested |
 | 3-node Raft revocation authority: majority commit, fail closed without one; failover p50 339 ms | `phase12_ra_cluster_results.json` | 39 of 39 | default | Built and tested |
 | Real processes: SIGKILL the leader, revocation still acknowledged in about 1.3 s; no quorum fails closed | `phase12_ha_binaries_smoke.json` | 13 of 13 | default | Built and tested |
-| The tests can fail: 131 deliberate breakages, 130 caught, 1 equivalent mutant | `mutation_testing.json` | 130 of 131 | partly, see below | Built and tested |
+| Identity intake: strict JWT checks, SPIFFE JWT-SVIDs, RFC 8693 exchange, key rotation and outage, real SPIRE 1.11 | `phase13_identity_results.json` | 103 of 103 | default | Built and tested |
+| Coraza + OWASP CRS v4 WAF: 5 attack kinds blocked, 9 ordinary requests pass, off / monitor / enforce, fails closed, staged rollout | `phase13_waf_results.json` | 30 of 30 | default | Built and tested |
+| Fail-open scanner: FO-01..06, AINEB, APISIX, Istio rules; 4 fail-opens confirmed live with Envoy 1.31; 10,001 files in 0.07 s | `phase13_scan_results.json` | 31 of 31 | default | Built and tested |
+| Signed release tool: tampering, unsigned files, symlinks, replayed old versions refused; health-checked rollback; live Envoy | `phase13_deploy_results.json` | 23 of 23 | default | Built and tested |
+| Live synthetic attacker: clean on correct gateways, exact alerts on bypassed / unrevoked / unshared-nonce / down gateways, also over TLS | `phase13_attacker_results.json` | 10 of 10 | default | Built and tested |
+| The tests can fail: deliberate breakages of the code (mutants) | `mutation_testing.json` | see below | `--mutants` | Built and tested |
 
-## Mutation testing: what can be re-run today
+## Mutation testing
 
-`mutation/run_mutants.py` holds the 25 mutants written against the final code (TLS T1-T6, post-quantum Z1-Z5,
-HA authority R1-R14). `reproduce.sh --mutants` runs them and writes `results/mutation_rerun.json` in the scratch copy.
+`mutation/run_mutants.py` now holds every mutant except the 4 kernel-logic ones (those run with `--kernel` via
+`kernel-bypass/v6_mut.py`): the 102 Phase 7-11 mutants rebuilt from the original scripts (same ids and edits; the
+Redis ones renamed RN1-RN7 so ids stay unique), the 25 Phase 11-12 TLS / post-quantum / HA ones, and 92 new Phase 13
+ones (identity I1-I31, WAF W1-W13, scanner F1-F23, deployer B1-B16, attacker A1-A9). A mutant only counts as caught if
+the same suite passes on the unbroken code in the same run. `reproduce.sh --mutants` runs all of them (about 2 hours).
 
-The other 106 mutants (token verifier, revocation, extras, gateway HTTP, authority persistence, kernel IPv6 logic,
-Redis) were run during Phases 7-11, and their outcomes are recorded in `mutation_testing.json`, but the scripts that
-applied them were not kept. Until they are rewritten into `run_mutants.py`, those 106 results cannot be re-run
-from this repository. This is the one open gap in this evidence pack.
+The Phase 13 sweep is in progress; `mutation_testing.json` will be replaced with its totals when it finishes.
 
 ## Earlier packages
 
@@ -61,7 +67,8 @@ from this repository. This is the one open gap in this evidence pack.
 | `phase 7/`, `phase7 b/`, `phase8/` | `197346de442c39cb` | token verifier, replay, revocation, extras (the same package is stored three times) |
 | `phase10/` | `2c85df15b6569a26` | real gateway binaries |
 | `phase11/` | `0aa38f67fb02a818` | TLS 1.3, Redis nonce store |
-| `phase12/` | `84cd63ec23d10f7e` | post-quantum TLS, HA authority; current, used by `reproduce.sh` |
+| `phase12/` | `84cd63ec23d10f7e` | post-quantum TLS, HA authority |
+| `phase13/` | see `SHA256SUMS` | identity service, WAF, scanner, release tool, attacker; current, used by `reproduce.sh` |
 
 Numbers quoted in older folders (TLS 17 of 17, mutation 54, 99 or 112) were correct for that package and are superseded by the table above.
 
@@ -71,8 +78,10 @@ Numbers quoted in older folders (TLS 17 of 17, mutation 54, 99 or 112) were corr
 - Gateway replicas and Raft nodes in the main suites run in one process; the smoke tests use real processes on one host.
 - Post-quantum key exchange tested rustls to rustls only; certificates and signatures are still classical.
 - Raft nodes authenticate each other with an HMAC, not TLS, and every node holds the revocation signing key.
-- Identity comes from `aineb-tool mint`, a stand-in. Entra, Okta and SPIFFE intake is planned, not built.
+- Identity: `aineb-idsvc` was tested with Entra- and Okta-shaped tokens from a local OIDC provider and a real SPIRE 1.11 on one host; no real Entra or Okta tenant yet.
+- WAF: CRS paranoia level 1, small hand-picked samples, one sidecar per gateway; APISIX and Istio scanner rules checked on written configs only.
 - Keys are read from files. No HSM or KMS, no threshold signing.
 - Canaries miss split, reversed, spaced or encrypted exfiltration. Audit records after the newest checkpoint are unprotected until the next one.
 - Kernel IPv6 was checked by running the decision logic in-kernel only; the lab VM had IPv6 off.
 - The app's Token Lab and Fail-Open Auditor tabs are TypeScript simulations; they are not the evidence.
+- What is still lab-only, and the plan to close it, is in `LAB_STEP.md`.

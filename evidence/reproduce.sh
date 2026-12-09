@@ -4,7 +4,10 @@
 #   evidence/reproduce.sh              build + all Rust test suites + both real-binary smoke tests, then compare
 #   evidence/reproduce.sh --kernel     also the eBPF kernel suites (needs root, Linux 6.x, cgroup v2, clang, libbpf)
 #   evidence/reproduce.sh --mutants    also the mutation sweep (deliberately breaks the code; about 1 minute per mutant)
-#   evidence/reproduce.sh --zip PATH   test a different package (default: phase12/aineb-token.zip, hash-checked)
+#   evidence/reproduce.sh --zip PATH   test a different package (default: phase13/aineb-token.zip, hash-checked)
+#
+# Phase 13 suites also need real tools, fetched from GitHub and pinned by SHA-256: Envoy 1.31.0, SPIRE 1.11.0,
+# and the Coraza WAF sidecar built with Go 1.24 (tools/fetch-envoy.sh, tools/fetch-spire.sh, waf/build.sh in the package).
 #
 # Fresh result files land in <work dir>/aineb-token/results/ and are compared with evidence/results/.
 # Exit code 0 means every re-run file reproduced: same checks present, none failing.
@@ -12,7 +15,7 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(dirname "$HERE")
-ZIP="$REPO/phase12/aineb-token.zip"
+ZIP="$REPO/phase13/aineb-token.zip"
 WORK="${TMPDIR:-/tmp}/aineb-reproduce"
 KERNEL=0; MUTANTS=0; CUSTOM_ZIP=0
 while [ $# -gt 0 ]; do
@@ -32,16 +35,16 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 
 step "1/6 check tools"
 missing=()
-for t in cargo cc python3 unzip redis-server redis-cli openssl; do command -v "$t" >/dev/null || missing+=("$t"); done
-[ ${#missing[@]} -eq 0 ] || die "missing tools: ${missing[*]} (Redis and openssl are required: without them those suites report SKIPPED, not passed)"
+for t in cargo cc python3 unzip redis-server redis-cli openssl go curl; do command -v "$t" >/dev/null || missing+=("$t"); done
+[ ${#missing[@]} -eq 0 ] || die "missing tools: ${missing[*]} (Redis, openssl and Go are required: without them those suites report SKIPPED, not passed)"
 command -v cmake >/dev/null || echo "note: cmake not found; the aws-lc-rs crypto backend may need it to build"
-cargo --version; python3 --version; redis-server --version | head -1; openssl version
+cargo --version; python3 --version; redis-server --version | head -1; openssl version; go version
 
 step "2/6 verify the package"
 if [ "$CUSTOM_ZIP" -eq 0 ]; then
-  want=$(awk '$2=="phase12/aineb-token.zip"{print $1}' "$HERE/SHA256SUMS")
+  want=$(awk '$2=="phase13/aineb-token.zip"{print $1}' "$HERE/SHA256SUMS")
   got=$(sha256sum "$ZIP" | awk '{print $1}')
-  [ "$want" = "$got" ] || die "phase12/aineb-token.zip hash $got does not match SHA256SUMS ($want)"
+  [ "$want" = "$got" ] || die "phase13/aineb-token.zip hash $got does not match SHA256SUMS ($want)"
   echo "sha256 ok: $got"
 else
   echo "custom package, hash not checked: $ZIP"
@@ -54,10 +57,12 @@ SRC="$WORK/aineb-token"
 [ -f "$SRC/Cargo.toml" ] || die "package does not contain aineb-token/Cargo.toml"
 # The kernel scripts were written for the lab VM and write to a fixed path; point them at this copy.
 grep -rl '/home/claude/aineb-token' "$SRC" 2>/dev/null | xargs -r sed -i "s#/home/claude/aineb-token#$SRC#g"
+step "3b/6 fetch Envoy and SPIRE (sha256-pinned) and build the WAF sidecar"
+sh "$SRC/tools/fetch-envoy.sh" && sh "$SRC/tools/fetch-spire.sh" && sh "$SRC/waf/build.sh" || die "could not fetch or build the phase 13 tools (needs GitHub access and Go 1.24)"
 STARTED=$(date +%s)
 sleep 1   # result files written by this run are strictly newer than STARTED
 
-step "4/6 build and run the Rust suites (token matrix, replay, revocation, extras, gateway, Redis, TLS + post-quantum, HA authority)"
+step "4/6 build and run the Rust suites (token matrix, replay, revocation, extras, gateway, Redis, TLS + post-quantum, HA authority, identity, WAF, scanner, deployer, attacker)"
 cd "$SRC"
 cargo build --release 2>&1 | tail -3
 cargo test --release -- --test-threads=1 2>&1 | tee "$WORK/cargo-test.log" | grep -E '^test result|FAILED|panicked' || true

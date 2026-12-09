@@ -77,9 +77,9 @@
         "healed_and_caught_up": true,
         "healthy_gateway_bystander_untouched": true,
         "healthy_gateway_killed_victim_during_partition": true,
-        "healthy_gateway_ms_to_close": 0.268172,
-        "ms_from_heal_to_unfenced_and_caught_up": 98.277916,
-        "ms_from_partition_start_to_fence": 301.639719,
+        "healthy_gateway_ms_to_close": 0.150384,
+        "ms_from_heal_to_unfenced_and_caught_up": 94.208898,
+        "ms_from_partition_start_to_fence": 287.208688,
         "new_connections_denied_while_fenced": true,
         "partitioned_gateway_knew_revocation_during_partition": false,
         "stale_limit_ms": 300
@@ -99,25 +99,25 @@
           "victim_conns_per_gateway": 25
         },
         "ms_from_revoke_to_all_kills_done_at_gateway": {
-          "max_ms": 12.360064,
+          "max_ms": 18.638746,
           "n": 240,
-          "p50_ms": 1.796729,
-          "p95_ms": 6.714752,
-          "p99_ms": 10.732329
+          "p50_ms": 3.990849,
+          "p95_ms": 12.151459,
+          "p99_ms": 17.480153
         },
         "ms_from_revoke_to_client_saw_connection_closed": {
-          "max_ms": 21.419325,
+          "max_ms": 18.615354,
           "n": 6000,
-          "p50_ms": 3.856588,
-          "p95_ms": 12.847046,
-          "p99_ms": 18.14309
+          "p50_ms": 5.335731,
+          "p95_ms": 12.231118,
+          "p99_ms": 14.425548
         },
         "ms_from_revoke_to_gateway_applied": {
-          "max_ms": 9.752441,
+          "max_ms": 9.979754,
           "n": 240,
-          "p50_ms": 1.323548,
-          "p95_ms": 4.414028,
-          "p99_ms": 7.859091
+          "p50_ms": 0.993822,
+          "p95_ms": 2.444482,
+          "p99_ms": 4.487802
         },
         "victim_connections": 6000,
         "victims_closed_by_reset_or_eof": 6000

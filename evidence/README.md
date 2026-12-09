@@ -48,7 +48,7 @@ re-run only with `--kernel`. Everything was measured on one host over loopback.
 | Fail-open scanner: FO-01..06, AINEB, APISIX, Istio rules; 4 fail-opens confirmed live with Envoy 1.31; 10,001 files in 0.07 s | `phase13_scan_results.json` | 31 of 31 | default | Built and tested |
 | Signed release tool: tampering, unsigned files, symlinks, replayed old versions refused; health-checked rollback; live Envoy | `phase13_deploy_results.json` | 23 of 23 | default | Built and tested |
 | Live synthetic attacker: clean on correct gateways, exact alerts on bypassed / unrevoked / unshared-nonce / down gateways, also over TLS | `phase13_attacker_results.json` | 10 of 10 | default | Built and tested |
-| The tests can fail: deliberate breakages of the code (mutants) | `mutation_testing.json` | see below | `--mutants` | Built and tested |
+| The tests can fail: 223 deliberate breakages of the code, 222 caught, 1 harmless duplicate check | `mutation_testing.json` | 222 of 223 | `--mutants` (+ `--kernel` for 4) | Built and tested |
 
 ## Mutation testing
 
@@ -58,7 +58,11 @@ Redis ones renamed RN1-RN7 so ids stay unique), the 25 Phase 11-12 TLS / post-qu
 ones (identity I1-I31, WAF W1-W13, scanner F1-F23, deployer B1-B16, attacker A1-A9). A mutant only counts as caught if
 the same suite passes on the unbroken code in the same run. `reproduce.sh --mutants` runs all of them (about 2 hours).
 
-The Phase 13 sweep is in progress; `mutation_testing.json` will be replaced with its totals when it finishes.
+Result of the Phase 13 sweep: **223 mutants, 222 caught.** The one survivor, M7, removes a trailing-bytes check that a
+second check (canonical re-encoding) also enforces; removing both is caught (survivor analysis in the file).
+Five mutants survived at first (I31, F14, B4, B5, B15). Each exposed a real gap in a test, which was fixed with a
+stronger check (E28b, SC26, D6b, D7b, and D14's refused-deploy cleanup), and each was then caught. That is the point
+of the exercise: a mutant that survives is a test that would not have noticed the bug.
 
 ## Earlier packages
 

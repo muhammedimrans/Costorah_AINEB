@@ -4,7 +4,7 @@
       "group": "bundle",
       "id": "D1",
       "label": "signed bundle applied: `current` points at the release and serves its files",
-      "observed": "(Ok(\"v1-85b9cab166ea\"), \"v1\")",
+      "observed": "(Ok(\"v1-bd50272b81cf\"), \"v1\")",
       "ok": true
     },
     {
@@ -67,7 +67,7 @@
       "group": "bundle",
       "id": "D8",
       "label": "anti-rollback: replaying the older signed v1 after v8 refused; a different bundle also claiming v8 refused; re-applying the same v8 allowed",
-      "observed": "(Err(\"version 1 refused: version 8 has already been applied (replaying an older or conflicting signed bundle)\"), Err(\"version 8 refused: version 8 has already been applied (replaying an older or conflicting signed bundle)\"), Ok(\"v8-adc502b34b67\"))",
+      "observed": "(Err(\"version 1 refused: version 8 has already been applied (replaying an older or conflicting signed bundle)\"), Err(\"version 8 refused: version 8 has already been applied (replaying an older or conflicting signed bundle)\"), Ok(\"v8-1888e994b7b6\"))",
       "ok": true
     },
     {
@@ -81,7 +81,7 @@
       "group": "bundle",
       "id": "D10",
       "label": "health check fails after activation: previous release restored automatically",
-      "observed": "Err(\"health check failed after activating v10-459d8488dfa2 (`grep -q healthy \\\"$AINEB_RELEASE_DIR/rds.yaml\\\"` exited with exit status: 1); rolled back to v8-adc502b34b67\")",
+      "observed": "Err(\"health check failed after activating v10-044465150bb8 (`grep -q healthy \\\"$AINEB_RELEASE_DIR/rds.yaml\\\"` exited with exit status: 1); rolled back to v8-1888e994b7b6\")",
       "ok": true
     },
     {
@@ -95,7 +95,7 @@
       "group": "bundle",
       "id": "D12",
       "label": "a previous release altered on disk: rollback refused",
-      "observed": "Err(\"previous release v1-85b9cab166ea no longer verifies, refusing: rds.yaml: content does not match the signed hash\")",
+      "observed": "Err(\"previous release v1-bd50272b81cf no longer verifies, refusing: rds.yaml: content does not match the signed hash\")",
       "ok": true
     },
     {
@@ -108,8 +108,8 @@
     {
       "group": "bundle",
       "id": "D14",
-      "label": "crash after copying, before activation: live release untouched; the crashed process's lock dies with it, and the next (different) deploy clears the leftover and succeeds",
-      "observed": "(Some(3), true, \"v8\", Some(0), false)",
+      "label": "crash after copying, before activation: live release untouched; the crashed process's lock dies with it, the next deploy clears the leftover even when that deploy is refused, and a later one succeeds",
+      "observed": "(Some(3), true, \"v8\", Some(1), false, Some(0), false)",
       "ok": true
     },
     {
@@ -123,21 +123,21 @@
       "group": "bundle",
       "id": "D16",
       "label": "file mode: the live file is replaced by rename (new inode), never written in place",
-      "observed": "(1623943, 1623953)",
+      "observed": "(1256468, 1256643)",
       "ok": true
     },
     {
       "group": "envoy-live",
       "id": "DL1",
       "label": "revocation shipped as a signed bundle (symlink swap, Envoy watched_directory): Envoy denies the agent",
-      "observed": "(200, Ok(\"v2-326f94ff4caf\"), Some(999))",
+      "observed": "(200, Ok(\"v2-4c4b81e132ba\"), Some(1005))",
       "ok": true
     },
     {
       "group": "envoy-live",
       "id": "DL2",
       "label": "a bad release (routes to a missing cluster) fails the live health check and is rolled back: Envoy serves the previous routes again",
-      "observed": "(Err(\"health check failed after activating v3-9d17510c66bd (`sleep 1.5; curl -sf -o /dev/null http://127.0.0.1:38761/healthz` exited with exit status: 22); rolled back to v2-326f94ff4caf\"), Some(2022))",
+      "observed": "(Err(\"health check failed after activating v3-3828717f533b (`sleep 1.5; curl -sf -o /dev/null http://127.0.0.1:45075/healthz` exited with exit status: 22); rolled back to v2-4c4b81e132ba\"), Some(1005))",
       "ok": true
     },
     {
@@ -151,14 +151,14 @@
       "group": "envoy-live",
       "id": "DL4",
       "label": "a valid bundle passes `envoy --mode validate` and goes live (agent allowed again)",
-      "observed": "(Ok(\"v5-d2d1a6136ba1\"), Some(0))",
+      "observed": "(Ok(\"v5-4158c2a3d751\"), Some(4))",
       "ok": true
     },
     {
       "group": "envoy-live",
       "id": "DL5",
       "label": "file mode on a plain RDS path: the renamed file takes effect in Envoy",
-      "observed": "(200, Ok(\"v2-cad1a1ee75c5\"), Some(1002))",
+      "observed": "(200, Ok(\"v2-9a05e0ba3bcb\"), Some(1000))",
       "ok": true
     }
   ],

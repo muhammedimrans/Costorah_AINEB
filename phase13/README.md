@@ -60,7 +60,7 @@ Put all nodes' `--listen` addresses in the gateway's `revocation.ra_addrs`. Send
 Phase 13 live checks need real tools: `tools/fetch-envoy.sh` (Envoy 1.31.0, sha256-pinned), `tools/fetch-spire.sh` (SPIRE 1.11.0) and `waf/build.sh`;
 without them those checks FAIL as "SKIPPED (not passed)" rather than pass.
 Kernel pieces: `kernel-bypass/build.sh`, then `python3 bypass_rig.py` and `python3 run_mem.py` (root, Linux 6.x, cgroup v2 at /mnt/cg2).
-`results/mutation_testing.json`: 131 deliberate breakages of the code, 130 caught; the 1 survivor is a harmless duplicate check (two checks that both reject the same malformed token).
+`results/mutation_testing.json`: 223 deliberate breakages of the code, 222 caught; the 1 survivor (M7) is a harmless duplicate check (two checks that both reject the same malformed token). All but the 4 in-kernel ones are scripted in the evidence pack's `run_mutants.py`.
 
 ## NOT proven / not production-ready (read before trusting any number)
 - Everything measured on one VM over loopback. No multi-host test, no real network delay, no long soak. Gateway "replicas" are two instances in one process; the authority cluster tests run either in one process (fault injection) or as 3 real processes on ONE host.

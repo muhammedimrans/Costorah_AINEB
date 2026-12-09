@@ -414,6 +414,7 @@ export const PHASE_SUMMARIES: PhaseAnalysisSummary[] = [
       'WAF: 30 of 30; enforce blocks SQLi, XSS, command injection, path traversal, Log4Shell; fails closed in 300 ms when the WAF is down or slow',
       'Scanner: 31 of 31; FO-01, FO-02, FO-04, FO-06 confirmed live with Envoy 1.31; quick scan of 10,001 files in 0.07 s',
       'Release tool: 23 of 23 (tampering, symlinks, replayed old versions, crash mid-deploy, live Envoy rollback); attacker: 10 of 10',
+      'Mutation testing: 223 deliberate breakages, 222 caught; 5 first survived and each led to a stronger test',
     ],
     whatWasFalsified:
       'Falsified the assumption that a WAF can go straight to blocking: in monitor mode the CRS flagged a legitimate "run SQL" agent tool, which an exclusion scoped to that route fixed before the route was switched to enforce.',
@@ -560,7 +561,7 @@ export const UNIFIED_PRODUCT_PILLARS: ProductPillar[] = [
       'Platform engineering teams deploying Envoy, Istio, APISIX, or Cilium for AI agents unknowingly ship fatal fail-opens (missing clear_route_cache, in-place RDS writes, non-hashable filter state, agent-held signing keys).',
     capabilities: [
       {
-        text: '24-attack token regression suite plus 131 deliberate code breakages (130 caught, 1 equivalent) to prove the tests can fail',
+        text: '24-attack token regression suite plus 223 deliberate code breakages (222 caught, 1 harmless duplicate check) to prove the tests can fail',
         status: 'BUILT_AND_TESTED',
         evidence: 'mutation_testing.json',
       },

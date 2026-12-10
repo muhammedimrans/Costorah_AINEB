@@ -206,7 +206,7 @@ export const MarketStrategyView: React.FC<MarketStrategyViewProps> = ({
             </p>
             <p className="text-xs text-slate-400 mt-2 leading-relaxed">
               <span className="text-emerald-300">Built and tested</span>: code and tests are in{' '}
-              <code className="text-slate-300">phase13/aineb-token.zip</code> and{' '}
+              <code className="text-slate-300">phase14/aineb-token.zip</code> and{' '}
               <code className="text-slate-300">evidence/reproduce.sh</code> re-runs them.{' '}
               <span className="text-amber-300">Lab only</span>: measured once in a research script or on one lab VM.{' '}
               <span className="text-slate-300">Planned</span>: not built yet. Everything was measured on one host over

@@ -8,12 +8,12 @@ interface Step {
   note?: string;
 }
 
-// From phase13/aineb-token.zip README.md, gateway.example.json and the binaries' usage text.
+// From phase14/aineb-token.zip README.md, gateway.example.json and the binaries' usage text.
 const STEPS: Step[] = [
   {
     title: 'Build the binaries',
     why: 'One Rust workspace builds the gateway, the revocation authority, the identity service and the operator tools.',
-    cmd: 'cargo build --release\nls target/release/aineb-{gateway,ra,idsvc,tool,scan,deploy,attack}',
+    cmd: 'cargo build --release\nls target/release/aineb-{gateway,ra,idsvc,tool,scan,deploy,attack,run}',
     note: 'Built and tested with Rust 1.97 on Linux 6.18.',
   },
   {
@@ -24,9 +24,9 @@ const STEPS: Step[] = [
   },
   {
     title: 'Start the revocation authority (3 nodes)',
-    why: 'Revocations are committed by a majority, so losing one node loses nothing. All nodes share the authority key and a cluster HMAC key.',
-    cmd: 'aineb-ra --key ra.sk --cluster-key-file cluster.key --node-id 1 --dir /var/lib/aineb-ra \\\n  --rpc-listen 10.0.0.6:7100 --listen 10.0.0.6:7000 \\\n  --peers "2=10.0.0.16:7100,3=10.0.0.26:7100"',
-    note: 'Repeat with node ids 2 and 3. Nodes need NTP: heartbeats compare wall clocks.',
+    why: 'Revocations are committed by a majority, so losing one node loses nothing. With threshold signing no node holds the authority key: any two of three sign together, and gateways still see one ordinary Ed25519 key.',
+    cmd: 'aineb-tool frost-split --key ra.sk --out shares/   # or frost-dkg: the key never exists in one place\naineb-ra --frost-share shares/share-1.json --cluster-key-file cluster.key --node-id 1 --dir /var/lib/aineb-ra \\\n  --rpc-listen 10.0.0.6:7100 --listen 10.0.0.6:7000 \\\n  --peers "2=10.0.0.16:7100,3=10.0.0.26:7100"',
+    note: 'Repeat with node ids 2 and 3, each with its own share. Nodes need NTP: heartbeats compare wall clocks. Without --frost-share a node runs as in phase 13 (shared --key).',
   },
   {
     title: 'Start the identity service',
@@ -41,13 +41,13 @@ const STEPS: Step[] = [
   {
     title: 'Configure and start the gateway',
     why: 'Routes are default deny. Each route declares its effect (read, write, money), its taint labels and its WAF mode.',
-    cmd: 'cp gateway.example.json gateway.json\n# service_keys, revocation.ra_addrs + stale_ms (<= 5000), nonce_store: redis,\n# tls (kx: hybrid_preferred), waf: { addr, default_mode: "monitor" }, routes\naineb-gateway gateway.json',
+    cmd: 'cp gateway.example.json gateway.json\n# service_keys, revocation.ra_addrs + stale_ms (<= 5000), nonce_store: redis,\n# tls (kx: hybrid_preferred), waf: { addr, default_mode: "monitor" }, routes\n# route_policies: { "/mcp": { mcp: { tools: { read_file: { args: ... } } }, dlp: "block" } }\n# txn, pdp (cedar | authzen), delegation, tlog: { log_url, witnesses }\naineb-gateway gateway.json',
   },
   {
     title: 'Confine the agents',
-    why: 'Put each agent in a cgroup whose eBPF policy only allows TCP to the gateway, and run it without CAP_NET_RAW or CAP_NET_ADMIN.',
-    cmd: 'cd kernel-bypass && sh build.sh\n# allow.txt: the gateway address (IPv4 / IPv6) and the agent cgroup id\nsudo ./loader attach agent_policy.bpf.o /mnt/cg2 c4t,c6t,s4t,s6t,sct allow.txt',
-    note: 'Lab-tested only (root, one VM). See the final lab step.',
+    why: 'Without root: aineb-run starts the agent in its own network namespace with Landlock and seccomp, so the gateway is the only thing it can reach. With root: a cgroup eBPF policy does the same for agents you cannot relaunch.',
+    cmd: 'aineb-run --gateway 10.0.0.5:8443 --port 8443 --rw /srv/agent/work -- python agent.py\n# with root, instead:\ncd kernel-bypass && sh build.sh\nsudo ./loader attach agent_policy.bpf.o /mnt/cg2 c4t,c6t,s4t,s6t,sct allow.txt',
+    note: 'aineb-run is tested (Linux 6.7+, as an unprivileged user). The eBPF path and Tetragon policies (aineb-tool tetragon-policy) are lab-tested only. See the final lab step.',
   },
   {
     title: 'Check every change before it ships',
@@ -66,7 +66,9 @@ const OPS = [
   { what: 'Rotate the identity service key', how: 'Add the new kid to service_keys, switch the signer, remove the old kid after 300 s.' },
   { what: 'Move a route from monitor to enforce', how: 'Read the would_block records in the audit log, add exclusions, ship the new mode as a signed release.' },
   { what: 'Require post-quantum key exchange', how: 'When /metrics shows no classical handshakes, set tls.kx to hybrid_required.' },
-  { what: 'Prove what happened', how: 'GET /audit/export and verify the hash chain and the signed checkpoints with the audit public key.' },
+  { what: 'Prove what happened', how: 'GET /audit/export and verify the hash chain and the signed checkpoints with the audit public key; the anchors in the transparency log show it was not rewritten later.' },
+  { what: 'Approve a changed MCP tool', how: 'GET /mcp/pins on the admin port, review the new definition, then POST /mcp/pins/approve with its exact hash.' },
+  { what: 'Give a sub-agent less power', how: 'aineb-tool biscuit-delegate --token <biscuit> --root-pub <hex> --holder-sk orch.sk --sub <sub-agent key> --name helper --tools read_file --ops GET --ttl 600: offline, signed with the orchestrator\'s own key.' },
   { what: 'Undo a bad release', how: 'aineb-deploy rollback: the previous release is re-verified before it is restored.' },
 ];
 

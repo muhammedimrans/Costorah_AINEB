@@ -6,9 +6,9 @@
   "stats": {
     "failover_ms_crash_to_first_acknowledged_revocation": {
       "trials": 5,
-      "min": 341.835784,
-      "p50": 444.889872,
-      "max": 525.015683
+      "min": 385.35656,
+      "p50": 423.133932,
+      "max": 519.943678
     },
     "election_timeout_ms": [
       250,
@@ -67,7 +67,7 @@
       "id": "K4",
       "label": "5 leader crashes in a row: a new leader acknowledges revocations every time",
       "ok": true,
-      "observed": "failover ms [341, 419, 444, 510, 525]"
+      "observed": "failover ms [385, 398, 423, 424, 519]"
     },
     {
       "id": "K5",
@@ -127,7 +127,7 @@
       "id": "K8",
       "label": "a candidate whose log is behind is REFUSED a vote (election restriction)",
       "ok": true,
-      "observed": "f has 15 entries, g has 20; vote Some((68, false))"
+      "observed": "f has 15 entries, g has 20; vote Some((67, false))"
     },
     {
       "id": "K8b",
@@ -157,7 +157,7 @@
       "id": "K11",
       "label": "a vote cast in a term is remembered across a restart (second candidate refused, same candidate still granted)",
       "ok": true,
-      "observed": "Some((1069, true)) Some((1069, false)) Some((1069, true))"
+      "observed": "Some((1068, true)) Some((1068, false)) Some((1068, true))"
     },
     {
       "id": "K10",
@@ -205,7 +205,7 @@
       "id": "K13b",
       "label": "without a quorum the gateways stop trusting their state and fence (fail closed)",
       "ok": true,
-      "observed": "2.508279514s"
+      "observed": "2.502409112s"
     },
     {
       "id": "K13c",
@@ -217,7 +217,7 @@
       "id": "K18",
       "label": "elections that win votes but cannot replicate (leader never 'ready') send gateways NO heartbeats",
       "ok": true,
-      "observed": "gateway term 1079 -> 1079, node terms reached 1096"
+      "observed": "gateway term 1078 -> 1078, node terms reached 1095"
     },
     {
       "id": "K18b",
@@ -241,7 +241,7 @@
       "id": "K17",
       "label": "followers reject a peer's entry signed with the wrong key, and one with a wrong epoch; their logs do not change",
       "ok": true,
-      "observed": "Some((1097, false)) Some((1097, false))"
+      "observed": "Some((1096, false)) Some((1096, false))"
     },
     {
       "id": "K15a",
@@ -253,7 +253,7 @@
       "id": "K15",
       "label": "leader crashed, revocation made through the NEW leader: the real gateway refuses the victim (401) and still serves others",
       "ok": true,
-      "observed": "12.489032ms until the victim was refused"
+      "observed": "18.825348ms until the victim was refused"
     }
   ]
 }

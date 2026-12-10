@@ -85,7 +85,7 @@
       "id": "F2",
       "label": "enforce, WAF answers HTTP 500: 503 waf_unavailable, nothing forwarded, answered within 1 s",
       "ok": true,
-      "observed": "(503, 0, \"2 ms\")"
+      "observed": "(503, 0, \"3 ms\")"
     },
     {
       "group": "fail-closed",
@@ -99,21 +99,21 @@
       "id": "F3",
       "label": "enforce, WAF answers 200 without a verdict: 503 waf_unavailable, nothing forwarded, answered within 1 s",
       "ok": true,
-      "observed": "(503, 0, \"3 ms\")"
+      "observed": "(503, 0, \"1 ms\")"
     },
     {
       "group": "fail-closed",
       "id": "F4",
       "label": "enforce, WAF answers after 2 s (timeout 300 ms): 503 waf_unavailable, nothing forwarded, answered within 1 s",
       "ok": true,
-      "observed": "(503, 0, \"307 ms\")"
+      "observed": "(503, 0, \"318 ms\")"
     },
     {
       "group": "fail-closed",
       "id": "F5",
       "label": "enforce, WAF drips one byte every 100 ms: 503 waf_unavailable, nothing forwarded, answered within 1 s",
       "ok": true,
-      "observed": "(503, 0, \"303 ms\")"
+      "observed": "(503, 0, \"302 ms\")"
     },
     {
       "group": "fail-closed",
@@ -211,7 +211,7 @@
       "id": "W12",
       "label": "measured: end-to-end request time through gateway + WAF on loopback (p50 of the benign set, ms)",
       "ok": true,
-      "observed": "\"4.2 ms\""
+      "observed": "\"4.6 ms\""
     },
     {
       "group": "rollout",

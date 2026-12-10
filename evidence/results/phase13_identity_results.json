@@ -650,7 +650,7 @@
       "id": "K4",
       "label": "50 tokens with unknown kids: JWKS fetches stay within the rate limit (no amplification)",
       "ok": true,
-      "observed": "\"2 fetches for 50 requests in 0.14 s (bound 4)\""
+      "observed": "\"2 fetches for 50 requests in 0.16 s (bound 4)\""
     },
     {
       "group": "keys",
@@ -755,7 +755,7 @@
       "id": "L5",
       "label": "real SPIRE JWT key rotation (prepare, publish bundle, activate): SVID from the new key accepted",
       "ok": true,
-      "observed": "(true, true, \"200  \", \"YYECFcwon5G9vyiCGLsjJfKiMrBcX6ol\", \"RFlFvthspfB1Q7ZEgP6jxBFQlnef6d6s\", Some(\"Activated JWT authority:\"))"
+      "observed": "(true, true, \"200  \", \"Z1wnc8XyIjZdExgTMazGMPS44vWXW9La\", \"VcoBiYhPiWAXzEkzCKBGMX61oeBacL7t\", Some(\"Activated JWT authority:\"))"
     },
     {
       "group": "spire",

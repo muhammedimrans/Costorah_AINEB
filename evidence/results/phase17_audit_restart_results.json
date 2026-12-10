@@ -1,0 +1,35 @@
+{
+  "suite": "Phase 17 audit export after restart (regression found by the soak)",
+  "total": 4,
+  "passed": 4,
+  "checks": [
+    {
+      "group": "audit",
+      "id": "AR1",
+      "label": "first process: its export (records + its checkpoints) verifies",
+      "pass": true,
+      "observed": "(120, 3, \"Ok(())\")"
+    },
+    {
+      "group": "audit",
+      "id": "AR2",
+      "label": "after a restart on the same audit directory past a checkpoint, the new process's export verifies (only its own checkpoints)",
+      "pass": true,
+      "observed": "(30, 1, \"Ok(())\")"
+    },
+    {
+      "group": "audit",
+      "id": "AR3",
+      "label": "the bug this guards against: the new records checked against EVERY checkpoint in the file fail (the earlier process's checkpoints sign another chain)",
+      "pass": true,
+      "observed": "\"Err(Truncated { checkpoint: 50, have: 30 })\""
+    },
+    {
+      "group": "audit",
+      "id": "AR4",
+      "label": "nothing is lost on disk: the file holds both chains (two segments starting at seq 1) and all checkpoints",
+      "pass": true,
+      "observed": "(2, 4)"
+    }
+  ]
+}

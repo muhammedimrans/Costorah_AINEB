@@ -13,7 +13,7 @@
       "id": "A1",
       "label": "correct gateway: control request 200, every attack denied, no alert",
       "ok": true,
-      "observed": "(200, 30, [], [], 69)"
+      "observed": "(200, 30, [], [], 70)"
     },
     {
       "group": "attacker",
@@ -69,7 +69,7 @@
       "id": "A9",
       "label": "one full round takes well under a second on loopback",
       "ok": true,
-      "observed": "[71, 71, 67, 70]"
+      "observed": "[69, 66, 69, 70]"
     },
     {
       "group": "attacker",

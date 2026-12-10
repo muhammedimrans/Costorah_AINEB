@@ -380,7 +380,7 @@
       "id": "GE7",
       "label": "after the log operator rewrites history, witnesses refuse to cosign and the gateway records anchor errors",
       "pass": true,
-      "observed": "(0, 2)"
+      "observed": "(0, 1)"
     },
     {
       "group": "attacker",

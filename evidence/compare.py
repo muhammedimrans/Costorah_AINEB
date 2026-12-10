@@ -10,6 +10,7 @@ import json, os, sys
 
 committed_dir, fresh_dir, started = sys.argv[1], sys.argv[2], float(sys.argv[3])
 kernel_rerun = '--kernel' in sys.argv[4:]
+multihost_rerun = '--multihost' in sys.argv[4:]
 
 # Files that need a root kernel lab are only regenerated with --kernel. The mutation summary is never rewritten:
 # --mutants writes results/mutation_rerun.json and prints its own verdict (see evidence/mutation/README.md).
@@ -22,6 +23,9 @@ NOT_RERUN = {} if kernel_rerun else dict(KERNEL_FILES)
 NOT_RERUN['mutation_testing.json'] = 'summary of every mutant; reproduce.sh --mutants re-runs them'
 NOT_RERUN['mutation_testing_phase14.json'] = 'phase 14 mutant summary; reproduce.sh --mutants re-runs them'
 NOT_RERUN['mutation_phase13_on_phase14.json'] = 'phase 13 mutants on phase 14 code; reproduce.sh --mutants re-runs them'
+NOT_RERUN['mutation_testing_phase15_17.json'] = 'phase 15-17 mutant summary; reproduce.sh --mutants re-runs them'
+if not multihost_rerun:
+    NOT_RERUN['phase17_multihost_results.json'] = 'needs root, iproute2 and nftables (reproduce.sh --multihost)'
 
 
 def checks(doc):

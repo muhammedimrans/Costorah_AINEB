@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
-import { Search as SearchIcon, X } from 'lucide-react';
+import { Check as CheckIcon, Copy as CopyIcon, Download as DownloadIcon, RefreshCw as RefreshIcon, Search as SearchIcon, X } from 'lucide-react';
 
 // ------------------------------------------------------------------ words for what the gateway decided
 
@@ -33,6 +33,26 @@ const ADMIN: Record<string, string> = {
   'release.rollback': 'Rolled back',
   'release.signed': 'Signed release applied',
   'release.auto_rollback': 'Rolled back automatically',
+  'release.record_failed': 'Release not recorded',
+  sign_in: 'Signed in',
+  emergency_sign_in: 'Signed in with the emergency password',
+  sign_in_refused: 'Sign-in refused',
+  sso_refused: 'Organisation sign-in refused',
+  sign_out: 'Signed out',
+  revoke: 'Cancelled everywhere',
+  'attack.run': 'Attack round started',
+  'host.scan': 'Host scanned',
+  'host.policy': 'Tetragon policy made',
+  'process.stop': 'Agent process stopped',
+  'grant.check': 'Grant previewed',
+  'issuer.check': 'Identity provider tested',
+  'config.validate': 'Configuration checked',
+  'wizard.enroll': 'Approver enrolled',
+  'wizard.enroll.challenge': 'Approver enrollment started',
+  'wizard.approvers.remove': 'Approver removed',
+  'wizard.routes': 'Route added',
+  'wizard.routes.remove': 'Route removed',
+  'wizard.watch': 'Watch-only switched',
 };
 export function decisionOf(d: string) {
   if (ADMIN[d]) return { label: ADMIN[d], tone: 'text-seal', bar: 'bg-seal' };
@@ -107,7 +127,7 @@ export function Mark({ d }: { d: string }) {
 /** Page heading: a large title that slides up into view, a one-line summary, actions on the right. */
 export function Title({ children, sub, right }: { children: ReactNode; sub?: ReactNode; right?: ReactNode }) {
   return (
-    <header className="mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+    <header className="relative z-[15] mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
       <div className="min-w-0">
         <h1 className="font-display text-[2.6rem] leading-[1.05] font-medium tracking-[-0.03em] md:text-[3.1rem]">
           <span className="title-mask">
@@ -367,5 +387,179 @@ export function Meter({ value, tone = 'bg-olive' }: { value: number; tone?: stri
     <div className="h-2 overflow-hidden rounded-full bg-ink-3" aria-hidden>
       <div className={`h-full rounded-full ${tone}`} style={{ width: `${Math.max(0, Math.min(100, value))}%`, transition: 'width 600ms cubic-bezier(.2,.8,.2,1)' }} />
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ phase 21: shared tools for every page
+
+/** 1536 -> "1.5 KB" */
+export function bytes(n: number | undefined | null): string {
+  if (n === undefined || n === null || !isFinite(n)) return '—';
+  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0;
+  let v = n;
+  while (v >= 1024 && i < u.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)} ${u[i]}`;
+}
+
+/** Save rows as a file the browser downloads. */
+export function download(name: string, text: string, type: string) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    URL.revokeObjectURL(a.href);
+    a.remove();
+  }, 0);
+}
+export function toCsv(rows: Array<Record<string, unknown>>): string {
+  const cols = [...new Set(rows.flatMap((r) => Object.keys(r)))];
+  const cell = (v: unknown) => {
+    const s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    // quote, and stop a spreadsheet from treating a value as a formula
+    const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+    return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  };
+  return [cols.join(','), ...rows.map((r) => cols.map((c) => cell(r[c])).join(','))].join('\n');
+}
+const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+
+/** "Export" with CSV and JSON. `rows` is called when clicked, so it exports what the page shows then. */
+export function Export({ name, rows, label = 'Export' }: { name: string; rows: () => Array<Record<string, unknown>>; label?: string }) {
+  const [open, setOpen] = useState(false);
+  const [n, setN] = useState(0);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const f = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener('mousedown', f);
+    return () => document.removeEventListener('mousedown', f);
+  }, [open]);
+  const go = (kind: 'csv' | 'json') => {
+    const r = rows();
+    if (kind === 'csv') download(`${name}-${stamp()}.csv`, toCsv(r), 'text/csv');
+    else download(`${name}-${stamp()}.json`, JSON.stringify(r, null, 2), 'application/json');
+    setOpen(false);
+  };
+  return (
+    <div ref={ref} className="relative">
+      <button
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => {
+          if (!open) setN(rows().length);
+          setOpen(!open);
+        }}
+        className={buttonCls('plain')}
+      >
+        <DownloadIcon size={15} aria-hidden />
+        {label}
+      </button>
+      {open && (
+        <div role="menu" className="sheet panel absolute right-0 z-30 mt-2 w-52 p-1.5 shadow-xl">
+          {n === 0 ? (
+            <p className="px-3 py-2 text-sm text-quiet">Nothing to export yet.</p>
+          ) : (
+            <>
+          <p className="px-3 pt-1.5 pb-1 text-xs text-dim">{n} {n === 1 ? 'row' : 'rows'}</p>
+          <button role="menuitem" onClick={() => go('csv')} className="w-full rounded-xl px-3 py-2 text-left text-sm hover:bg-ink-3">
+            CSV (spreadsheets)
+          </button>
+          <button role="menuitem" onClick={() => go('json')} className="w-full rounded-xl px-3 py-2 text-left text-sm hover:bg-ink-3">
+            JSON
+          </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function CopyButton({ text, label = 'Copy', small }: { text: string; label?: string; small?: boolean }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      aria-label={`${label}: ${text.slice(0, 40)}`}
+      title={label}
+      onClick={() =>
+        navigator.clipboard?.writeText(text).then(
+          () => {
+            setDone(true);
+            setTimeout(() => setDone(false), 1400);
+          },
+          () => {},
+        )
+      }
+      className={small ? 'inline-grid h-7 w-7 shrink-0 place-items-center rounded-full text-quiet hover:bg-ink-3 hover:text-paper' : buttonCls('plain')}
+    >
+      {done ? <CheckIcon size={small ? 14 : 15} aria-hidden /> : <CopyIcon size={small ? 14 : 15} aria-hidden />}
+      {!small && (done ? 'Copied' : label)}
+    </button>
+  );
+}
+
+/** A change that cannot be taken back asks once more, in place. */
+export function ConfirmButton({ children, confirm, onConfirm, kind = 'quiet', disabled }: { children: ReactNode; confirm: string; onConfirm: () => void; kind?: Kind; disabled?: boolean }) {
+  const [ask, setAsk] = useState(false);
+  if (!ask)
+    return (
+      <Button kind={kind} disabled={disabled} onClick={() => setAsk(true)}>
+        {children}
+      </Button>
+    );
+  return (
+    <span className="fade-in inline-flex flex-wrap items-center gap-2 rounded-full bg-deny/10 py-1 pr-1 pl-3 text-sm">
+      <span className="text-deny">{confirm}</span>
+      <button
+        onClick={() => {
+          setAsk(false);
+          onConfirm();
+        }}
+        className="rounded-full bg-deny px-3 py-1 font-medium text-white"
+      >
+        Yes
+      </button>
+      <button autoFocus onClick={() => setAsk(false)} className="rounded-full px-3 py-1 text-quiet hover:text-paper">
+        Cancel
+      </button>
+    </span>
+  );
+}
+
+/** "Updated 4 s ago" with a refresh button. */
+export function Updated({ at, onRefresh }: { at: number | null; onRefresh?: () => void }) {
+  const now = useNow(1000);
+  return (
+    <span className="inline-flex items-center gap-2 text-sm text-quiet" aria-live="off">
+      {at ? `Updated ${Math.max(0, Math.round(now - at / 1000))} s ago` : 'Loading…'}
+      {onRefresh && (
+        <button aria-label="Refresh now" title="Refresh now" onClick={onRefresh} className="grid h-8 w-8 place-items-center rounded-full hover:bg-ink-3 hover:text-paper">
+          <RefreshIcon size={15} />
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** A small labelled select for sorting. */
+export function SortBy<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: Array<{ id: T; label: string }> }) {
+  return (
+    <label className="flex items-center gap-2 text-sm text-quiet">
+      Sort by
+      <select value={value} onChange={(e) => onChange(e.target.value as T)} className="rounded-full bg-ink-2 px-3 py-2 text-paper ring-1 ring-line">
+        {items.map((x) => (
+          <option key={x.id} value={x.id}>
+            {x.label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

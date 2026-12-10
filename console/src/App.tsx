@@ -1,5 +1,5 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Activity, Bell, Bot, ChevronDown, ChevronLeft, ChevronRight, Crosshair, HeartPulse, History, Inbox, KeyRound, LayoutGrid, Laptop, LogOut, Moon, Search, Settings, ShieldCheck, Sun, Users, Wand2 } from 'lucide-react';
+import { Activity, ArrowLeftRight, Bell, Bot, ChevronDown, ChevronLeft, ChevronRight, Crosshair, HeartPulse, History, Inbox, Keyboard, KeyRound, LayoutGrid, Laptop, LogOut, Moon, Network, ScrollText, Search, Settings, ShieldCheck, Sun, Users, Wand2 } from 'lucide-react';
 import { api, ApiError, Ev, gw, Me, Pending, SignedOut } from './api.ts';
 import { Avatar, Button, buttonCls, inputCls, Problem } from './ui.tsx';
 import Overview, { OverviewData } from './screens/Overview.tsx';
@@ -13,6 +13,9 @@ import Setup from './screens/Setup.tsx';
 import Releases from './screens/Releases.tsx';
 import Attacks from './screens/Attacks.tsx';
 import Hosts from './screens/Hosts.tsx';
+import Traffic from './screens/Traffic.tsx';
+import MapScreen from './screens/Map.tsx';
+import Audit from './screens/Audit.tsx';
 
 const NAV = [
   {
@@ -20,9 +23,11 @@ const NAV = [
     items: [
       { id: 'overview', label: 'Overview', icon: LayoutGrid },
       { id: 'live', label: 'Live', icon: Activity },
+      { id: 'traffic', label: 'Traffic', icon: ArrowLeftRight },
       { id: 'agents', label: 'Agents', icon: Bot },
       { id: 'people', label: 'People', icon: Users },
       { id: 'hosts', label: 'Hosts', icon: Laptop },
+      { id: 'map', label: 'Map', icon: Network },
     ],
   },
   {
@@ -32,6 +37,7 @@ const NAV = [
       { id: 'grants', label: 'Grants', icon: KeyRound },
       { id: 'releases', label: 'Releases', icon: History },
       { id: 'attacks', label: 'Attacks', icon: Crosshair },
+      { id: 'audit', label: 'Audit log', icon: ScrollText },
     ],
   },
   {
@@ -45,14 +51,17 @@ const NAV = [
 export type ScreenId = (typeof NAV)[number]['items'][number]['id'];
 const SCREENS: ReadonlyArray<{ id: ScreenId; label: string; icon: (typeof NAV)[number]['items'][number]['icon'] }> = NAV.flatMap((s) => [...s.items]);
 
-function readHash(): { id: ScreenId; q: string } {
-  const m = /^#\/([a-z]+)(?:\?q=(.*))?$/.exec(window.location.hash);
+export type Params = Record<string, string>;
+export type Go = (s: ScreenId, p?: string | Params) => void;
+function readHash(): { id: ScreenId; q: string; params: Params } {
+  const m = /^#\/([a-z]+)(?:\?(.*))?$/.exec(window.location.hash);
   const id = (SCREENS.find((s) => s.id === m?.[1])?.id || 'overview') as ScreenId;
-  return { id, q: m?.[2] ? decodeURIComponent(m[2]) : '' };
+  const params: Params = Object.fromEntries(new URLSearchParams(m?.[2] || ''));
+  return { id, q: params.q || '', params };
 }
 
 /** The screen in the address, and the one on show: when it changes, the old page fades out first. */
-function useScreen(): [ScreenId, ScreenId, boolean, string, (s: ScreenId, q?: string) => void] {
+function useScreen(): [ScreenId, ScreenId, boolean, string, Go, Params] {
   const [target, setTarget] = useState(readHash);
   const [shown, setShown] = useState<ScreenId>(target.id);
   const [leaving, setLeaving] = useState(false);
@@ -72,10 +81,12 @@ function useScreen(): [ScreenId, ScreenId, boolean, string, (s: ScreenId, q?: st
     }, 140);
     return () => clearTimeout(t);
   }, [target.id, shown]);
-  const go = useCallback((x: ScreenId, q?: string) => {
-    window.location.hash = `#/${x}${q ? `?q=${encodeURIComponent(q)}` : ''}`;
+  const go = useCallback<Go>((x, p) => {
+    const params = typeof p === 'string' ? (p ? { q: p } : {}) : p || {};
+    const qs = new URLSearchParams(params).toString();
+    window.location.hash = `#/${x}${qs ? `?${qs}` : ''}`;
   }, []);
-  return [target.id, shown, leaving, target.q, go];
+  return [target.id, shown, leaving, target.q, go, target.params];
 }
 
 function useTheme(): ['light' | 'dark', () => void] {
@@ -333,7 +344,7 @@ function Sidebar({ screen, collapsed, setCollapsed, badges, me, feed, overview }
         {pill && <span aria-hidden className="nav-pill absolute top-0 right-0 left-0 rounded-full bg-lime" style={{ transform: `translateY(${pill.top}px)`, height: pill.h }} />}
         {NAV.map((s) => (
           <div key={s.section} className="relative">
-            {!collapsed ? <p className="mt-3 mb-1 px-4 text-[0.7rem] font-medium tracking-[0.14em] text-dim uppercase">{s.section}</p> : <div className="my-3 border-t border-line" />}
+            {!collapsed ? <p className="mt-2.5 mb-0.5 px-4 text-[0.7rem] font-medium tracking-[0.14em] text-dim uppercase">{s.section}</p> : <div className="my-3 border-t border-line" />}
             <ul>
               {s.items.map((it) => {
                 const on = it.id === screen;
@@ -346,7 +357,7 @@ function Sidebar({ screen, collapsed, setCollapsed, badges, me, feed, overview }
                       data-nav={it.id}
                       aria-current={on ? 'page' : undefined}
                       title={collapsed ? it.label : undefined}
-                      className={`relative flex items-center gap-3.5 rounded-full py-[7px] text-[0.98rem] transition-colors duration-300 ${collapsed ? 'justify-center px-0' : 'px-4'} ${on ? 'text-coal' : 'text-paper/80 hover:text-paper'}`}
+                      className={`relative flex items-center gap-3.5 rounded-full py-[6px] text-[0.96rem] transition-colors duration-300 ${collapsed ? 'justify-center px-0' : 'px-4'} ${on ? 'text-coal' : 'text-paper/80 hover:text-paper'}`}
                     >
                       <Icon size={19} strokeWidth={on ? 2.2 : 1.8} aria-hidden />
                       {collapsed ? <span className="sr-only">{it.label}</span> : <span className="flex-1">{it.label}</span>}
@@ -360,7 +371,7 @@ function Sidebar({ screen, collapsed, setCollapsed, badges, me, feed, overview }
         ))}
       </div>
       {!collapsed && (
-        <a href="#/health" className="panel-dark mt-3 block p-4 hover:brightness-110">
+        <a href="#/health" className="panel-dark mt-3 block p-4 hover:brightness-110 [@media(max-height:1000px)]:hidden">
           <span className="flex items-center justify-between text-sm text-snow/60">
             <span>Gateways</span>
             <span>{live === n ? 'all live' : 'reconnecting'}</span>
@@ -378,7 +389,7 @@ function Sidebar({ screen, collapsed, setCollapsed, badges, me, feed, overview }
   );
 }
 
-function Palette({ open, onClose, go, feed }: { open: boolean; onClose: () => void; go: (s: ScreenId, q?: string) => void; feed: Feed }) {
+function Palette({ open, onClose, go, feed }: { open: boolean; onClose: () => void; go: Go; feed: Feed }) {
   const [q, setQ] = useState('');
   const [i, setI] = useState(0);
   const items = useMemo(() => {
@@ -456,7 +467,7 @@ function IconButton({ label, onClick, children, dot }: { label: string; onClick:
   );
 }
 
-function UserMenu({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
+function UserMenu({ me, onSignOut, onHelp }: { me: Me; onSignOut: () => void; onHelp: () => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -485,6 +496,17 @@ function UserMenu({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
               {me.role === 'admin' ? 'administrator' : 'read-only'}, signed in with {me.via === 'sso' ? 'your organisation account' : 'a console password'}
             </p>
           </div>
+          <button
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onHelp();
+            }}
+            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left hover:bg-ink-3"
+          >
+            <Keyboard size={17} aria-hidden />
+            Keyboard shortcuts
+          </button>
           <button role="menuitem" onClick={onSignOut} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left hover:bg-ink-3">
             <LogOut size={17} aria-hidden />
             Sign out
@@ -495,10 +517,131 @@ function UserMenu({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   );
 }
 
+const KEYS: Array<[string, ScreenId]> = [
+  ['o', 'overview'], ['l', 'live'], ['t', 'traffic'], ['a', 'agents'], ['p', 'people'], ['h', 'hosts'], ['m', 'map'],
+  ['v', 'approvals'], ['g', 'grants'], ['r', 'releases'], ['k', 'attacks'], ['u', 'audit'], ['e', 'health'], ['s', 'setup'],
+];
+
+function Shortcuts({ open, onClose }: { open: boolean; onClose: () => void }) {
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [open, onClose]);
+  if (!open) return null;
+  const row = (k: ReactNode, what: string) => (
+    <li className="flex items-center justify-between gap-4 py-1.5">
+      <span>{what}</span>
+      <span className="flex gap-1">{k}</span>
+    </li>
+  );
+  const kbd = (x: string) => <kbd key={x} className="min-w-7 rounded-lg bg-ink-3 px-2 py-0.5 text-center text-sm">{x}</kbd>;
+  return (
+    <div className="fade-in fixed inset-0 z-50 grid place-items-center bg-coal/25 p-4 backdrop-blur-[2px]" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" className="sheet panel max-h-[85vh] w-full max-w-[560px] overflow-y-auto p-7 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <h2 className="mb-4 font-display text-2xl font-medium">Keyboard shortcuts</h2>
+        <ul className="divide-y divide-line/60 text-sm">
+          {row([kbd('⌘'), kbd('K')], 'Search pages, agents and people')}
+          {row([kbd('?')], 'Show this list')}
+          {row([kbd('Esc')], 'Close a panel or dialog')}
+          {KEYS.map(([k, id]) => row([kbd('g'), kbd(k)], `Go to ${SCREENS.find((x) => x.id === id)!.label}`))}
+        </ul>
+        <div className="mt-5">
+          <Button onClick={onClose}>Close</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface Note {
+  key: string;
+  tone: 'warn' | 'bad' | 'info';
+  text: string;
+  to: ScreenId;
+  params?: Params;
+}
+function readSeen(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem('aineb-seen') || '[]');
+  } catch {
+    return [];
+  }
+}
+/** The bell: what needs a person, gathered from every service the console knows. */
+function Notifications({ notes, go }: { notes: Note[]; go: Go }) {
+  const [open, setOpen] = useState(false);
+  const [seen, setSeen] = useState<string[]>(readSeen);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const f = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', f);
+    window.addEventListener('keydown', k);
+    return () => {
+      document.removeEventListener('mousedown', f);
+      window.removeEventListener('keydown', k);
+    };
+  }, [open]);
+  const unread = notes.filter((n) => !seen.includes(n.key)).length;
+  const markAll = () => {
+    const s = [...new Set([...seen, ...notes.map((n) => n.key)])].slice(-500);
+    setSeen(s);
+    try {
+      localStorage.setItem('aineb-seen', JSON.stringify(s));
+    } catch {
+      /* storage not available */
+    }
+  };
+  return (
+    <div ref={ref} className="relative">
+      <button aria-label={`Notifications${unread ? `, ${unread} new` : ''}`} title="Notifications" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} className="panel relative grid h-12 w-12 place-items-center rounded-full! text-paper transition hover:-translate-y-px">
+        <Bell size={19} aria-hidden />
+        {unread > 0 && <span aria-hidden className="absolute -top-0.5 -right-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-orange px-1 text-[0.7rem] font-semibold text-white ring-2 ring-ink">{unread}</span>}
+      </button>
+      {open && (
+        <div role="dialog" aria-label="Notifications" className="sheet panel absolute right-0 z-30 mt-2 w-[380px] p-2 shadow-xl">
+          <div className="flex items-center justify-between px-3 pt-2 pb-1">
+            <p className="font-display text-lg font-medium">Notifications</p>
+            {unread > 0 && (
+              <button onClick={markAll} className="text-sm text-quiet underline underline-offset-4 hover:text-paper">
+                Mark all as read
+              </button>
+            )}
+          </div>
+          {notes.length === 0 ? (
+            <p className="px-3 py-6 text-center text-sm text-quiet">Nothing needs a person right now.</p>
+          ) : (
+            <ul className="max-h-[60vh] overflow-y-auto">
+              {notes.map((n) => (
+                <li key={n.key}>
+                  <button
+                    onClick={() => {
+                      setOpen(false);
+                      go(n.to, n.params);
+                    }}
+                    className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-ink-3"
+                  >
+                    <span aria-hidden className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.tone === 'bad' ? 'bg-deny' : n.tone === 'warn' ? 'bg-orange' : 'bg-olive'} ${seen.includes(n.key) ? 'opacity-30' : ''}`} />
+                    <span className={`text-sm ${seen.includes(n.key) ? 'text-quiet' : ''}`}>{n.text}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [signedOut, setSignedOut] = useState(false);
-  const [target, screen, leaving, query, go] = useScreen();
+  const [target, screen, leaving, query, go, params] = useScreen();
+  const [help, setHelp] = useState(false);
   const [theme, toggleTheme] = useTheme();
   const [pending, setPending] = useState<Pending[]>([]);
   const [overview, setOverview] = useState<OverviewData | null>(null);
@@ -534,15 +677,29 @@ export default function App() {
     return () => clearInterval(t);
   }, [me]);
   useEffect(() => {
+    let gPressed = 0;
     const k = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPalette((p) => !p);
+        return;
+      }
+      const el = e.target as HTMLElement;
+      if (e.metaKey || e.ctrlKey || e.altKey || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable) return;
+      if (e.key === '?') return setHelp((h) => !h);
+      if (e.key === 'g') {
+        gPressed = Date.now();
+        return;
+      }
+      if (Date.now() - gPressed < 1200) {
+        const t = KEYS.find(([key]) => key === e.key);
+        gPressed = 0;
+        if (t) go(t[1]);
       }
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, []);
+  }, [go]);
   const onSignedOut = useCallback(() => setSignedOut(true), []);
   const signOut = () => api('POST', '/api/logout').finally(() => setSignedOut(true));
 
@@ -551,6 +708,15 @@ export default function App() {
   const unconfined = (overview?.hosts || []).reduce((n, h) => n + (h.status === 200 ? h.body.counts?.unconfined || 0 : 0), 0);
   const notLive = me.gateways.filter((g) => feed.conn[g] && feed.conn[g] !== 'live');
   const badges: Partial<Record<ScreenId, number>> = { approvals: pending.length, hosts: unconfined };
+  const notes: Note[] = [
+    ...pending.map((p): Note => ({ key: `held-${p.id}`, tone: 'warn', text: `${p.agent.split('/').pop()} for ${p.human.split(':').pop()} wants ${p.method} ${p.path}: waiting for a person`, to: 'approvals' })),
+    ...(overview?.gateways || []).filter((g) => g.status !== 200 || g.body?.status === 'fenced').map((g): Note => ({ key: `gw-${g.name}-${g.status}-${g.body?.status}`, tone: 'bad', text: g.status !== 200 ? `Gateway ${g.name} is not answering` : `Gateway ${g.name} is cut off from the revocation authority and refuses everything`, to: 'health' })),
+    ...(overview?.attack?.status === 200 && overview.attack.body.last && (!overview.attack.body.last.control_ok || overview.attack.body.last.alerts.length)
+      ? [{ key: `atk-${overview.attack.body.last.id}`, tone: 'bad' as const, text: `Attack round #${overview.attack.body.last.id}: ${overview.attack.body.last.control_ok ? `${overview.attack.body.last.alerts.length} attacks got through` : 'the normal request failed'}`, to: 'attacks' as ScreenId }]
+      : []),
+    ...(overview?.hosts || []).filter((h) => h.status === 200 && (h.body.counts?.bypass || h.body.counts?.unconfined)).map((h): Note => ({ key: `host-${h.name}-${h.body.counts.unconfined}-${h.body.counts.bypass}`, tone: h.body.counts.bypass ? 'bad' : 'warn', text: `${h.name}: ${h.body.counts.unconfined} agents not confined${h.body.counts.bypass ? `, ${h.body.counts.bypass} connections around the gateway` : ''}`, to: 'hosts' })),
+    ...feed.events.filter((e) => e.kind === 'admin').slice(0, 8).map((e): Note => ({ key: `adm-${e.gw}-${e.seq}`, tone: 'info', text: `${e.decision.replace(/[._]/g, ' ')} by ${e.actor || 'an administrator'}${e.agent ? `: ${e.agent}` : ''}`, to: 'audit' })),
+  ];
   const alert = pending.length
     ? { text: `${pending.length} waiting for you`, to: 'approvals' as ScreenId }
     : notLive.length && Object.keys(feed.conn).length === me.gateways.length
@@ -564,7 +730,7 @@ export default function App() {
       </a>
       <Sidebar screen={target} collapsed={collapsed} setCollapsed={setCollapsed} badges={badges} me={me} feed={feed} overview={overview} />
       <div className="min-w-0 flex-1 px-4 pb-12 md:px-7">
-        <header className="sticky top-0 z-20 -mx-4 flex items-center gap-3 bg-ink/85 px-4 py-3 backdrop-blur-md md:-mx-7 md:px-7">
+        <header className="sticky top-0 z-30 -mx-4 flex items-center gap-3 bg-ink/85 px-4 py-3 backdrop-blur-md md:-mx-7 md:px-7">
           <button onClick={() => setPalette(true)} className="panel flex h-12 max-w-[560px] flex-1 items-center gap-3 rounded-full! px-5 text-left text-quiet hover:text-paper">
             <Search size={18} aria-hidden />
             <span className="flex-1 truncate">Search agents, people and pages…</span>
@@ -579,16 +745,14 @@ export default function App() {
                 <span className="hidden sm:inline">{alert.text}</span>
               </button>
             )}
-            <IconButton label="Approvals" onClick={() => go('approvals')} dot={pending.length > 0}>
-              <Bell size={19} aria-hidden />
-            </IconButton>
+            <Notifications notes={notes} go={go} />
             <IconButton label={theme === 'light' ? 'Dark theme' : 'Light theme'} onClick={toggleTheme}>
               {theme === 'light' ? <Sun size={19} aria-hidden /> : <Moon size={19} aria-hidden />}
             </IconButton>
             <IconButton label="Setup" onClick={() => go('setup')}>
               <Settings size={19} aria-hidden />
             </IconButton>
-            <UserMenu me={me} onSignOut={signOut} />
+            <UserMenu me={me} onSignOut={signOut} onHelp={() => setHelp(true)} />
           </div>
         </header>
         {/* small screens: the menu as a scrolling row */}
@@ -607,9 +771,12 @@ export default function App() {
           )}
           <div key={screen} className="page">
             {screen === 'overview' && <Overview me={me} feed={feed} waiting={pending} overview={overview} go={go} />}
-            {screen === 'live' && <Live me={me} feed={feed} go={go} waiting={pending} />}
-            {screen === 'agents' && <Agents me={me} onSignedOut={onSignedOut} initialQuery={query} />}
-            {screen === 'people' && <People me={me} onSignedOut={onSignedOut} initialQuery={query} />}
+            {screen === 'live' && <Live me={me} feed={feed} go={go} waiting={pending} params={params} />}
+            {screen === 'traffic' && <Traffic me={me} onSignedOut={onSignedOut} feed={feed} go={go} />}
+            {screen === 'map' && <MapScreen me={me} feed={feed} go={go} />}
+            {screen === 'audit' && <Audit me={me} onSignedOut={onSignedOut} />}
+            {screen === 'agents' && <Agents me={me} onSignedOut={onSignedOut} initialQuery={query} go={go} />}
+            {screen === 'people' && <People me={me} onSignedOut={onSignedOut} initialQuery={query} go={go} />}
             {screen === 'hosts' && <Hosts me={me} onSignedOut={onSignedOut} />}
             {screen === 'approvals' && <Approvals me={me} onSignedOut={onSignedOut} />}
             {screen === 'grants' && <Grants me={me} onSignedOut={onSignedOut} />}
@@ -621,6 +788,7 @@ export default function App() {
         </main>
       </div>
       <Palette open={palette} onClose={() => setPalette(false)} go={go} feed={feed} />
+      <Shortcuts open={help} onClose={() => setHelp(false)} />
     </div>
   );
 }

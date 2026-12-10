@@ -457,6 +457,8 @@ struct St {
     nconns: AtomicUsize,
     stop: AtomicBool,
     m: Metrics,
+    /// phase 21: bytes in and out, per route, per agent, latency
+    traffic: crate::traffic::Traffic,
     tls: Option<Arc<rustls::ServerConfig>>,
     waf: Option<SocketAddr>,
     // phase 14
@@ -927,6 +929,7 @@ impl Server {
             nconns: AtomicUsize::new(0),
             stop: AtomicBool::new(false),
             m: Metrics::default(),
+            traffic: crate::traffic::Traffic::default(),
             tls,
             waf,
             txn,
@@ -1196,9 +1199,12 @@ impl St {
     // ---------------------------------------------------------------- the request pipeline
     fn handle(&self, req: &Request, peer: &SocketAddr, bound: &mut Option<Bound>, stream: &TcpStream) -> Resp {
         ev(|e| *e = EvCtx::default());
+        let t0 = std::time::Instant::now();
         let mut r = self.handle_inner(req, peer, bound, stream);
         self.persist_audit(false);
-        self.publish_request(req, peer, &r);
+        let b_in = crate::traffic::wire_size(req.method.len() + req.target.len() + 10, &req.headers, req.body.len());
+        let b_out = crate::traffic::wire_size(17, &r.headers, r.body.len());
+        self.publish_request(req, peer, &r, b_in, b_out, t0.elapsed().as_micros() as u64);
         if self.cfg.receipts {
             let decision = match r.status {
                 200..=299 => "allow",
@@ -1221,7 +1227,7 @@ impl St {
     }
 
     /// Phase 18: one event per request (not for the public documents), and the agent's decision counters.
-    fn publish_request(&self, req: &Request, peer: &SocketAddr, r: &Resp) {
+    fn publish_request(&self, req: &Request, peer: &SocketAddr, r: &Resp, b_in: u64, b_out: u64, micros: u64) {
         let ctx = EV.with(|c| std::mem::take(&mut *c.borrow_mut()));
         if ctx.public {
             return;
@@ -1250,6 +1256,7 @@ impl St {
             }
         }
         self.guard_count(r.status >= 500 || reason == "no_route");
+        self.traffic.record(&ctx.agent, &ctx.human, &ctx.route, &decision, b_in, b_out, micros);
         // the path only: a query string can carry what DLP exists to stop
         let path: String = req.path().chars().take(512).collect();
         self.mgmt.events.publish(crate::mgmt::Event {
@@ -1265,6 +1272,9 @@ impl St {
             route: ctx.route,
             peer: peer.ip().to_string(),
             approval_id: ctx.approval_id,
+            bytes_in: b_in,
+            bytes_out: b_out,
+            ms: Some((micros / 1000).min(u32::MAX as u64) as u32),
             ..Default::default()
         });
     }
@@ -2208,7 +2218,9 @@ impl St {
         s.write_all(&bytes).map_err(|_| "write")?;
         let limit = lim.max_upstream_response as u64 + 16384;
         let mut buf = Vec::new();
-        s.take(limit).read_to_end(&mut buf).map_err(|_| "read")?;
+        let got = s.take(limit).read_to_end(&mut buf);
+        self.traffic.upstream(bytes.len(), buf.len());
+        got.map_err(|_| "read")?;
         if buf.len() as u64 >= limit {
             return Err("too_large");
         }
@@ -2241,7 +2253,7 @@ impl St {
 
     fn metrics_json(&self) -> Value {
         let m = &self.m;
-        json!({"requests":m.requests.load(SeqCst),"auth_fail":m.auth_fail.load(SeqCst),"allowed":m.allowed.load(SeqCst),
+        let v = json!({"requests":m.requests.load(SeqCst),"auth_fail":m.auth_fail.load(SeqCst),"allowed":m.allowed.load(SeqCst),
                         "stepup":m.stepup.load(SeqCst),"sink":m.sink.load(SeqCst),"deny":m.deny.load(SeqCst),"upstream_err":m.upstream_err.load(SeqCst),
                         "bad_request":m.bad_request.load(SeqCst),"rate_limited":m.rate_limited.load(SeqCst),"fenced":m.fenced.load(SeqCst),
                         "conns_rejected":m.conns_rejected.load(SeqCst),"no_route":m.no_route.load(SeqCst),
@@ -2251,7 +2263,13 @@ impl St {
                         "dlp_blocked":m.dlp_blocked.load(SeqCst),"dlp_redacted":m.dlp_redacted.load(SeqCst),"dlp_monitored":m.dlp_monitored.load(SeqCst),"injection_flagged":m.injection_flagged.load(SeqCst),
                         "pdp_denied":m.pdp_denied.load(SeqCst),"pdp_errors":m.pdp_errors.load(SeqCst),"delegated_requests":m.delegated_requests.load(SeqCst),"wimse_requests":m.wimse_requests.load(SeqCst),
                         "txn_minted":m.txn_minted.load(SeqCst),"anchors_ok":m.anchors_ok.load(SeqCst),"anchor_errors":m.anchor_errors.load(SeqCst),
-                        "platform_requests":m.platform_requests.load(SeqCst),"platform_denied":m.platform_denied.load(SeqCst),"clf_flagged":m.clf_flagged.load(SeqCst),"clf_unavailable":m.clf_unavailable.load(SeqCst),"watch_passed":m.watch_passed.load(SeqCst)})
+                        "platform_requests":m.platform_requests.load(SeqCst),"platform_denied":m.platform_denied.load(SeqCst),"clf_flagged":m.clf_flagged.load(SeqCst),"clf_unavailable":m.clf_unavailable.load(SeqCst),"watch_passed":m.watch_passed.load(SeqCst)});
+        let t = &self.traffic;
+        let mut v = v;
+        for (k, x) in [("bytes_in", &t.bytes_in), ("bytes_out", &t.bytes_out), ("upstream_bytes_sent", &t.upstream_sent), ("upstream_bytes_received", &t.upstream_received)] {
+            v[k] = json!(x.load(SeqCst));
+        }
+        v
     }
 
     // ---------------------------------------------------------------- admin (separate port, bearer token)
@@ -2430,6 +2448,23 @@ impl St {
             ("GET", ["health"]) => self.v1_health(now),
             ("GET", ["checks"]) => self.v1_checks(now),
             ("GET", ["metrics"]) => jr(200, self.metrics_json()),
+            // phase 21: traffic for the console, and the same for Prometheus / Grafana
+            ("GET", ["traffic"]) => {
+                let top = req.target.split_once('?').and_then(|(_, q)| q.split('&').find_map(|kv| kv.strip_prefix("top="))).and_then(|v| v.parse::<usize>().ok()).unwrap_or(50).clamp(1, 500);
+                let mut v = self.traffic.json(top);
+                v["gw_id"] = json!(self.cfg.gw_id);
+                v["open_connections"] = json!(self.nconns.load(SeqCst));
+                jr(200, v)
+            }
+            ("GET", ["metrics", "prometheus"]) => {
+                let m = self.metrics_json();
+                let counters: Vec<(String, u64)> = m.as_object().unwrap().iter().filter(|(k, _)| *k != "open_connections").filter_map(|(k, v)| Some((k.clone(), v.as_u64()?))).collect();
+                let now = unix_now();
+                let (blocks, pending) = (self.mgmt.blocks.list(now).len() as u64, self.mgmt.inbox.count("pending", now) as u64);
+                let fenced = self.rev.as_ref().map(|r| r.is_fenced()).unwrap_or(false) as u64;
+                let body = self.traffic.prometheus(&self.cfg.gw_id, &counters, &[("open_connections", "Open agent connections.", self.nconns.load(SeqCst) as u64), ("blocks", "Blocks in force.", blocks), ("approvals_pending", "Requests waiting for a person.", pending), ("fenced", "1 while cut off from the revocation authority (refusing everything).", fenced)]);
+                Resp { status: 200, headers: vec![("content-type".into(), "text/plain; version=0.0.4; charset=utf-8".into())], body: body.into_bytes(), close: false }
+            }
             ("GET", ["events"]) => {
                 let q = query(req);
                 let since = q.get("since").and_then(|s| s.parse().ok()).unwrap_or(0);

@@ -1,7 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { api, Grant, Me } from '../api.ts';
 import { usePoll } from '../hooks.ts';
-import { Button, Empty, Field, inputCls, Problem, Title } from '../ui.tsx';
+import { Button, ConfirmButton, Empty, Export, Field, inputCls, Problem, SearchBox, Title } from '../ui.tsx';
 
 interface GrantsResp {
   version: string;
@@ -12,6 +12,8 @@ interface GrantsResp {
 
 export default function Grants({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const { data, error, reload } = usePoll(() => (me.idsvc ? api<GrantsResp>('GET', '/api/ids/v1/grants') : Promise.resolve(null)), [me.idsvc], 15000, onSignedOut);
+  const [q, setQ] = useState('');
+  const rows = (data?.grants || []).filter((g) => !q || `${g.subject || ''} ${g.group || ''} ${g.agent} ${g.issuer} ${g.note || ''} ${g.tenant}`.toLowerCase().includes(q.toLowerCase()));
   if (!me.idsvc)
     return (
       <>
@@ -23,11 +25,22 @@ export default function Grants({ me, onSignedOut }: { me: Me; onSignedOut: () =>
     );
   return (
     <>
-      <Title sub="Who may delegate to which agents. A person's own grant beats a group grant; an exact agent beats a prefix; equally specific grants with different rights refuse the exchange.">Grants</Title>
+      <Title
+        sub="Who may delegate to which agents. A person's own grant beats a group grant; an exact agent beats a prefix; equally specific grants with different rights refuse the exchange."
+        right={data && <Export name="aineb-grants" rows={() => rows.map((g) => ({ id: g.id, provider: g.issuer, person: g.subject || '', group: g.group || '', agents: g.agent, tenant: g.tenant, policy_class: g.policy_class, net_class: g.net_class, risk: g.risk, source: g.source, note: g.note || '', created_by: g.created_by || '' }))} />}
+      >
+        Grants
+      </Title>
       <Problem error={error} />
       {data && (
         <>
           {!data.persisted && <p className="mb-4 text-sm text-signal">The identity service has no grants file: grants added here last until it restarts.</p>}
+          <div className="mb-5 flex flex-wrap items-center gap-3">
+            <SearchBox value={q} onChange={setQ} placeholder="Find a person, group, agent or note" />
+            <span className="text-sm text-quiet">
+              {rows.length} of {data.grants.length} grants
+            </span>
+          </div>
           <div className="panel overflow-x-auto px-2">
             <table className="w-full min-w-[760px] text-sm">
               <thead className="text-left text-quiet">
@@ -40,7 +53,7 @@ export default function Grants({ me, onSignedOut }: { me: Me; onSignedOut: () =>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line/70">
-                {data.grants.map((g) => (
+                {rows.map((g) => (
                   <GrantRow key={g.id} g={g} me={me} onChange={reload} />
                 ))}
               </tbody>
@@ -83,9 +96,9 @@ function GrantRow({ g, me, onChange }: { g: Grant; me: Me; onChange: () => void 
       </td>
       <td className="px-4 py-3 text-right">
         {me.role === 'admin' && g.source === 'managed' && (
-          <Button kind="quiet" onClick={() => api('DELETE', `/api/ids/v1/grants/${g.id}`).then(onChange, setErr)}>
+          <ConfirmButton confirm="Remove this grant?" onConfirm={() => api('DELETE', `/api/ids/v1/grants/${g.id}`).then(onChange, setErr)}>
             Remove
-          </Button>
+          </ConfirmButton>
         )}
         <Problem error={err} />
       </td>

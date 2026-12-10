@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, gw, Me, Pending } from '../api.ts';
 import { usePoll } from '../hooks.ts';
 import { Banknote, Inbox, KeyRound, Send } from 'lucide-react';
-import { ago, Avatar, Button, Card, Drawer, Empty, Field, IconDot, inputCls, Problem, shortAgent, shortHuman, Status, Tabs, Tag, Title, useNow } from '../ui.tsx';
+import { ago, Avatar, Button, Card, Drawer, Empty, Export, Field, IconDot, inputCls, Problem, SearchBox, shortAgent, shortHuman, Status, Tabs, Tag, Title, useNow } from '../ui.tsx';
 
 const EFFECT: Record<string, string> = { money: 'moves money', write_irreversible: 'cannot be undone', write_reversible: 'changes data', read: 'reads data' };
 const STATUS: Record<string, [string, string]> = {
@@ -17,6 +17,7 @@ export default function Approvals({ me, onSignedOut }: { me: Me; onSignedOut: ()
   const now = useNow(5000);
   const [open, setOpen] = useState<Pending | null>(null);
   const [tab, setTab] = useState<'waiting' | 'decided'>('waiting');
+  const [q, setQ] = useState('');
   const { data, error, reload } = usePoll(
     () =>
       Promise.all(
@@ -119,11 +120,17 @@ export default function Approvals({ me, onSignedOut }: { me: Me; onSignedOut: ()
           )}
         </>
       )}
+      {tab === 'decided' && decided.length > 0 && (
+        <div className="mb-5 flex flex-wrap items-center gap-3">
+          <SearchBox value={q} onChange={setQ} placeholder="Find an agent, person, path or approver" />
+          <Export name="aineb-approvals" rows={() => decided.map((p) => ({ id: p.id, status: p.status, agent: p.agent, person: p.human, method: p.method, path: p.path, effect: p.effect, asked: new Date(p.created * 1000).toISOString(), decided_by: p.decided_by || '', decided_at: p.decided_at ? new Date(p.decided_at * 1000).toISOString() : '', note: p.note || '', gateway: p.gw }))} />
+        </div>
+      )}
       {tab === 'decided' && (decided.length === 0 ? (
         <Empty title="Nothing decided yet">Approved, denied and expired requests appear here.</Empty>
       ) : (
           <ul className="panel divide-y divide-line/60 overflow-hidden text-sm">
-            {decided.map((p) => {
+            {decided.filter((p) => !q || `${p.agent} ${p.human} ${p.path} ${p.decided_by || ''} ${p.note || ''}`.toLowerCase().includes(q.toLowerCase())).map((p) => {
               const [w, t] = STATUS[p.status] || [p.status, 'text-quiet'];
               return (
                 <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">

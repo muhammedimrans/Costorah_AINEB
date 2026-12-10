@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { api, Ev, Me, Pending } from '../api.ts';
 import { Ban, Check, Inbox, Pause, Play } from 'lucide-react';
-import { Avatar, Button, Card, CardHead, Chips, clock, CountUp, decisionOf, DecisionBar, Drawer, Empty, IconDot, Mark, Problem, reasonText, shortAgent, shortHuman, Status, Title, useNow } from '../ui.tsx';
-import type { Conn } from '../App.tsx';
+import { Avatar, Button, bytes, Card, CardHead, Chips, clock, CopyButton, CountUp, decisionOf, DecisionBar, Drawer, Empty, Export, IconDot, Mark, Problem, reasonText, SearchBox, shortAgent, shortHuman, Status, Title, useNow } from '../ui.tsx';
+import type { Conn, Go, Params } from '../App.tsx';
 
 const FILTERS: Array<{ id: string; label: string; match: (e: Ev) => boolean }> = [
   { id: 'all', label: 'Everything', match: () => true },
@@ -12,12 +12,16 @@ const FILTERS: Array<{ id: string; label: string; match: (e: Ev) => boolean }> =
   { id: 'admin', label: 'Admin actions', match: (e) => e.kind === 'admin' },
 ];
 
-export default function Live({ me, feed, go, waiting }: { me: Me; feed: { events: Ev[]; conn: Record<string, Conn>; paused: boolean; pause: (p: boolean) => void }; go: (s: 'approvals' | 'agents') => void; waiting: Pending[] }) {
+export default function Live({ me, feed, go, waiting, params = {} }: { me: Me; feed: { events: Ev[]; conn: Record<string, Conn>; paused: boolean; pause: (p: boolean) => void }; go: Go; waiting: Pending[]; params?: Params }) {
   const now = useNow(5000);
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState(FILTERS.some((x) => x.id === params.filter) ? params.filter : 'all');
+  const [q, setQ] = useState(params.q || '');
+  const [gwSel, setGwSel] = useState('all');
   const [open, setOpen] = useState<Ev | null>(null);
   const f = FILTERS.find((x) => x.id === filter)!;
-  const shown = useMemo(() => feed.events.filter(f.match).slice(0, 250), [feed.events, f]);
+  const text = (e: Ev) => `${e.agent} ${e.human} ${e.method} ${e.path} ${e.route} ${e.reason} ${e.peer} ${e.actor || ''}`.toLowerCase();
+  const matching = useMemo(() => feed.events.filter(f.match).filter((e) => gwSel === 'all' || e.gw === gwSel).filter((e) => !q || text(e).includes(q.toLowerCase())), [feed.events, f, q, gwSel]);
+  const shown = matching.slice(0, 250);
   const recent = useMemo(() => {
     const c: Record<string, number> = {};
     for (const e of feed.events) if (e.kind === 'request' && now - e.ts <= 900) c[e.decision] = (c[e.decision] || 0) + 1;
@@ -84,9 +88,15 @@ export default function Live({ me, feed, go, waiting }: { me: Me; feed: { events
 
       <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
         <section aria-label="Decisions">
-          <div className="mb-4">
-            <Chips label="Show" items={FILTERS.map((x) => ({ id: x.id, label: x.label, count: counts(x.id) }))} value={filter} onChange={setFilter} />
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <SearchBox value={q} onChange={setQ} placeholder="Find an agent, person, path or reason" />
+            <Export name="aineb-decisions" rows={() => matching.map((e) => ({ time: new Date(e.ts * 1000).toISOString(), gateway: e.gw, decision: e.decision, reason: e.reason, status: e.status, agent: e.agent, person: e.human, method: e.method, path: e.path, route: e.route, from: e.peer, bytes_in: e.bytes_in ?? '', bytes_out: e.bytes_out ?? '', ms: e.ms ?? '' }))} />
           </div>
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <Chips label="Show" items={FILTERS.map((x) => ({ id: x.id, label: x.label, count: counts(x.id) }))} value={filter} onChange={setFilter} />
+            {me.gateways.length > 1 && <Chips label="Gateway" items={[{ id: 'all', label: 'All gateways' }, ...me.gateways.map((g) => ({ id: g, label: g }))]} value={gwSel} onChange={setGwSel} />}
+          </div>
+          {(q || filter !== 'all') && <p className="mb-3 text-sm text-quiet">{matching.length} of {feed.events.length} decisions match{matching.length > 250 ? '; showing the newest 250, export for all' : ''}.</p>}
           {feed.paused && <p className="mb-3 rounded-2xl bg-orange/15 px-4 py-2.5 text-sm text-signal">Paused. New decisions are kept and appear when you resume.</p>}
           {shown.length === 0 ? (
             <Empty title="Nothing yet">Decisions appear here the moment a gateway makes them.</Empty>
@@ -169,12 +179,12 @@ export default function Live({ me, feed, go, waiting }: { me: Me; feed: { events
         </aside>
       </div>
 
-      <EventDrawer ev={open} onClose={() => setOpen(null)} me={me} />
+      <EventDrawer ev={open} onClose={() => setOpen(null)} me={me} go={go} onFind={(x) => { setQ(x); setOpen(null); }} />
     </>
   );
 }
 
-function EventDrawer({ ev, onClose, me }: { ev: Ev | null; onClose: () => void; me: Me }) {
+function EventDrawer({ ev, onClose, me, go, onFind }: { ev: Ev | null; onClose: () => void; me: Me; go: Go; onFind: (q: string) => void }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<unknown>(null);
   if (!ev) return null;
@@ -197,6 +207,8 @@ function EventDrawer({ ev, onClose, me }: { ev: Ev | null; onClose: () => void; 
     ['Request', `${ev.method} ${ev.path}`],
     ['Route', ev.route],
     ['From', ev.peer],
+    ['Size', ev.bytes_in || ev.bytes_out ? `${bytes(ev.bytes_in)} in, ${bytes(ev.bytes_out)} out` : ''],
+    ['Took', ev.ms !== undefined ? `${ev.ms} ms` : ''],
   ];
   if (ev.approval_id) rows.push(['Approval', ev.approval_id]);
   return (
@@ -209,6 +221,20 @@ function EventDrawer({ ev, onClose, me }: { ev: Ev | null; onClose: () => void; 
           </div>
         ))}
       </dl>
+      {ev.kind === 'request' && ev.agent && (
+        <div className="mt-6 flex flex-wrap gap-2.5">
+          <Button onClick={() => onFind(ev.agent)}>Every request by this agent</Button>
+          <Button onClick={() => go('agents', ev.agent)}>Open the agent</Button>
+          {ev.human && <Button onClick={() => go('people', ev.human)}>Open the person</Button>}
+        </div>
+      )}
+      <details className="mt-6">
+        <summary className="cursor-pointer text-sm text-quiet hover:text-paper">The event as recorded</summary>
+        <div className="mt-2 flex justify-end">
+          <CopyButton text={JSON.stringify(ev, null, 2)} label="Copy JSON" />
+        </div>
+        <pre className="mono mt-2 max-h-[40vh] overflow-auto rounded-2xl bg-ink-3 p-4 text-xs">{JSON.stringify(ev, null, 2)}</pre>
+      </details>
       {me.role === 'admin' && ev.kind === 'request' && ev.agent && (
         <div className="mt-6 space-y-3 border-t border-line pt-5">
           <p className="text-sm text-quiet">Stop this agent at once. A block can be undone; it lasts one hour from here.</p>

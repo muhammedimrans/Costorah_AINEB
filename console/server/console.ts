@@ -28,6 +28,8 @@ export interface ConsoleConfig {
   attack?: Service;
   /** host agents (aineb-hostd), one per machine where people run AI agents */
   hosts?: Service[];
+  /** where the Grafana traffic dashboard is (a link only; the console never talks to Grafana) */
+  grafanaUrl?: string;
   staticDir?: string;
   secureCookie: boolean;
   sessionIdleMs: number;
@@ -65,6 +67,12 @@ function readSecret(file: string | undefined, what: string): string | undefined 
   return v;
 }
 
+function grafanaUrl(v: string | undefined): string | undefined {
+  if (!v) return undefined;
+  if (!/^https?:\/\/[^\s"'<>]+$/.test(v)) throw new Error('CONSOLE_GRAFANA_URL must be an http(s) address');
+  return v;
+}
+
 /** Configuration from the environment (see README.md). Secrets are read from files, never from variables. */
 export function configFromEnv(env = process.env): ConsoleConfig {
   const adminPassword = readSecret(env.CONSOLE_PASSWORD_FILE, 'CONSOLE_PASSWORD_FILE');
@@ -97,6 +105,7 @@ export function configFromEnv(env = process.env): ConsoleConfig {
     ra,
     attack,
     hosts,
+    grafanaUrl: grafanaUrl(env.CONSOLE_GRAFANA_URL),
     staticDir: env.CONSOLE_STATIC_DIR || path.resolve('dist'),
     secureCookie: env.CONSOLE_SECURE_COOKIE === '1',
     sessionIdleMs: 30 * 60_000,
@@ -105,7 +114,7 @@ export function configFromEnv(env = process.env): ConsoleConfig {
 }
 
 // Which management-API calls the browser may make, per service. Everything else is refused here.
-const GW_READ = [/^\/v1\/(health|metrics|agents|people|blocks|config|checks|releases)$/, /^\/v1\/events$/, /^\/v1\/approvals$/, /^\/v1\/approvals\/[0-9a-f]{24}$/, /^\/v1\/releases\/\d{1,9}$/];
+const GW_READ = [/^\/v1\/(health|metrics|agents|people|blocks|config|checks|releases|traffic)$/, /^\/v1\/events$/, /^\/v1\/approvals$/, /^\/v1\/approvals\/[0-9a-f]{24}$/, /^\/v1\/releases\/\d{1,9}$/];
 const GW_WRITE: Array<[string, RegExp]> = [
   ['POST', /^\/v1\/approvals\/[0-9a-f]{24}\/(approve|deny)$/],
   ['POST', /^\/v1\/sessions\/reset$/],
@@ -139,7 +148,19 @@ export function createConsole(cfg: ConsoleConfig) {
   const sessions = new Map<string, Session>();
   const failures = new Map<string, { n: number; t: number }>();
   const oidc = cfg.oidc ? new Oidc(cfg.oidc) : undefined;
-  const log = (event: string, x: Record<string, unknown>) => console.log(JSON.stringify({ ts: new Date().toISOString(), event, ...x }));
+  // what people did through this console (newest last): the gateways only see "the console's admin token"
+  const trail: Array<Record<string, unknown>> = [];
+  const log = (event: string, x: Record<string, unknown>) => {
+    console.log(JSON.stringify({ ts: new Date().toISOString(), event, ...x }));
+    if (['sign_in', 'emergency_sign_in', 'sso_refused', 'sign_in_refused', 'sign_out'].includes(event)) remember({ ts: Date.now(), action: event, ...x });
+  };
+  const remember = (x: Record<string, unknown>) => {
+    trail.push(x);
+    if (trail.length > 2000) trail.splice(0, trail.length - 2000);
+  };
+  // the few fields of a change worth keeping; never passwords, tokens or signed approvals
+  const KEEP = ['kind', 'subject', 'reason', 'ttl_secs', 'name', 'prefix', 'template', 'on', 'note', 'agent', 'group', 'issuer', 'force'];
+  const summary = (b: any) => (b && typeof b === 'object' ? Object.fromEntries(Object.entries(b).filter(([k, v]) => KEEP.includes(k) && (typeof v !== 'object' || v === null)).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 200) : v])) : {});
 
   function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) {
     const b = Buffer.from(JSON.stringify(body));
@@ -302,6 +323,7 @@ export function createConsole(cfg: ConsoleConfig) {
       if (!role) {
         const cur = f && Date.now() - f.t < 60_000 ? f : { n: 0, t: Date.now() };
         failures.set(ip, { n: cur.n + 1, t: cur.t });
+        remember({ ts: Date.now(), action: 'sign_in_refused', via: 'password', ip });
         return send(res, 401, { error: 'wrong_password' });
       }
       failures.delete(ip);
@@ -313,7 +335,10 @@ export function createConsole(cfg: ConsoleConfig) {
     }
     const s = session(req);
     if (p === '/api/logout' && m === 'POST') {
-      if (s) sessions.delete(s[0]);
+      if (s) {
+        sessions.delete(s[0]);
+        remember({ ts: Date.now(), action: 'sign_out', user: s[1].user });
+      }
       return send(res, 200, { ok: true }, { 'set-cookie': cookie('', 0) });
     }
     if (!s) return send(res, 401, { error: 'signed_out' });
@@ -332,11 +357,17 @@ export function createConsole(cfg: ConsoleConfig) {
       }
     }
     const who = s[1].user;
+    if (m !== 'GET') {
+      const what = summary(b);
+      res.on('finish', () => remember({ ts: Date.now(), action: 'change', user: who, role, via: s[1].via, method: m, path: p, status: res.statusCode, ...what }));
+    }
+    // ---- what people did through the console
+    if (p === '/api/audit' && m === 'GET') return send(res, 200, { entries: trail.slice(-1000).reverse() });
 
     // ---- console-level calls
     if (p === '/api/me' && m === 'GET') {
       const se = s[1];
-      return send(res, 200, { role, user: se.user, via: se.via, emergency: se.via === 'password' && cfg.passwordMode === 'emergency', sso: !!oidc, gateways: cfg.gateways.map((g) => g.name), idsvc: !!cfg.idsvc, ra: cfg.ra.length > 0, attack: !!cfg.attack, hosts: (cfg.hosts || []).map((h) => h.name) });
+      return send(res, 200, { role, user: se.user, via: se.via, emergency: se.via === 'password' && cfg.passwordMode === 'emergency', sso: !!oidc, gateways: cfg.gateways.map((g) => g.name), idsvc: !!cfg.idsvc, ra: cfg.ra.length > 0, attack: !!cfg.attack, hosts: (cfg.hosts || []).map((h) => h.name), grafana: cfg.grafanaUrl || null });
     }
     if (p.startsWith('/api/wizard/')) {
       const r = await wizard.handle(p, m, b, s[0]);

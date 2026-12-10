@@ -87,6 +87,8 @@ or put both lines in `.env` (see `.env.example`). The engine image takes several
 | `upstream` | 172.30.77.20 | A demo system that echoes what it receives. |
 | `canary` | | Renews the attack runner's canary pass every few minutes. It holds the identity service's key so the attack runner does not. |
 | `attack` | 172.30.77.31 | The attack runner: a round of forged, replayed, stolen, cancelled and malformed passes against the gateway every 5 minutes, and on demand from the console's Attacks screen. It holds only the canary pass and the canary's key. |
+| `prometheus` | 172.30.77.40 | Scrapes the gateway's traffic metrics (`/v1/metrics/prometheus`) every 15 s with the read-only viewer token, which `init` copies into a volume of its own. Keeps 30 days. `127.0.0.1:9090`. |
+| `grafana` | 172.30.77.41 | The "AINEB traffic" dashboard, provisioned: inbound and outbound bytes, traffic with the protected services, by person and by agent, requests by decision and route, refusals by reason, time to answer, and tables of agents and routes over any time range. `127.0.0.1:3000`, user `admin`, password from `./trial.sh grafana`. |
 | `tools` | | Runs the tour on demand. |
 
 The host agent (`aineb-hostd`, the console's Hosts screen) is not in the trial: it belongs on the machines where people run agents. See `aineb/deploy/host/` for its systemd unit, and `CONSOLE_HOSTS` in the console's README.

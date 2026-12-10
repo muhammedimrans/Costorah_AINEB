@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Activity, ArrowRight, Bot, Crosshair, Inbox } from 'lucide-react';
 import { api, Ev, Me, Pending } from '../api.ts';
-import type { Feed, ScreenId } from '../App.tsx';
+import type { Feed, Go, ScreenId } from '../App.tsx';
 import { usePoll } from '../hooks.ts';
 import { ago, Button, Card, CardHead, CountUp, Segmented, shortAgent, shortHuman, Title, useNow } from '../ui.tsx';
 
@@ -59,8 +59,16 @@ function DecisionChart({ events, now }: { events: Ev[]; now: number }) {
           <CountUp value={total} />
         </p>
         <span className="rounded-full bg-lime-soft px-3 py-1 text-sm text-tether">{total - refused - held} allowed</span>
-        {refused > 0 && <span className="rounded-full bg-deny/10 px-3 py-1 text-sm text-deny">{refused} refused</span>}
-        {held > 0 && <span className="rounded-full bg-orange/15 px-3 py-1 text-sm text-signal">{held} held</span>}
+        {refused > 0 && (
+          <a href="#/live?filter=refused" className="rounded-full bg-deny/10 px-3 py-1 text-sm text-deny hover:underline">
+            {refused} refused
+          </a>
+        )}
+        {held > 0 && (
+          <a href="#/live?filter=held" className="rounded-full bg-orange/15 px-3 py-1 text-sm text-signal hover:underline">
+            {held} held
+          </a>
+        )}
         <span className="ml-auto flex items-center gap-4 text-sm text-quiet">
           <span className="flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full bg-paper" aria-hidden /> Requests
@@ -78,7 +86,7 @@ function DecisionChart({ events, now }: { events: Ev[]; now: number }) {
           return (
             <button key={i} onMouseEnter={() => setSel(i)} onFocus={() => setSel(i)} onClick={() => setSel(i)} aria-label={`${hhmm(b.from)}: ${b.total} decisions`} className="group relative flex h-full flex-1 flex-col items-center justify-end gap-2.5">
               <span className="relative flex h-[210px] w-full max-w-[64px] items-end overflow-hidden rounded-full bg-ink-3/70">
-                <span className={`grow flex w-full flex-col justify-start overflow-hidden rounded-full ${on ? 'bg-coal' : 'bg-[#cacac6] group-hover:bg-[#b9b9b4] [[data-theme=dark]_&]:bg-[#3a3f3d]'}`} style={{ height: `${h}%`, animationDelay: `${i * 40}ms` }}>
+                <span className={`bar-in flex w-full flex-col justify-start overflow-hidden rounded-full ${on ? 'bg-coal' : 'bg-[#cacac6] group-hover:bg-[#b9b9b4] [[data-theme=dark]_&]:bg-[#3a3f3d]'}`} style={{ height: `${h}%`, animationDelay: `${i * 40}ms` }}>
                   {bad > 0 && <span className={`block w-full rounded-full ${on ? 'bg-lime' : 'bg-[#e8e8e3] [[data-theme=dark]_&]:bg-[#59605d]'}`} style={{ height: `${Math.max(14, bad)}%` }} />}
                 </span>
               </span>
@@ -215,7 +223,7 @@ function LoadCard({ events, now }: { events: Ev[]; now: number }) {
   );
 }
 
-function AgentsCard({ events, now, go }: { events: Ev[]; now: number; go: (s: ScreenId, q?: string) => void }) {
+function AgentsCard({ events, now, go }: { events: Ev[]; now: number; go: Go }) {
   const top = useMemo(() => {
     const m = new Map<string, { agent: string; human: string; n: number }>();
     for (const e of events) {
@@ -307,6 +315,66 @@ function AttackCard({ me, data, go }: { me: Me; data: OverviewData | null; go: (
   );
 }
 
+interface Rec {
+  tone: 'bad' | 'warn' | 'ok';
+  text: string;
+  fix?: [string, string]; // label, address
+}
+/** What to look at next, from what every service reports (the way security dashboards list recommendations). */
+function recommendations(me: Me, d: OverviewData | null): Rec[] {
+  if (!d) return [];
+  const r: Rec[] = [];
+  for (const g of d.gateways) {
+    if (g.status !== 200) {
+      r.push({ tone: 'bad', text: `Gateway ${g.name} is not answering.`, fix: ['Health', '#/health'] });
+      continue;
+    }
+    const h = g.body;
+    if (h.status === 'fenced') r.push({ tone: 'bad', text: `Gateway ${g.name} is cut off from the revocation authority and refuses everything.`, fix: ['Health', '#/health'] });
+    if (!h.revocation?.configured) r.push({ tone: 'warn', text: `Gateway ${g.name} has no revocation authority: cancelling an agent or a person cannot reach it.`, fix: ['Setup', '#/setup'] });
+    if (h.nonce_store?.kind === 'memory' && d.gateways.length > 1) r.push({ tone: 'warn', text: `Gateway ${g.name} remembers used requests only in memory: a request could be replayed to another gateway.`, fix: ['Setup', '#/setup'] });
+    if (!h.waf?.configured) r.push({ tone: 'warn', text: `Gateway ${g.name} has no web firewall in front of the protected services.`, fix: ['Setup', '#/setup'] });
+    else if (h.waf.errors_total > 0) r.push({ tone: 'warn', text: `The web firewall on ${g.name} failed ${h.waf.errors_total} times.`, fix: ['Health', '#/health'] });
+  }
+  if (!me.idsvc) r.push({ tone: 'warn', text: 'No identity service connected: people cannot sign agents in with Entra ID or Okta, and there are no grants.', fix: ['Setup', '#/setup'] });
+  if (!me.sso) r.push({ tone: 'warn', text: 'People sign in to this console with a shared password. Move sign-in to your organisation accounts.', fix: ['Setup', '#/setup'] });
+  if (!me.attack) r.push({ tone: 'warn', text: 'No attack runner: nothing checks, again and again, that forged or stolen passes are refused.', fix: ['Attacks', '#/attacks'] });
+  else if (d.attack?.status === 200 && d.attack.body.last && (!d.attack.body.last.control_ok || d.attack.body.last.alerts?.length)) r.push({ tone: 'bad', text: 'The last attack round found a problem.', fix: ['Attacks', '#/attacks'] });
+  if (!me.hosts.length) r.push({ tone: 'warn', text: 'No host agent: agents on people’s machines could reach model APIs without the gateway, unseen.', fix: ['Hosts', '#/hosts'] });
+  for (const h of d.hosts || [])
+    if (h.status === 200 && (h.body.counts?.bypass || h.body.counts?.unconfined)) r.push({ tone: h.body.counts.bypass ? 'bad' : 'warn', text: `${h.name}: ${h.body.counts.unconfined} agents not confined${h.body.counts.bypass ? `, ${h.body.counts.bypass} connections around the gateway` : ''}.`, fix: ['Hosts', '#/hosts'] });
+  if (!me.grafana) r.push({ tone: 'ok', text: 'Link a Grafana traffic dashboard with CONSOLE_GRAFANA_URL to watch traffic over weeks.', fix: ['Traffic', '#/traffic'] });
+  return r.sort((a, b) => ['bad', 'warn', 'ok'].indexOf(a.tone) - ['bad', 'warn', 'ok'].indexOf(b.tone));
+}
+
+function Recommendations({ me, data }: { me: Me; data: OverviewData | null }) {
+  const recs = recommendations(me, data);
+  const [all, setAll] = useState(false);
+  const shown = all ? recs : recs.slice(0, 5);
+  return (
+    <Card className="mt-4">
+      <CardHead title="Recommendations" sub={recs.length ? `${recs.filter((x) => x.tone !== 'ok').length} things to look at, most urgent first` : 'Nothing to fix right now'} right={recs.length > 5 && <Button onClick={() => setAll(!all)}>{all ? 'Fewer' : `All ${recs.length}`}</Button>} />
+      {recs.length === 0 ? (
+        <p className="text-quiet">Every gateway answers, is linked to the revocation authority, and the latest checks are clean.</p>
+      ) : (
+        <ul className="divide-y divide-line/70">
+          {shown.map((x, i) => (
+            <li key={i} className="flex flex-wrap items-center gap-4 py-3">
+              <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${x.tone === 'bad' ? 'bg-deny' : x.tone === 'warn' ? 'bg-orange' : 'bg-olive'}`} />
+              <span className="min-w-0 flex-1">{x.text}</span>
+              {x.fix && (
+                <a href={x.fix[1]} className="rounded-full px-4 py-1.5 text-sm ring-1 ring-line hover:ring-paper/30">
+                  Open {x.fix[0]}
+                </a>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 /** A half-sun of rays: lime for confined agents, grey for the rest. */
 function Rays({ share }: { share: number }) {
   const n = 41;
@@ -345,7 +413,7 @@ function HostsCard({ data, me, go }: { data: OverviewData | null; me: Me; go: (s
   );
 }
 
-export default function Overview({ me, feed, waiting, overview, go }: { me: Me; feed: Feed; waiting: Pending[]; overview: OverviewData | null; go: (s: ScreenId, q?: string) => void }) {
+export default function Overview({ me, feed, waiting, overview, go }: { me: Me; feed: Feed; waiting: Pending[]; overview: OverviewData | null; go: Go }) {
   const now = useNow(5000);
   const hour = feed.events.filter((e) => e.kind === 'request' && now - e.ts <= 3600);
   const refused = hour.filter((e) => REFUSED.has(e.decision)).length;
@@ -383,6 +451,7 @@ export default function Overview({ me, feed, waiting, overview, go }: { me: Me; 
         <AttackCard me={me} data={overview} go={go} />
         <HostsCard data={overview} me={me} go={go} />
       </div>
+      <Recommendations me={me} data={overview} />
     </>
   );
 }

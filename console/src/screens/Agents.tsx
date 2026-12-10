@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Agent, api, gw, Me } from '../api.ts';
+import { Agent, api, Ev, gw, Me } from '../api.ts';
+import type { Go } from '../App.tsx';
 import { StopPanel } from '../actions.tsx';
 import { usePoll } from '../hooks.ts';
 import { Bot, Pause, Play } from 'lucide-react';
-import { ago, Avatar, Button, Card, Chips, DecisionBar, Drawer, Empty, IconDot, Mark, Problem, SearchBox, shortAgent, shortHuman, Stat, Status, Tabs, Tag, Title, useNow } from '../ui.tsx';
+import { ago, Avatar, Button, Card, Chips, CopyButton, DecisionBar, Drawer, Empty, Export, IconDot, Mark, Problem, SearchBox, Segmented, shortAgent, shortHuman, SortBy, Stat, Status, Tabs, Tag, Title, Updated, useNow } from '../ui.tsx';
 
 /** One row per agent, merged across gateways. */
 export function mergeAgents(lists: Agent[][]): Agent[] {
@@ -39,13 +40,29 @@ type Filt = 'all' | 'active' | 'idle' | 'restricted';
 const ACTIVE_SECS = 900;
 const REFUSED = ['deny', 'blocked', 'unauthenticated', 'sink', 'error'];
 
-export default function Agents({ me, onSignedOut, initialQuery = '' }: { me: Me; onSignedOut: () => void; initialQuery?: string }) {
+export default function Agents({ me, onSignedOut, initialQuery = '', go }: { me: Me; onSignedOut: () => void; initialQuery?: string; go: Go }) {
   const now = useNow(10000);
   const [q, setQ] = useState(initialQuery);
   const [tab, setTab] = useState<Tab>('fleet');
   const [filt, setFilt] = useState<Filt>('all');
   const [sel, setSel] = useState<string | null>(null);
-  const { data, error, reload } = usePoll(
+  const [sort, setSort] = useState<'recent' | 'requests' | 'refused' | 'name'>('recent');
+  const [layout, setLayout] = useState<'cards' | 'table'>(() => {
+    try {
+      return (localStorage.getItem('aineb-agents-layout') as 'cards' | 'table') || 'cards';
+    } catch {
+      return 'cards';
+    }
+  });
+  const pickLayout = (l: 'cards' | 'table') => {
+    setLayout(l);
+    try {
+      localStorage.setItem('aineb-agents-layout', l);
+    } catch {
+      /* storage not available */
+    }
+  };
+  const { data, error, reload, at } = usePoll(
     () => Promise.all(me.gateways.map((g) => api<{ agents: Agent[] }>('GET', gw(g, '/v1/agents')).then((r) => r.agents.map((a) => ({ ...a, gw: g }))))).then(mergeAgents),
     [me.gateways.join('|')],
     5000,
@@ -56,18 +73,38 @@ export default function Agents({ me, onSignedOut, initialQuery = '' }: { me: Me;
   const inTab = all.filter((a) => (tab === 'blocked' ? !!a.blocked : tab === 'attention' ? tainted(a) : true));
   const active = (a: Agent) => now - a.last_seen <= ACTIVE_SECS;
   const count = (f: Filt) => inTab.filter((a) => (f === 'active' ? active(a) : f === 'idle' ? !active(a) : f === 'restricted' ? tainted(a) : true)).length;
+  const refusedOf = (a: Agent) => REFUSED.reduce((n, k) => n + (a.decisions[k] || 0), 0);
   const rows = useMemo(
-    () => inTab.filter((a) => (filt === 'active' ? active(a) : filt === 'idle' ? !active(a) : filt === 'restricted' ? tainted(a) : true)).filter((a) => !q || `${a.agent} ${a.human}`.toLowerCase().includes(q.toLowerCase())),
+    () =>
+      inTab
+        .filter((a) => (filt === 'active' ? active(a) : filt === 'idle' ? !active(a) : filt === 'restricted' ? tainted(a) : true))
+        .filter((a) => !q || `${a.agent} ${a.human}`.toLowerCase().includes(q.toLowerCase()))
+        .sort((a, b) => (sort === 'requests' ? b.requests - a.requests : sort === 'refused' ? refusedOf(b) - refusedOf(a) : sort === 'name' ? shortAgent(a.agent).localeCompare(shortAgent(b.agent)) : b.last_seen - a.last_seen)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [inTab.length, data, q, filt, tab, now],
+    [inTab.length, data, q, filt, tab, now, sort],
   );
   const cur = data?.find((a) => a.agent === sel) || null;
+  const [autoOpened, setAutoOpened] = useState(false);
+  if (!autoOpened && data && initialQuery && data.some((a) => a.agent === initialQuery)) {
+    setAutoOpened(true);
+    setSel(initialQuery);
+  }
   const live = all.filter(active).length;
   const blocked = all.filter((a) => a.blocked).length;
 
   return (
     <>
-      <Title sub={`${live} active in the last 15 minutes, ${blocked} blocked, ${all.length} seen in all.`}>Agents</Title>
+      <Title
+        sub={`${live} active in the last 15 minutes, ${blocked} blocked, ${all.length} seen in all.`}
+        right={
+          <>
+            <Updated at={at} onRefresh={reload} />
+            <Export name="aineb-agents" rows={() => rows.map((a) => ({ agent: a.agent, person: a.human, signs_in_with: a.authn, requests: a.requests, refused: refusedOf(a), allowed: a.decisions.allow || 0, first_seen: new Date(a.first_seen * 1000).toISOString(), last_seen: new Date(a.last_seen * 1000).toISOString(), last_route: a.last_route, session: sessionWords(a.session_state)[0], blocked: a.blocked ? `${a.blocked.by}: ${a.blocked.reason}` : '', gateways: (a as any).gws?.join(' ') || a.gw }))} />
+          </>
+        }
+      >
+        Agents
+      </Title>
       <Tabs
         tabs={[
           { id: 'fleet', label: 'Fleet', count: all.length },
@@ -90,10 +127,71 @@ export default function Agents({ me, onSignedOut, initialQuery = '' }: { me: Me;
           value={filt}
           onChange={setFilt}
         />
+        <SortBy
+          value={sort}
+          onChange={setSort}
+          items={[
+            { id: 'recent', label: 'Last seen' },
+            { id: 'requests', label: 'Most requests' },
+            { id: 'refused', label: 'Most refused' },
+            { id: 'name', label: 'Name' },
+          ]}
+        />
+        <Segmented
+          label="Layout"
+          items={[
+            { id: 'cards', label: 'Cards' },
+            { id: 'table', label: 'Table' },
+          ]}
+          value={layout}
+          onChange={pickLayout}
+        />
       </div>
       <Problem error={error} />
       {data && rows.length === 0 ? (
         <Empty title={q ? 'No agent matches' : tab === 'blocked' ? 'No agent is blocked' : 'No agent here yet'}>Agents appear here after their first request through a gateway.</Empty>
+      ) : layout === 'table' ? (
+        <div className="panel overflow-x-auto px-2">
+          <table className="w-full min-w-[860px] text-sm">
+            <thead className="text-left text-quiet">
+              <tr>
+                <th className="px-4 py-3.5 font-normal">Agent</th>
+                <th className="px-4 py-3.5 font-normal">Works for</th>
+                <th className="px-4 py-3.5 font-normal">Last request</th>
+                <th className="px-4 py-3.5 text-right font-normal">Requests</th>
+                <th className="px-4 py-3.5 text-right font-normal">Refused</th>
+                <th className="w-40 px-4 py-3.5 font-normal">Decisions</th>
+                <th className="px-4 py-3.5 font-normal">State</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((a) => {
+                const [sw, st] = sessionWords(a.session_state);
+                return (
+                  <tr key={a.agent} className="cursor-pointer border-t border-line/70 hover:bg-ink-3/50" onClick={() => setSel(a.agent)}>
+                    <td className="px-4 py-3">
+                      <button className="text-left font-medium hover:underline" onClick={() => setSel(a.agent)}>
+                        {shortAgent(a.agent)}
+                      </button>
+                      <span className="mono block max-w-[28ch] truncate text-xs text-quiet">{a.agent}</span>
+                    </td>
+                    <td className="px-4 py-3">{shortHuman(a.human)}</td>
+                    <td className="px-4 py-3">
+                      <Mark d={a.last_decision || 'allow'} />
+                      <span className="block text-xs text-quiet">{ago(a.last_seen, now)}</span>
+                    </td>
+                    <td className="num px-4 py-3 text-right">{a.requests.toLocaleString()}</td>
+                    <td className={`num px-4 py-3 text-right ${refusedOf(a) ? 'text-deny' : 'text-quiet'}`}>{refusedOf(a)}</td>
+                    <td className="px-4 py-3">
+                      <DecisionBar counts={a.decisions} />
+                    </td>
+                    <td className="px-4 py-3">{a.blocked ? <Status tone="bad">Blocked</Status> : <span className={st}>{sw}</span>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       ) : (
         <ul className="stagger grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {rows.map((a) => {
@@ -150,13 +248,61 @@ export default function Agents({ me, onSignedOut, initialQuery = '' }: { me: Me;
         </ul>
       )}
       <Drawer open={!!cur} onClose={() => setSel(null)} title={cur ? shortAgent(cur.agent) : ''}>
-        {cur && <AgentDetail me={me} a={cur} onChange={reload} now={now} />}
+        {cur && <AgentDetail me={me} a={cur} onChange={reload} now={now} go={go} />}
       </Drawer>
     </>
   );
 }
 
-function AgentDetail({ me, a, onChange, now }: { me: Me; a: Agent & { gws?: string[] }; onChange: () => void; now: number }) {
+/** The agent's most recent decisions, straight from the gateways' event buffers. */
+function Activity({ a, now, go }: { a: Agent; now: number; go: Go }) {
+  const { data } = usePoll(
+    async () => {
+      // the buffer is read oldest first: page through it and keep the newest
+      let since = 0;
+      let keep: Ev[] = [];
+      for (let i = 0; i < 10; i++) {
+        const r = await api<{ events: Ev[]; cursor: number; last_seq: number }>('GET', gw(a.gw, `/v1/events?agent=${encodeURIComponent(a.agent)}&limit=500&since=${since}`));
+        keep = [...keep, ...r.events].slice(-12);
+        if (r.cursor >= r.last_seq || r.cursor === since) break;
+        since = r.cursor;
+      }
+      return keep.reverse();
+    },
+    [a.agent, a.gw],
+    10000,
+    () => {},
+  );
+  return (
+    <section>
+      <div className="mb-2 flex items-center justify-between">
+        <h3 className="font-display text-lg font-medium">Recent requests</h3>
+        <Button kind="quiet" onClick={() => go('live', { q: a.agent })}>
+          All in Live
+        </Button>
+      </div>
+      {!data ? (
+        <p className="text-sm text-quiet">Loading…</p>
+      ) : data.length === 0 ? (
+        <p className="text-sm text-quiet">None in the gateway's recent events.</p>
+      ) : (
+        <ol className="space-y-2 text-sm">
+          {data.map((e) => (
+            <li key={e.seq} className="grid grid-cols-[4.5rem_9.5rem_1fr] items-baseline gap-2">
+              <span className="text-xs text-quiet">{ago(e.ts, now)}</span>
+              <Mark d={e.decision} />
+              <span className="mono truncate text-xs" title={`${e.method} ${e.path}`}>
+                {e.method} {e.path}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+function AgentDetail({ me, a, onChange, now, go }: { me: Me; a: Agent & { gws?: string[] }; onChange: () => void; now: number; go: Go }) {
   const [sw, st] = sessionWords(a.session_state);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<unknown>(null);
@@ -175,7 +321,9 @@ function AgentDetail({ me, a, onChange, now }: { me: Me; a: Agent & { gws?: stri
     <div className="space-y-7">
       <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2 text-sm">
         <dt className="text-quiet">Agent</dt>
-        <dd className="mono break-all">{a.agent}</dd>
+        <dd className="mono flex items-start gap-1 break-all">
+          {a.agent} <CopyButton small text={a.agent} label="Copy the agent ID" />
+        </dd>
         <dt className="text-quiet">Works for</dt>
         <dd className="mono break-all">{a.human}</dd>
         <dt className="text-quiet">Signs in with</dt>
@@ -207,6 +355,7 @@ function AgentDetail({ me, a, onChange, now }: { me: Me; a: Agent & { gws?: stri
             ))}
         </ul>
       </section>
+      <Activity a={a} now={now} go={go} />
       <section className="space-y-2">
         <h3 className="font-display text-lg font-medium">Session</h3>
         <p className={`text-sm ${st}`}>{sw}</p>

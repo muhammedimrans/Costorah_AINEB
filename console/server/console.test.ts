@@ -198,6 +198,22 @@ test('host agents: scans are readable; stop needs an admin and a reason, and nam
   assert.deepEqual(me.hosts, ['laptop-7']);
 });
 
+test('the console keeps a trail of who changed what, without secrets', async () => {
+  const a = await login(ADMIN_PW);
+  await req('POST', '/api/blocks', { cookie: a, body: { kind: 'agent', subject: 'spiffe://acme/agent/trail', reason: 'trail test', password: 'nope', token: 'TOKEN-x' } });
+  const v = await login(VIEW_PW);
+  const r = JSON.parse((await req('GET', '/api/audit', { cookie: v })).text);
+  const e = r.entries.find((x: any) => x.subject === 'spiffe://acme/agent/trail');
+  assert.ok(e, 'the block is in the trail');
+  assert.equal(e.user, 'console password');
+  assert.equal(e.path, '/api/blocks');
+  assert.equal(e.status, 200);
+  assert.equal(e.reason, 'trail test');
+  assert.equal(e.password, undefined);
+  assert.equal(e.token, undefined);
+  assert.ok(r.entries.some((x: any) => x.action === 'sign_in'), 'sign-ins are there too');
+});
+
 test('sign-out ends the session', async () => {
   const c = await login(ADMIN_PW);
   await req('POST', '/api/logout', { cookie: c });

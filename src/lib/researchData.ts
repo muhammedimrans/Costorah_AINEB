@@ -429,13 +429,14 @@ export const PHASE_SUMMARIES: PhaseAnalysisSummary[] = [
     coreQuestion:
       'Can the ten features recommended by the review of open-source agent security projects be built into the gateway without breaking anything that phase 13 deployments rely on?',
     headlineVerdict:
-      'BUILT AND TESTED on one host: 225 checks across six new suites, and every phase 1-13 suite still passes unchanged. A phase 13 gateway follows the new threshold-signed authority, phase 13 and 14 nodes form one Raft cluster, and one config gives the same answers from both versions. Outside witnesses, Rekor, Tetragon and real policy engines are the final lab step.',
+      'BUILT AND TESTED on one host: 227 checks across six new suites, and every phase 1-13 suite still passes unchanged. A phase 13 gateway follows the new threshold-signed authority, phase 13 and 14 nodes form one Raft cluster, and one config gives the same answers from both versions. Outside witnesses, Rekor, Tetragon and real policy engines are the final lab step.',
     keyMetrics: [
       'MCP: tool and argument rules, tools/list filtering, SHA-256 pinning (rug pulls refused until approved), session binding; 54 of 54 gateway checks',
-      'Threshold revocation (FROST 2-of-3): 19 of 19; p50 1.9 ms, p99 3.6 ms per signature; a single stolen share cannot sign or hide a revocation',
+      'Threshold revocation (FROST 2-of-3): 20 of 20; p50 2.6 ms, p99 4.0 ms per signature; a single stolen share cannot sign or hide a revocation',
       'Injection scanning on the AgentDojo corpus: 48 of 60 payloads flagged, 0 of 127 benign texts (rules written knowing the templates)',
       'aineb-run without root: 14 escape attempts fail inside, 9 succeed outside',
       'Audit anchoring: a rewritten and re-signed audit log is caught; witnesses refuse a log that rewrites history',
+      'Mutation testing: 102 new mutants, 102 caught after five first-pass survivors led to stronger tests; the 133 phase 13 mutants in changed files: 132 caught (M7, the known harmless one)',
     ],
     whatWasFalsified:
       'Falsified the assumption that a killed agent always takes its helper process with it: under Landlock ABI 6 signal scoping, the parent-death signal was blocked and the forwarder outlived the agent. The forwarder is now started inside the same sandbox, and a test checks that nothing is left over.',
@@ -637,7 +638,7 @@ export const UNIFIED_PRODUCT_PILLARS: ProductPillar[] = [
       'Platform engineering teams deploying Envoy, Istio, APISIX, or Cilium for AI agents unknowingly ship fatal fail-opens (missing clear_route_cache, in-place RDS writes, non-hashable filter state, agent-held signing keys).',
     capabilities: [
       {
-        text: '24-attack token regression suite plus 223 deliberate code breakages (222 caught, 1 harmless duplicate check) to prove the tests can fail',
+        text: '24-attack token regression suite plus 223 deliberate code breakages (222 caught, 1 harmless duplicate check) to prove the tests can fail; phase 14 adds 102 more (102 caught)',
         status: 'BUILT_AND_TESTED',
         evidence: 'mutation_testing.json',
       },

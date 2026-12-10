@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+/* The website's design language: aubergine ink, the night shift at a checkpoint. Mint is the bond between a person
+   and their agent (allowed), amber is "being checked" (held for approval), stamp red is "refused", seal violet marks
+   records and administrator actions. */
+@theme {
+  --color-ink: #12101c;
+  --color-ink-2: #1b1828;
+  --color-ink-3: #241f35;
+  --color-line: #3a344f;
+  --color-paper: #ece9f4;
+  --color-quiet: #a7a0bd;
+  --color-dim: #857e9c;
+  --color-tether: #5ed6b9;
+  --color-signal: #f3b649;
+  --color-deny: #ff6159;
+  --color-seal: #b3a2ff;
+  --font-display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  --font-sans: 'Lexend Variable', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+@layer base {
+  html { background: var(--color-ink); }
+  body { font-family: var(--font-sans); color: var(--color-paper); font-size: 15px; line-height: 1.55; }
+  code, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  :focus-visible { outline: 2px solid var(--color-seal); outline-offset: 2px; border-radius: 4px; }
+  ::selection { background: #45388a; }
+}
+
+/* the one moment of motion: a new decision arrives at the top of the tape */
+@keyframes arrive { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.arrive { animation: arrive 260ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .arrive { animation: none; } }

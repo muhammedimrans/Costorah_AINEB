@@ -1,0 +1,64 @@
+#!/bin/sh
+# One-off setup for the AINEB trial, run by the "init" service before anything else starts.
+# Creates keys and secrets ONCE (kept in the aineb-secrets volume across restarts) and writes the gateway config
+# every time, so changing .env and running `./trial.sh up` again applies the change.
+#
+# Trial only: one revocation authority node with a whole key, plain HTTP inside the Docker network, passes minted by
+# a demo tool instead of the identity service. See README.md for what to change for production.
+set -eu
+
+NET=${AINEB_NET:-172.30.77}          # the trial network, fixed addresses (the gateway config takes IP addresses)
+S=${AINEB_SECRETS:-/secrets}
+C=${AINEB_CONFIG:-/config}
+D=${AINEB_DATA:-/data}
+: "${REDIS_PASSWORD:?REDIS_PASSWORD is not set (./trial.sh up creates .env with a random one)}"
+
+mkdir -p "$S" "$C" "$D/audit"
+hex32() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+
+if [ ! -f "$S/svc.key" ]; then
+  echo "creating keys and secrets (first start)"
+  aineb-tool keygen "$S/svc.key"   > "$S/svc.pub"     # signs agent passes (the identity service's key)
+  aineb-tool keygen "$S/ra.key"    > "$S/ra.pub"      # signs revocations and heartbeats
+  aineb-tool keygen "$S/agent.key" > "$S/agent.pub"   # the demo agent's own key (never leaves its container)
+  aineb-tool keygen "$S/approver.key" > "$S/approver.pub"  # the demo person's approval key ("Priya's phone")
+  aineb-tool init-secrets "$S/gateway" > /dev/null    # audit signing key, MAC, canary and decoy keys, admin token
+  hex32 > "$S/ra_admin.txt"
+fi
+
+cat > "$C/gateway.json" <<JSON
+{
+  "gw_id": "gw-trial",
+  "iss": "aineb-trial",
+  "aud": "gw-trial",
+  "tenant": "trial",
+  "listen": "0.0.0.0:8443",
+  "admin_listen": "0.0.0.0:8444",
+  "allow_remote_admin": true,
+  "upstream": "$NET.20:80",
+  "service_keys": [{ "kid": 1, "pubkey": "$(cat "$S/svc.pub")" }],
+  "approvers": [{ "name": "priya-phone", "pubkey": "$(cat "$S/approver.pub")" }],
+  "revocation": { "ra_addrs": ["$NET.11:7000"], "ra_pubkey": "$(cat "$S/ra.pub")", "stale_ms": 3000 },
+  "nonce_store": {
+    "kind": "redis", "addr": "$NET.10:6379", "password": "$REDIS_PASSWORD",
+    "prefix": "aineb:trial:", "blackout_secs": 11, "timeout_ms": 300
+  },
+  "waf": { "addr": "127.0.0.1:8099", "timeout_ms": 250, "default_mode": "monitor" },
+  "routes": [
+    { "prefix": "/files", "methods": ["GET"], "effect": "read", "response_sensitive": true },
+    { "prefix": "/web",   "methods": ["GET"], "effect": "read", "response_untrusted": true },
+    { "prefix": "/notes", "methods": ["POST"], "effect": "write_reversible", "waf": "enforce" },
+    { "prefix": "/pay",   "methods": ["POST"], "effect": "money", "waf": "enforce" }
+  ],
+  "limits": { "max_body": 1048576, "max_conns": 512, "per_agent_rps": 50 },
+  "audit_dir": "$D/audit",
+  "secrets_dir": "$S/gateway",
+  "checkpoint_every": 50,
+  "verbose_errors": true
+}
+JSON
+
+# every AINEB container runs as the unprivileged user 10001
+chown -R 10001:10001 "$S" "$C" "$D" 2>/dev/null || true
+chmod 700 "$S"
+echo "config written: $C/gateway.json"

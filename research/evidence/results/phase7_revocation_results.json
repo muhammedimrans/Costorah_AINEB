@@ -1,0 +1,273 @@
+{
+  "suite": "Revocation propagation and kill of established connections",
+  "environment": {
+    "kernel": "6.18.44-fc-v1478",
+    "cpus": 2,
+    "transport": "TCP over loopback, all gateways + RA + clients in ONE process on ONE machine",
+    "note": "single-host measurement of the userspace mechanism; no real network latency, no multi-host clock skew"
+  },
+  "results": [
+    {
+      "test": "duplicate_gateway_ids",
+      "data": {
+        "all_ok": true,
+        "checks": [
+          {
+            "check": "two gateways sharing one id both receive revocations (neither starves the other)",
+            "ok": true
+          }
+        ]
+      }
+    },
+    {
+      "test": "forged_replayed_and_gap",
+      "data": {
+        "all_ok": true,
+        "checks": [
+          {
+            "check": "real heartbeats flowing before any injection (not fenced)",
+            "ok": true
+          },
+          {
+            "check": "entry signed by attacker key rejected",
+            "ok": true
+          },
+          {
+            "check": "tampered entry body rejected",
+            "ok": true
+          },
+          {
+            "check": "out-of-order revocation applied immediately and kills the connection",
+            "ok": true
+          },
+          {
+            "check": "contiguous epoch not advanced past the gap",
+            "ok": true
+          },
+          {
+            "check": "after gap is filled, epoch counter reaches 3",
+            "ok": true
+          },
+          {
+            "check": "replayed entry counted as duplicate, no effect",
+            "ok": true
+          },
+          {
+            "check": "beat signed by attacker rejected",
+            "ok": true
+          },
+          {
+            "check": "replayed (old seq) and delayed (old wall clock) beats do not refresh liveness",
+            "ok": true
+          },
+          {
+            "check": "authority behind what the gateway already applied (rollback / lost log): gateway fences itself",
+            "ok": true
+          }
+        ]
+      }
+    },
+    {
+      "test": "partition_fence_and_heal",
+      "data": {
+        "stale_limit_ms": 300,
+        "beat_interval_ms": 50,
+        "ms_from_partition_start_to_fence": 302.165335,
+        "all_connections_on_partitioned_gateway_closed_at_fence": true,
+        "new_connections_denied_while_fenced": true,
+        "healthy_gateway_killed_victim_during_partition": true,
+        "healthy_gateway_ms_to_close": 0.300553,
+        "healthy_gateway_bystander_untouched": true,
+        "partitioned_gateway_knew_revocation_during_partition": false,
+        "healed_and_caught_up": true,
+        "ms_from_heal_to_unfenced_and_caught_up": 97.015576,
+        "after_heal_victim_denied": true,
+        "after_heal_bystander_admitted": true,
+        "guarantee": "a revoked principal keeps access on a cut-off gateway for at most ~stale_limit after the partition begins",
+        "classification": "DEMONSTRATED (loopback, single host)"
+      }
+    },
+    {
+      "test": "propagation_and_kill_latency",
+      "data": {
+        "design": {
+          "gateways": 8,
+          "victim_conns_per_gateway": 25,
+          "trials": 30,
+          "beat_interval_ms": 50,
+          "stale_limit_ms": 3000
+        },
+        "victim_connections": 6000,
+        "victims_closed_by_reset_or_eof": 6000,
+        "bystander_connections": 200,
+        "bystanders_still_working": 200,
+        "ms_from_revoke_to_gateway_applied": {
+          "n": 240,
+          "p50_ms": 1.11022,
+          "p95_ms": 2.999207,
+          "p99_ms": 3.934671,
+          "max_ms": 6.397072
+        },
+        "ms_from_revoke_to_all_kills_done_at_gateway": {
+          "n": 240,
+          "p50_ms": 1.420739,
+          "p95_ms": 4.18238,
+          "p99_ms": 11.804014,
+          "max_ms": 14.133084
+        },
+        "ms_from_revoke_to_client_saw_connection_closed": {
+          "n": 6000,
+          "p50_ms": 4.150957,
+          "p95_ms": 10.682705,
+          "p99_ms": 12.013701,
+          "max_ms": 14.375253
+        },
+        "classification": "DEMONSTRATED (loopback, single host)"
+      }
+    },
+    {
+      "test": "ra_restart_and_rollback",
+      "data": {
+        "all_ok": true,
+        "checks": [
+          {
+            "check": "restarted authority reloads its verified log (epoch 2)",
+            "ok": true
+          },
+          {
+            "check": "epoch sequence CONTINUES after restart (3, not 1)",
+            "ok": true
+          },
+          {
+            "check": "a fresh gateway starts fenced",
+            "ok": true
+          },
+          {
+            "check": "fresh gateway catches up to epoch 3 and only then opens",
+            "ok": true
+          },
+          {
+            "check": "revocations from before AND after the restart are all enforced",
+            "ok": true
+          },
+          {
+            "check": "a corrupted log is refused at startup",
+            "ok": true
+          },
+          {
+            "check": "a log signed by a different key is refused at startup",
+            "ok": true
+          },
+          {
+            "check": "a log with a duplicated / out-of-order entry is refused at startup",
+            "ok": true
+          },
+          {
+            "check": "authority behind the gateway (rollback / lost log): gateway fences",
+            "ok": true
+          },
+          {
+            "check": "and stays fenced (does not quietly reopen)",
+            "ok": true
+          },
+          {
+            "check": "a heartbeat showing the gateway is BEHIND does not reopen it",
+            "ok": true
+          },
+          {
+            "check": "after applying epochs 1-5, an exactly-caught-up heartbeat reopens it",
+            "ok": true
+          }
+        ]
+      }
+    },
+    {
+      "test": "selectivity_and_reconnect",
+      "data": {
+        "all_ok": true,
+        "checks": [
+          {
+            "check": "gw0: revoked credential's connection closed",
+            "ok": true
+          },
+          {
+            "check": "gw0: other connections of same agent/human untouched",
+            "ok": true
+          },
+          {
+            "check": "gw0: reconnect with revoked credential denied",
+            "ok": true
+          },
+          {
+            "check": "gw0: same agent with a NEW credential still admitted",
+            "ok": true
+          },
+          {
+            "check": "gw1: revoked credential's connection closed",
+            "ok": true
+          },
+          {
+            "check": "gw1: other connections of same agent/human untouched",
+            "ok": true
+          },
+          {
+            "check": "gw1: reconnect with revoked credential denied",
+            "ok": true
+          },
+          {
+            "check": "gw1: same agent with a NEW credential still admitted",
+            "ok": true
+          },
+          {
+            "check": "gw0: human revocation closes agent-b's connection",
+            "ok": true
+          },
+          {
+            "check": "gw0: other human's connection untouched",
+            "ok": true
+          },
+          {
+            "check": "gw0: any new connection under the revoked human denied",
+            "ok": true
+          },
+          {
+            "check": "gw1: human revocation closes agent-b's connection",
+            "ok": true
+          },
+          {
+            "check": "gw1: other human's connection untouched",
+            "ok": true
+          },
+          {
+            "check": "gw1: any new connection under the revoked human denied",
+            "ok": true
+          },
+          {
+            "check": "gw0: agent revocation closes agent-c",
+            "ok": true
+          },
+          {
+            "check": "gw0: agent-c reconnect denied",
+            "ok": true
+          },
+          {
+            "check": "gw0: unrelated agent/human still admitted",
+            "ok": true
+          },
+          {
+            "check": "gw1: agent revocation closes agent-c",
+            "ok": true
+          },
+          {
+            "check": "gw1: agent-c reconnect denied",
+            "ok": true
+          },
+          {
+            "check": "gw1: unrelated agent/human still admitted",
+            "ok": true
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,768 @@
+{
+  "suite": "Identity intake: strict JWT verification, SPIFFE JWT-SVIDs, RFC 8693 token exchange (aineb-idsvc), key rotation and outage, issued token at a real gateway, live SPIRE",
+  "environment": {
+    "oidc": "local OIDC provider: real RS256 tokens shaped like Entra ID v2 and Okta access tokens; JWKS over HTTPS (Entra) and from a file (Okta). No real Entra or Okta tenant.",
+    "spire": "SPIRE 1.11.0 server + agent (join token, unix workload attestor) on loopback, if tools/spire/bin is present",
+    "note": "one host, loopback"
+  },
+  "summary": {
+    "total": 103,
+    "failed": 0,
+    "skipped": false,
+    "by_group": [
+      {
+        "group": "jose",
+        "checks": 41,
+        "failed": 0
+      },
+      {
+        "group": "spiffe-id",
+        "checks": 13,
+        "failed": 0
+      },
+      {
+        "group": "exchange",
+        "checks": 29,
+        "failed": 0
+      },
+      {
+        "group": "keys",
+        "checks": 10,
+        "failed": 0
+      },
+      {
+        "group": "gateway",
+        "checks": 4,
+        "failed": 0
+      },
+      {
+        "group": "spire",
+        "checks": 6,
+        "failed": 0
+      }
+    ]
+  },
+  "checks": [
+    {
+      "group": "jose",
+      "id": "J1",
+      "label": "valid RS256 Entra-shaped token accepted",
+      "ok": true,
+      "observed": "Ok(())"
+    },
+    {
+      "group": "jose",
+      "id": "J2",
+      "label": "valid ES256 token accepted where ES256 is allowed",
+      "ok": true,
+      "observed": "Ok(())"
+    },
+    {
+      "group": "jose",
+      "id": "J3",
+      "label": "alg none (unsigned) refused",
+      "ok": true,
+      "observed": "Err(Alg)"
+    },
+    {
+      "group": "jose",
+      "id": "J4",
+      "label": "HS256 keyed with the RSA public key (alg confusion) refused",
+      "ok": true,
+      "observed": "Err(Alg)"
+    },
+    {
+      "group": "jose",
+      "id": "J5",
+      "label": "RS512 (not on the allow list) refused",
+      "ok": true,
+      "observed": "Err(Alg)"
+    },
+    {
+      "group": "jose",
+      "id": "J6",
+      "label": "ES256 header naming an RSA key refused",
+      "ok": true,
+      "observed": "Err(KeyMismatch)"
+    },
+    {
+      "group": "jose",
+      "id": "J7",
+      "label": "RS256 refused where the issuer allows only ES256",
+      "ok": true,
+      "observed": "Err(Alg)"
+    },
+    {
+      "group": "jose",
+      "id": "J8",
+      "label": "payload changed after signing refused",
+      "ok": true,
+      "observed": "Err(BadSignature)"
+    },
+    {
+      "group": "jose",
+      "id": "J9",
+      "label": "truncated signature refused",
+      "ok": true,
+      "observed": "Err(Base64)"
+    },
+    {
+      "group": "jose",
+      "id": "J10",
+      "label": "four segments refused",
+      "ok": true,
+      "observed": "Err(Format)"
+    },
+    {
+      "group": "jose",
+      "id": "J11",
+      "label": "base64 padding refused",
+      "ok": true,
+      "observed": "Err(Base64)"
+    },
+    {
+      "group": "jose",
+      "id": "J12",
+      "label": "standard-alphabet base64 (+ /) refused",
+      "ok": true,
+      "observed": "Err(Base64)"
+    },
+    {
+      "group": "jose",
+      "id": "J13",
+      "label": "missing kid refused",
+      "ok": true,
+      "observed": "Err(NoKid)"
+    },
+    {
+      "group": "jose",
+      "id": "J14",
+      "label": "unknown kid refused",
+      "ok": true,
+      "observed": "Err(UnknownKid)"
+    },
+    {
+      "group": "jose",
+      "id": "J15",
+      "label": "kid matching two keys refused (ambiguous)",
+      "ok": true,
+      "observed": "Err(AmbiguousKid)"
+    },
+    {
+      "group": "jose",
+      "id": "J16",
+      "label": "RSA key of 1024 bits refused (validly signed)",
+      "ok": true,
+      "observed": "Err(BadSignature)"
+    },
+    {
+      "group": "jose",
+      "id": "J17",
+      "label": "RSA key with e = 3 refused (validly signed)",
+      "ok": true,
+      "observed": "Err(KeyMismatch)"
+    },
+    {
+      "group": "jose",
+      "id": "J18",
+      "label": "header carrying `jwk` refused",
+      "ok": true,
+      "observed": "Err(ForbiddenHeader)"
+    },
+    {
+      "group": "jose",
+      "id": "J19",
+      "label": "header carrying `jku` refused",
+      "ok": true,
+      "observed": "Err(ForbiddenHeader)"
+    },
+    {
+      "group": "jose",
+      "id": "J20",
+      "label": "header carrying `x5u` refused",
+      "ok": true,
+      "observed": "Err(ForbiddenHeader)"
+    },
+    {
+      "group": "jose",
+      "id": "J21",
+      "label": "header carrying `crit` refused",
+      "ok": true,
+      "observed": "Err(ForbiddenHeader)"
+    },
+    {
+      "group": "jose",
+      "id": "J22",
+      "label": "claims with a duplicated `aud` member refused",
+      "ok": true,
+      "observed": "Err(DuplicateMember)"
+    },
+    {
+      "group": "jose",
+      "id": "J23",
+      "label": "header with a duplicated `alg` member refused",
+      "ok": true,
+      "observed": "Err(DuplicateMember)"
+    },
+    {
+      "group": "jose",
+      "id": "J24",
+      "label": "expired beyond the 60 s leeway refused",
+      "ok": true,
+      "observed": "Err(Expired)"
+    },
+    {
+      "group": "jose",
+      "id": "J25",
+      "label": "expired 30 s ago, inside the configured 60 s leeway, accepted (documented)",
+      "ok": true,
+      "observed": "Ok(())"
+    },
+    {
+      "group": "jose",
+      "id": "J26",
+      "label": "nbf in the future refused",
+      "ok": true,
+      "observed": "Err(NotYetValid)"
+    },
+    {
+      "group": "jose",
+      "id": "J27",
+      "label": "no exp refused",
+      "ok": true,
+      "observed": "Err(NoExpiry)"
+    },
+    {
+      "group": "jose",
+      "id": "J28",
+      "label": "exp ten days ahead refused (lifetime cap)",
+      "ok": true,
+      "observed": "Err(LifetimeTooLong)"
+    },
+    {
+      "group": "jose",
+      "id": "J29",
+      "label": "other issuer refused",
+      "ok": true,
+      "observed": "Err(Issuer)"
+    },
+    {
+      "group": "jose",
+      "id": "J30",
+      "label": "other audience refused",
+      "ok": true,
+      "observed": "Err(Audience)"
+    },
+    {
+      "group": "jose",
+      "id": "J31",
+      "label": "aud array that contains ours accepted for OIDC",
+      "ok": true,
+      "observed": "Ok(())"
+    },
+    {
+      "group": "jose",
+      "id": "J32",
+      "label": "aud array of two refused where a single audience is required",
+      "ok": true,
+      "observed": "Err(Audience)"
+    },
+    {
+      "group": "jose",
+      "id": "J33",
+      "label": "aud array with a non-string element refused",
+      "ok": true,
+      "observed": "Err(Audience)"
+    },
+    {
+      "group": "jose",
+      "id": "J34",
+      "label": "token over 16 KB refused",
+      "ok": true,
+      "observed": "Err(TooLong)"
+    },
+    {
+      "group": "jose",
+      "id": "J35",
+      "label": "key marked use=enc is not used for signatures",
+      "ok": true,
+      "observed": "Err(UnknownKid)"
+    },
+    {
+      "group": "jose",
+      "id": "J36",
+      "label": "key whose own alg disagrees with the header refused",
+      "ok": true,
+      "observed": "Err(KeyMismatch)"
+    },
+    {
+      "group": "jose",
+      "id": "J37",
+      "label": "ES256 signature in DER form (not r||s) refused",
+      "ok": true,
+      "observed": "Err(BadSignature)"
+    },
+    {
+      "group": "jose",
+      "id": "J38",
+      "label": "claims that are not a JSON object refused",
+      "ok": true,
+      "observed": "Err(Json)"
+    },
+    {
+      "group": "jose",
+      "id": "J39",
+      "label": "leeway is capped at 120 s whatever the configuration (1000 s old token refused)",
+      "ok": true,
+      "observed": "Err(Expired)"
+    },
+    {
+      "group": "jose",
+      "id": "J41",
+      "label": "SPIFFE bundle key marked use=x509-svid is not used to verify JWT-SVIDs",
+      "ok": true,
+      "observed": "Err(UnknownKid)"
+    },
+    {
+      "group": "jose",
+      "id": "J40",
+      "label": "iat in the future refused",
+      "ok": true,
+      "observed": "Err(NotYetValid)"
+    },
+    {
+      "group": "spiffe-id",
+      "id": "S1",
+      "label": "valid SPIFFE ID accepted",
+      "ok": true,
+      "observed": "Ok((\"example.org\", \"/agent/research-bot\"))"
+    },
+    {
+      "group": "spiffe-id",
+      "id": "S2",
+      "label": "upper-case trust domain refused",
+      "ok": true,
+      "observed": "Some(\"trust domain\")"
+    },
+    {
+      "group": "spiffe-id",
+      "id": "S3",
+      "label": "port in trust domain refused",
+      "ok": true,
+      "observed": "Some(\"trust domain\")"
+    },
+    {
+      "group": "spiffe-id",
+      "id": "S4",
+      "label": "userinfo refused",
+      "ok": true,
+      "observed": "Some(\"trust domain\")"
+    },
+    {
+      "group": "spiffe-id",
+      "id": "S5",
+      "label": "query refused",
+      "ok": true,
+      "observed": "Some(\"path character\")"
+    },
+    {
+      "group": "spiffe-id",
+      "id": "S6",
+      "label": "fragment refused",
+      "ok": true,
+      "observed": "Some(\"path character\")"
+    },
+    {
+      "group": "spiffe-id",
+      "id": "S7",
+      "label": "percent-encoding refused",
+      "ok": true,
+      "observed": "Some(\"path character\")"
+    },
+    {
+      "group": "spiffe-id",
+      "id": "S8",
+      "label": "dot segment refused",
+      "ok": true,
+      "observed": "Some(\"path segment\")"
+    },
+    {
+      "group": "spiffe-id",
+      "id": "S9",
+      "label": "empty segment refused",
+      "ok": true,
+      "observed": "Some(\"path segment\")"
+    },
+    {
+      "group": "spiffe-id",
+      "id": "S10",
+      "label": "trailing slash refused",
+      "ok": true,
+      "observed": "Some(\"path segment\")"
+    },
+    {
+      "group": "spiffe-id",
+      "id": "S11",
+      "label": "trust domain only refused",
+      "ok": true,
+      "observed": "Some(\"no path (a trust domain alone is not a workload)\")"
+    },
+    {
+      "group": "spiffe-id",
+      "id": "S12",
+      "label": "other scheme refused",
+      "ok": true,
+      "observed": "Some(\"scheme\")"
+    },
+    {
+      "group": "spiffe-id",
+      "id": "S13",
+      "label": "longer than 2048 bytes refused",
+      "ok": true,
+      "observed": "Some(\"too long\")"
+    },
+    {
+      "group": "exchange",
+      "id": "E1",
+      "label": "Entra-shaped human + SPIFFE agent + grant: token issued with human entra:<oid>, the SPIFFE agent, the grant's tenant and class, bound to the caller's key",
+      "ok": true,
+      "observed": "Ok((\"entra:a1a1a1a1-0000-0000-0000-000000000001\", \"spiffe://example.org/agent/research-bot\", 7))"
+    },
+    {
+      "group": "exchange",
+      "id": "E2",
+      "label": "Okta-shaped human (keys from a file) issued as okta:<uid>",
+      "ok": true,
+      "observed": "\"200  \""
+    },
+    {
+      "group": "exchange",
+      "id": "E3",
+      "label": "issued token never outlives the human's token (human expires in 40 s)",
+      "ok": true,
+      "observed": "40"
+    },
+    {
+      "group": "exchange",
+      "id": "E4",
+      "label": "issued token never outlives the agent's SVID (SVID expires in 30 s)",
+      "ok": true,
+      "observed": "30"
+    },
+    {
+      "group": "exchange",
+      "id": "E5",
+      "label": "inputs expiring within 10 s refused",
+      "ok": true,
+      "observed": "\"400 invalid_grant input credentials expire too soon\""
+    },
+    {
+      "group": "exchange",
+      "id": "E6",
+      "label": "valid agent without a grant for this human: 403",
+      "ok": true,
+      "observed": "\"403 access_denied no grant for this human and agent\""
+    },
+    {
+      "group": "exchange",
+      "id": "E7",
+      "label": "another human (no grant) cannot delegate to the granted agent: 403",
+      "ok": true,
+      "observed": "\"403 access_denied no grant for this human and agent\""
+    },
+    {
+      "group": "exchange",
+      "id": "E8",
+      "label": "same subject 'alice' at another issuer does not match okta:alice's grant: 403",
+      "ok": true,
+      "observed": "\"403 access_denied no grant for this human and agent\""
+    },
+    {
+      "group": "exchange",
+      "id": "E9",
+      "label": "ID token / token without the delegated scope refused",
+      "ok": true,
+      "observed": "\"400 invalid_grant subject_token: missing delegated scope\""
+    },
+    {
+      "group": "exchange",
+      "id": "E10",
+      "label": "token without a user subject (app-only shape) refused",
+      "ok": true,
+      "observed": "\"400 invalid_grant subject_token: no user subject (app-only token?)\""
+    },
+    {
+      "group": "exchange",
+      "id": "E11",
+      "label": "token from another tenant refused",
+      "ok": true,
+      "observed": "\"400 invalid_grant subject_token: claim tid\""
+    },
+    {
+      "group": "exchange",
+      "id": "E12",
+      "label": "token for another API refused",
+      "ok": true,
+      "observed": "\"400 invalid_grant subject_token: Audience\""
+    },
+    {
+      "group": "exchange",
+      "id": "E13",
+      "label": "token from an unconfigured issuer refused",
+      "ok": true,
+      "observed": "\"400 invalid_grant subject_token: unknown issuer\""
+    },
+    {
+      "group": "exchange",
+      "id": "E14",
+      "label": "PoP signed by a key other than cnf refused",
+      "ok": true,
+      "observed": "\"400 invalid_grant pop: bad signature\""
+    },
+    {
+      "group": "exchange",
+      "id": "E15",
+      "label": "actor token swapped after the PoP was signed refused",
+      "ok": true,
+      "observed": "\"400 invalid_grant pop: bad signature\""
+    },
+    {
+      "group": "exchange",
+      "id": "E16",
+      "label": "PoP timestamp 60 s old refused",
+      "ok": true,
+      "observed": "\"400 invalid_grant pop: timestamp outside the allowed skew\""
+    },
+    {
+      "group": "exchange",
+      "id": "E17",
+      "label": "the same exchange request replayed: second refused",
+      "ok": true,
+      "observed": "(200, \"400 invalid_grant pop: nonce replayed\")"
+    },
+    {
+      "group": "exchange",
+      "id": "E18",
+      "label": "PoP made for another identity service refused",
+      "ok": true,
+      "observed": "\"400 invalid_grant pop: bad signature\""
+    },
+    {
+      "group": "exchange",
+      "id": "E19",
+      "label": "repeated subject_token parameter refused",
+      "ok": true,
+      "observed": "\"400 invalid_request form: repeated parameter\""
+    },
+    {
+      "group": "exchange",
+      "id": "E20",
+      "label": "other grant_type refused",
+      "ok": true,
+      "observed": "\"400 invalid_request grant_type\""
+    },
+    {
+      "group": "exchange",
+      "id": "E21",
+      "label": "non-form content type refused",
+      "ok": true,
+      "observed": "\"400 invalid_request content-type\""
+    },
+    {
+      "group": "exchange",
+      "id": "E22",
+      "label": "extra parameters (human, tenant, policy_class, agent) cannot change the issued claims",
+      "ok": true,
+      "observed": "(\"entra:a1a1a1a1-0000-0000-0000-000000000001\", \"acme\", 7, \"spiffe://example.org/agent/research-bot\")"
+    },
+    {
+      "group": "exchange",
+      "id": "E23",
+      "label": "SVID naming a foreign trust domain refused, even when signed by our bundle key",
+      "ok": true,
+      "observed": "\"400 invalid_grant actor_token: foreign trust domain\""
+    },
+    {
+      "group": "exchange",
+      "id": "E24",
+      "label": "SVID with two audiences refused",
+      "ok": true,
+      "observed": "\"400 invalid_grant actor_token: Audience\""
+    },
+    {
+      "group": "exchange",
+      "id": "E25",
+      "label": "SVID signed by a lookalike key with the same kid refused",
+      "ok": true,
+      "observed": "\"400 invalid_grant actor_token: BadSignature\""
+    },
+    {
+      "group": "exchange",
+      "id": "E26",
+      "label": "human token in the actor slot refused",
+      "ok": true,
+      "observed": "\"400 invalid_grant actor_token: UnknownKid\""
+    },
+    {
+      "group": "exchange",
+      "id": "E27",
+      "label": "SVID in the subject slot refused",
+      "ok": true,
+      "observed": "\"400 invalid_grant subject_token: unknown issuer\""
+    },
+    {
+      "group": "exchange",
+      "id": "E28",
+      "label": "weak / invalid cnf keys refused",
+      "ok": true,
+      "observed": "(\"400 invalid_grant cnf: weak key\", \"400 invalid_grant cnf: weak key\")"
+    },
+    {
+      "group": "exchange",
+      "id": "E28b",
+      "label": "identity-point cnf with a proof that verifies for it: refused as a weak key, no token",
+      "ok": true,
+      "observed": "\"400 invalid_grant cnf: weak key\""
+    },
+    {
+      "group": "keys",
+      "id": "K1",
+      "label": "issuer JWKS endpoint down from the start: 503, never an allow",
+      "ok": true,
+      "observed": "\"503 temporarily_unavailable issuer keys unavailable\""
+    },
+    {
+      "group": "keys",
+      "id": "K2",
+      "label": "endpoint back: exchange works without a restart",
+      "ok": true,
+      "observed": "\"200  \""
+    },
+    {
+      "group": "keys",
+      "id": "K3",
+      "label": "issuer rotates in a new key: token with the new kid accepted (one early refresh)",
+      "ok": true,
+      "observed": "\"200  \""
+    },
+    {
+      "group": "keys",
+      "id": "K4",
+      "label": "50 tokens with unknown kids: JWKS fetches stay within the rate limit (no amplification)",
+      "ok": true,
+      "observed": "\"2 fetches for 50 requests in 0.16 s (bound 4)\""
+    },
+    {
+      "group": "keys",
+      "id": "K5",
+      "label": "issuer retires the old key: tokens signed with it refused after the refresh",
+      "ok": true,
+      "observed": "\"400 invalid_grant subject_token: UnknownKid\""
+    },
+    {
+      "group": "keys",
+      "id": "K6",
+      "label": "endpoint down, last good keys younger than max_stale (3 s): still accepted",
+      "ok": true,
+      "observed": "\"200  \""
+    },
+    {
+      "group": "keys",
+      "id": "K7",
+      "label": "endpoint down longer than max_stale: 503 (fail closed)",
+      "ok": true,
+      "observed": "\"503 temporarily_unavailable issuer keys unavailable\""
+    },
+    {
+      "group": "keys",
+      "id": "K8",
+      "label": "SPIFFE bundle file rotated: SVID from the new key accepted without a restart",
+      "ok": true,
+      "observed": "\"200  \""
+    },
+    {
+      "group": "keys",
+      "id": "K9",
+      "label": "bundle file corrupted: last good bundle kept, the failure counted",
+      "ok": true,
+      "observed": "(200, 0, 1)"
+    },
+    {
+      "group": "keys",
+      "id": "K10",
+      "label": "key removed from the bundle: SVIDs signed with it refused",
+      "ok": true,
+      "observed": "\"400 invalid_grant actor_token: UnknownKid\""
+    },
+    {
+      "group": "gateway",
+      "id": "G1",
+      "label": "issued token + the agent's PoP accepted by a real gateway; upstream sees the delegating human and the SPIFFE agent",
+      "ok": true,
+      "observed": "(200, [\"X-Aineb-Agent: spiffe://example.org/agent/research-bot\", \"X-Aineb-Human: entra:a1a1a1a1-0000-0000-0000-000000000001\", \"X-Aineb-Session: 197f6b23e16c8532\"])"
+    },
+    {
+      "group": "gateway",
+      "id": "G2",
+      "label": "the issued token stolen and used with another key: refused at the gateway",
+      "ok": true,
+      "observed": "401"
+    },
+    {
+      "group": "gateway",
+      "id": "G3",
+      "label": "token minted with any key other than the identity service's: refused",
+      "ok": true,
+      "observed": "401"
+    },
+    {
+      "group": "gateway",
+      "id": "G4",
+      "label": "revoking human entra:<oid> at the revocation authority stops the issued token",
+      "ok": true,
+      "observed": "401"
+    },
+    {
+      "group": "spire",
+      "id": "L1",
+      "label": "real SPIRE 1.11 server and agent up (join-token node attestation, unix workload attestor), three workloads registered",
+      "ok": true,
+      "observed": "(true, true, true)"
+    },
+    {
+      "group": "spire",
+      "id": "L2",
+      "label": "JWT-SVID fetched from the real SPIRE agent's Workload API accepted; issued token names the SPIFFE ID",
+      "ok": true,
+      "observed": "(\"200  \", \"spiffe://example.org/agent/research-bot\")"
+    },
+    {
+      "group": "spire",
+      "id": "L3",
+      "label": "real SVID minted for another audience refused",
+      "ok": true,
+      "observed": "\"400 invalid_grant actor_token: Audience\""
+    },
+    {
+      "group": "spire",
+      "id": "L4",
+      "label": "real SVID of a registered workload with no grant: 403",
+      "ok": true,
+      "observed": "\"403 access_denied no grant for this human and agent\""
+    },
+    {
+      "group": "spire",
+      "id": "L5",
+      "label": "real SPIRE JWT key rotation (prepare, publish bundle, activate): SVID from the new key accepted",
+      "ok": true,
+      "observed": "(true, true, \"200  \", \"Z1wnc8XyIjZdExgTMazGMPS44vWXW9La\", \"VcoBiYhPiWAXzEkzCKBGMX61oeBacL7t\", Some(\"Activated JWT authority:\"))"
+    },
+    {
+      "group": "spire",
+      "id": "L6",
+      "label": "old SPIRE JWT authority revoked and the bundle republished: SVIDs signed by the old key refused",
+      "ok": true,
+      "observed": "(true, true, \"400 invalid_grant actor_token: UnknownKid\", Some(\"Tainted JWT authority:\"), Some(\"Revoked JWT authority:\"))"
+    }
+  ]
+}

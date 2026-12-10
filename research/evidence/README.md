@@ -2,6 +2,8 @@
 
 All numbers below come from the Rust reference implementation in `phase17/aineb-token.zip`
 (its sha256 is in `SHA256SUMS`).
+Paths in this file are relative to the `research/` folder of the repository, for example `research/phase17/aineb-token.zip`.
+The same source, with Dockerfiles and a Compose trial, is in `aineb/` at the top of the repository.
 The result files in `results/` are byte-identical copies of the `results/` folder inside that package.
 `SHA256SUMS` lists every package and result file so a reader can check nothing was swapped:
 run `sha256sum -c evidence/SHA256SUMS` from the repository root.

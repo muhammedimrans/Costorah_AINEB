@@ -1,0 +1,911 @@
+//! aineb-idsvc: the identity service. It is the ONLY component that signs AINEB tokens, and it signs one only
+//! after an OAuth 2.0 token exchange (RFC 8693 request shape) that proves three things at once:
+//!
+//!  1. a HUMAN delegated: `subject_token` is a delegated access token from a configured OIDC issuer
+//!     (Entra ID, Okta, ...), verified against that issuer's JWKS, for our audience, with the required scope,
+//!     from the right tenant. App-only tokens (no scope / no user subject) are refused.
+//!  2. a specific AGENT WORKLOAD asked: `actor_token` is a SPIFFE JWT-SVID, verified against the SPIFFE trust
+//!     bundle, for our audience, with a well-formed SPIFFE ID in our trust domain.
+//!  3. the caller HOLDS THE KEY the new token will be bound to: `pop` is an Ed25519 signature by the `cnf` key over
+//!     both tokens, the key, this service's name, a timestamp and a nonce.
+//!
+//! Then the (human, agent) pair must match an explicit grant, which fixes tenant, policy_class, net_class and risk.
+//! Nothing the caller sends can choose those. The issued token never outlives either input credential.
+//! Every failure is a refusal; a key source that cannot be loaded or is too stale answers 503, never an allow.
+
+use crate::canary::hex;
+use crate::httpx::{read_request, write_response, Limits, ParseErr, Request};
+use crate::jose::{self, Alg, Jwk, KeySetKind, Policy};
+use crate::server::{build_tls, TlsCfg};
+use crate::{issue, Claims, MAX_TTL_SECS};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine as _};
+use ed25519_dalek::{Signature, SigningKey, VerifyingKey};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::io::{BufReader, Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::SeqCst};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+pub const EXCHANGE_POP: &[u8] = b"aineb-exchange-v1\0";
+pub const GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:token-exchange";
+pub const SUBJECT_TYPE: &str = "urn:ietf:params:oauth:token-type:access_token";
+pub const ACTOR_TYPE: &str = "urn:ietf:params:oauth:token-type:jwt";
+pub const ISSUED_TYPE: &str = "urn:aineb:token-type:wpt";
+pub const POP_SKEW_SECS: u64 = 30;
+/// The issued token must still be usable for at least this long, or the exchange is refused.
+pub const MIN_ISSUED_SECS: u64 = 10;
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs()
+}
+
+// ------------------------------------------------------------------ configuration
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct KeySourceCfg {
+    /// a file holding a JWKS / SPIFFE bundle, re-read when it changes
+    #[serde(default)]
+    pub file: Option<String>,
+    /// an https:// JWKS URL (Entra: https://login.microsoftonline.com/<tid>/discovery/v2.0/keys)
+    #[serde(default)]
+    pub url: Option<String>,
+    /// PEM CA file to trust for `url`; without it the public web PKI roots are used
+    #[serde(default)]
+    pub ca_file: Option<String>,
+    #[serde(default = "d300")]
+    pub refresh_secs: u64,
+    /// a kid we do not know triggers at most one early refresh per this many seconds (no fetch amplification)
+    #[serde(default = "d30")]
+    pub unknown_kid_refetch_secs: u64,
+    /// keys older than this (no successful refresh) are no longer used: 503 instead
+    #[serde(default = "d86400")]
+    pub max_stale_secs: u64,
+}
+fn d300() -> u64 {
+    300
+}
+fn d30() -> u64 {
+    30
+}
+fn d86400() -> u64 {
+    86400
+}
+fn d60() -> u64 {
+    60
+}
+fn d3600() -> u64 {
+    3600
+}
+fn d120() -> u64 {
+    120
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct HumanIssuerCfg {
+    /// short name used as the prefix of the human id in issued tokens: "<name>:<subject>"
+    pub name: String,
+    pub issuer: String,
+    pub audience: String,
+    pub algs: Vec<String>,
+    pub keys: KeySourceCfg,
+    /// claim that names the person (Entra: "oid", Okta: "uid"); app-only tokens lack it and are refused
+    pub subject_claim: String,
+    /// scope a delegated token must carry in `scp`
+    pub required_scope: String,
+    /// optional exact-match claims, e.g. {"tid": "<tenant id>", "ver": "2.0"}
+    #[serde(default)]
+    pub required_claims: HashMap<String, String>,
+    #[serde(default = "d60")]
+    pub leeway_secs: u64,
+    #[serde(default = "d3600")]
+    pub max_lifetime_secs: u64,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct SpiffeCfg {
+    pub trust_domain: String,
+    pub audience: String,
+    pub bundle: KeySourceCfg,
+    #[serde(default = "d60")]
+    pub leeway_secs: u64,
+    #[serde(default = "d3600")]
+    pub max_lifetime_secs: u64,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct GrantCfg {
+    /// issuer name (HumanIssuerCfg.name)
+    pub issuer: String,
+    /// value of that issuer's subject claim
+    pub subject: String,
+    /// exact SPIFFE ID of the agent workload
+    pub agent: String,
+    pub tenant: String,
+    #[serde(default)]
+    pub policy_class: u32,
+    #[serde(default)]
+    pub net_class: u32,
+    #[serde(default)]
+    pub risk: u8,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct IdSvcConfig {
+    /// this service's name: the `iss` of issued tokens, and part of what the caller's PoP signs
+    pub iss: String,
+    /// `aud` of issued tokens (the gateways)
+    pub aud: String,
+    pub kid: u8,
+    #[serde(default)]
+    pub signing_key_file: String, // used by the binary only
+    pub listen: String,
+    #[serde(default)]
+    pub tls: Option<TlsCfg>,
+    #[serde(default = "d120")]
+    pub token_ttl_secs: u64,
+    pub human_issuers: Vec<HumanIssuerCfg>,
+    pub spiffe: SpiffeCfg,
+    pub grants: Vec<GrantCfg>,
+    #[serde(default)]
+    pub audit_file: Option<String>,
+}
+
+/// Phase 14 options, read from an optional `phase14` section of the same config file (IdSvcConfig itself is unchanged).
+#[derive(Deserialize, Clone, Debug, Default)]
+pub struct IdSvcExt {
+    /// RFC 8707: resource indicators the service may put in `aud` (a token for one resource fails at another)
+    #[serde(default)]
+    pub resources: Vec<String>,
+    /// 64 hex chars: seed of the Biscuit root key (enables requested_token_type urn:aineb:token-type:biscuit)
+    #[serde(default)]
+    pub biscuit_root_key_file: Option<String>,
+    /// agent SPIFFE ID -> rights in its Biscuit, each "op:resource" (e.g. "tools/call:read_file", "GET:/files/")
+    #[serde(default)]
+    pub biscuit_rights: HashMap<String, Vec<String>>,
+    #[serde(default)]
+    pub idjag: Option<IdJagCfg>,
+}
+#[derive(Deserialize, Clone, Debug)]
+pub struct IdJagCfg {
+    /// PKCS#8 DER file of the P-256 key that signs ID-JAGs (ES256)
+    pub key_file: String,
+    pub kid: String,
+    /// authorization servers (issuer URLs) an ID-JAG may be addressed to
+    pub audiences: Vec<String>,
+    #[serde(default = "d_idjag_ttl")]
+    pub ttl_secs: u64,
+}
+fn d_idjag_ttl() -> u64 {
+    300
+}
+/// Phase 15 options, read from an optional `lifecycle` section of the same config file.
+#[derive(Deserialize, Clone, Debug, Default)]
+pub struct IdSvcLifecycle {
+    /// Shared Signals receiver: IdP account and session events suspend humans and revoke their live credentials
+    #[serde(default)]
+    pub ssf: Option<crate::ssf::SsfCfg>,
+}
+
+pub const BISCUIT_TYPE: &str = "urn:aineb:token-type:biscuit";
+pub const IDJAG_TYPE: &str = "urn:ietf:params:oauth:token-type:id-jag";
+
+// ------------------------------------------------------------------ key sources (JWKS / SPIFFE bundle)
+
+struct KsState {
+    keys: Vec<Jwk>,
+    loaded_ok_at: Option<u64>,
+    last_attempt: u64,
+    last_unknown_kid_fetch: u64,
+    file_mtime: Option<SystemTime>,
+}
+
+pub struct KeySource {
+    cfg: KeySourceCfg,
+    kind: KeySetKind,
+    st: Mutex<KsState>,
+    pub fetches: AtomicU64,
+    pub fetch_failures: AtomicU64,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum KeysErr {
+    /// never loaded, or last good load older than max_stale_secs
+    Unavailable,
+}
+
+impl KeySource {
+    pub fn new(cfg: KeySourceCfg, kind: KeySetKind) -> Result<KeySource, String> {
+        if cfg.file.is_some() == cfg.url.is_some() {
+            return Err("key source: set exactly one of file or url".into());
+        }
+        if let Some(u) = &cfg.url {
+            if !u.starts_with("https://") {
+                return Err(format!("key source url must be https: {u}"));
+            }
+        }
+        Ok(KeySource {
+            cfg,
+            kind,
+            st: Mutex::new(KsState { keys: vec![], loaded_ok_at: None, last_attempt: 0, last_unknown_kid_fetch: 0, file_mtime: None }),
+            fetches: AtomicU64::new(0),
+            fetch_failures: AtomicU64::new(0),
+        })
+    }
+
+    fn load(&self) -> Result<Vec<Jwk>, String> {
+        self.fetches.fetch_add(1, SeqCst);
+        let bytes = match (&self.cfg.file, &self.cfg.url) {
+            (Some(f), _) => std::fs::read(f).map_err(|e| format!("{f}: {e}"))?,
+            (_, Some(u)) => https_get(u, self.cfg.ca_file.as_deref())?,
+            _ => unreachable!(),
+        };
+        let keys = jose::parse_key_set(&bytes, self.kind)?;
+        if keys.is_empty() {
+            return Err("key set holds no usable signing key".into());
+        }
+        Ok(keys)
+    }
+
+    fn refresh(&self, st: &mut KsState, now: u64) {
+        st.last_attempt = now;
+        match self.load() {
+            Ok(k) => {
+                st.keys = k;
+                st.loaded_ok_at = Some(now);
+                if let Some(f) = &self.cfg.file {
+                    st.file_mtime = std::fs::metadata(f).and_then(|m| m.modified()).ok();
+                }
+            }
+            Err(_) => {
+                // keep the last good keys; staleness is judged below
+                self.fetch_failures.fetch_add(1, SeqCst);
+            }
+        }
+    }
+
+    /// Keys to verify a token whose header names `kid`. Refreshes on schedule, when a file changed, or (rate-limited)
+    /// when `kid` is unknown. Fails closed when there are no keys or they are too stale.
+    pub fn keys_for(&self, kid: Option<&str>, now: u64) -> Result<Vec<Jwk>, KeysErr> {
+        let mut st = self.st.lock().unwrap();
+        let file_changed = self.cfg.file.as_ref().is_some_and(|f| std::fs::metadata(f).and_then(|m| m.modified()).ok() != st.file_mtime);
+        let due = st.loaded_ok_at.is_none() || now >= st.last_attempt.saturating_add(self.cfg.refresh_secs) || file_changed;
+        // a failed load is retried no more than once per unknown_kid_refetch_secs, so an unreachable IdP is not hammered
+        let retry_ok = st.loaded_ok_at.is_some() || now >= st.last_attempt.saturating_add(self.cfg.unknown_kid_refetch_secs) || st.last_attempt == 0;
+        let mut fetched_now = false;
+        if due && retry_ok {
+            self.refresh(&mut st, now);
+            fetched_now = true;
+        }
+        if let Some(k) = kid {
+            // the key set may predate a rotation the issuer just published: one early refresh, rate-limited
+            if !fetched_now && !st.keys.iter().any(|x| x.kid == k) && now >= st.last_unknown_kid_fetch.saturating_add(self.cfg.unknown_kid_refetch_secs) {
+                st.last_unknown_kid_fetch = now;
+                self.refresh(&mut st, now);
+            }
+        }
+        match st.loaded_ok_at {
+            Some(t) if now <= t.saturating_add(self.cfg.max_stale_secs) => Ok(st.keys.clone()),
+            _ => Err(KeysErr::Unavailable),
+        }
+    }
+
+    pub fn status(&self, now: u64) -> Value {
+        let st = self.st.lock().unwrap();
+        json!({"keys": st.keys.len(), "age_secs": st.loaded_ok_at.map(|t| now.saturating_sub(t)), "fetches": self.fetches.load(SeqCst), "failures": self.fetch_failures.load(SeqCst)})
+    }
+}
+
+/// Minimal HTTPS GET (TLS 1.2/1.3 via rustls, HTTP/1.0 so the body ends at close). Body capped at 256 KB.
+pub fn https_get(url: &str, ca_file: Option<&str>) -> Result<Vec<u8>, String> {
+    use rustls::pki_types::ServerName;
+    let rest = url.strip_prefix("https://").ok_or("https only")?;
+    let (hostport, path) = match rest.find('/') {
+        Some(i) => (&rest[..i], &rest[i..]),
+        None => (rest, "/"),
+    };
+    let (host, port) = match hostport.rsplit_once(':') {
+        Some((h, p)) if !h.contains(']') || h.ends_with(']') => (h.trim_matches(|c| c == '[' || c == ']'), p.parse::<u16>().map_err(|_| "port")?),
+        _ => (hostport, 443),
+    };
+    let mut roots = rustls::RootCertStore::empty();
+    match ca_file {
+        Some(f) => {
+            let mut rd = BufReader::new(std::fs::File::open(f).map_err(|e| format!("{f}: {e}"))?);
+            for c in rustls_pemfile::certs(&mut rd) {
+                roots.add(c.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            }
+        }
+        None => roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned()),
+    }
+    let provider = crate::server::tls_provider("hybrid_preferred")?;
+    let cfg = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| e.to_string())?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let name = ServerName::try_from(host.to_string()).map_err(|e| e.to_string())?;
+    let conn = rustls::ClientConnection::new(Arc::new(cfg), name).map_err(|e| e.to_string())?;
+    let addr = std::net::ToSocketAddrs::to_socket_addrs(&(host, port)).map_err(|e| e.to_string())?.next().ok_or("resolve")?;
+    let tcp = TcpStream::connect_timeout(&addr, Duration::from_secs(5)).map_err(|e| e.to_string())?;
+    let _ = tcp.set_read_timeout(Some(Duration::from_secs(5)));
+    let _ = tcp.set_write_timeout(Some(Duration::from_secs(5)));
+    let mut tls = rustls::StreamOwned::new(conn, tcp);
+    let req = format!("GET {path} HTTP/1.0\r\nHost: {hostport}\r\nAccept: application/json\r\nUser-Agent: aineb-idsvc\r\n\r\n");
+    tls.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
+    let mut buf = Vec::new();
+    let r = (&mut tls).take(256 * 1024 + 8192).read_to_end(&mut buf);
+    if let Err(e) = r {
+        // some servers close without close_notify; accept only if a full response is already here
+        if buf.is_empty() {
+            return Err(e.to_string());
+        }
+    }
+    let idx = buf.windows(4).position(|w| w == b"\r\n\r\n").ok_or("bad http response")?;
+    let head = std::str::from_utf8(&buf[..idx]).map_err(|_| "bad http head")?;
+    let status: u16 = head.split(' ').nth(1).and_then(|c| c.parse().ok()).ok_or("bad status")?;
+    if status != 200 {
+        return Err(format!("http status {status}"));
+    }
+    if head.lines().any(|l| l.to_ascii_lowercase().starts_with("transfer-encoding:")) {
+        return Err("chunked response refused".into());
+    }
+    let body = buf[idx + 4..].to_vec();
+    if body.len() > 256 * 1024 {
+        return Err("response too large".into());
+    }
+    Ok(body)
+}
+
+// ------------------------------------------------------------------ the exchange
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refusal {
+    /// malformed request: 400 invalid_request
+    Request(&'static str),
+    /// a token or the PoP failed: 400 invalid_grant
+    Grant(String),
+    /// verified, but no grant for this (human, agent): 403 access_denied
+    Denied(&'static str),
+    /// keys unavailable: 503 temporarily_unavailable
+    Unavailable(&'static str),
+    /// unknown resource / audience: 400 invalid_target (RFC 8707)
+    Target(&'static str),
+}
+
+pub struct Issued {
+    pub token: String,
+    pub claims: Claims,
+    /// the RFC 8693 issued_token_type
+    pub token_type: &'static str,
+}
+
+struct Human {
+    cfg: HumanIssuerCfg,
+    algs: Vec<Alg>,
+    keys: KeySource,
+}
+
+pub struct Core {
+    cfg: IdSvcConfig,
+    sk: SigningKey,
+    humans: Vec<Human>,
+    spiffe: KeySource,
+    nonces: Mutex<HashMap<[u8; 16], u64>>,
+    pub issued: AtomicU64,
+    pub refused: AtomicU64,
+    audit: Mutex<Option<std::fs::File>>,
+    ext: IdSvcExt,
+    biscuit_root: Option<biscuit_auth::KeyPair>,
+    idjag_key: Option<aws_lc_rs::signature::EcdsaKeyPair>,
+    pub ssf: Option<Arc<crate::ssf::Ssf>>,
+}
+
+fn parse_algs(v: &[String]) -> Result<Vec<Alg>, String> {
+    if v.is_empty() {
+        return Err("algs must not be empty".into());
+    }
+    v.iter().map(|a| Alg::parse(a).ok_or(format!("unsupported alg {a} (only RS256, ES256)"))).collect()
+}
+
+/// Bytes the caller signs with its `cnf` key.
+pub fn exchange_pop_input(svc_iss: &str, subject_token: &str, actor_token: &str, cnf: &[u8; 32], ts: u64, nonce: &[u8; 16]) -> Vec<u8> {
+    let mut v = EXCHANGE_POP.to_vec();
+    v.extend_from_slice(svc_iss.as_bytes());
+    v.push(0);
+    v.extend_from_slice(&Sha256::digest(subject_token.as_bytes()));
+    v.extend_from_slice(&Sha256::digest(actor_token.as_bytes()));
+    v.extend_from_slice(cnf);
+    v.extend_from_slice(&ts.to_be_bytes());
+    v.extend_from_slice(nonce);
+    v
+}
+
+fn valid_subject(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 256 && s.chars().all(|c| !c.is_control())
+}
+
+fn fixed<const N: usize>(s: &str) -> Option<[u8; N]> {
+    let v = B64.decode(s).ok()?;
+    v.try_into().ok()
+}
+
+impl Core {
+    pub fn new(cfg: IdSvcConfig, sk: SigningKey) -> Result<Core, String> {
+        let mut humans = Vec::new();
+        let mut names = std::collections::HashSet::new();
+        for h in &cfg.human_issuers {
+            if h.name.is_empty() || h.name.contains(':') || !names.insert(h.name.clone()) {
+                return Err(format!("human issuer name '{}' must be unique, non-empty, without ':'", h.name));
+            }
+            humans.push(Human { algs: parse_algs(&h.algs)?, keys: KeySource::new(h.keys.clone(), KeySetKind::Oidc)?, cfg: h.clone() });
+        }
+        if cfg.spiffe.trust_domain.is_empty() || jose::parse_spiffe_id(&format!("spiffe://{}/x", cfg.spiffe.trust_domain)).is_err() {
+            return Err("spiffe.trust_domain is not a valid trust domain".into());
+        }
+        for g in &cfg.grants {
+            let (td, _) = jose::parse_spiffe_id(&g.agent).map_err(|e| format!("grant agent {}: {e}", g.agent))?;
+            if td != cfg.spiffe.trust_domain {
+                return Err(format!("grant agent {} is outside trust domain {}", g.agent, cfg.spiffe.trust_domain));
+            }
+            if !names.contains(&g.issuer) {
+                return Err(format!("grant names unknown issuer {}", g.issuer));
+            }
+        }
+        if cfg.token_ttl_secs == 0 || cfg.token_ttl_secs > MAX_TTL_SECS {
+            return Err(format!("token_ttl_secs must be 1..={MAX_TTL_SECS}"));
+        }
+        let spiffe = KeySource::new(cfg.spiffe.bundle.clone(), KeySetKind::SpiffeBundle)?;
+        let audit = match &cfg.audit_file {
+            Some(f) => Some(std::fs::OpenOptions::new().create(true).append(true).open(f).map_err(|e| format!("{f}: {e}"))?),
+            None => None,
+        };
+        Ok(Core { cfg, sk, humans, spiffe, nonces: Mutex::new(HashMap::new()), issued: AtomicU64::new(0), refused: AtomicU64::new(0), audit: Mutex::new(audit), ext: IdSvcExt::default(), biscuit_root: None, idjag_key: None, ssf: None })
+    }
+
+    /// Phase 14 options. Validates and loads keys; call before serving.
+    pub fn with_ext(mut self, ext: IdSvcExt) -> Result<Core, String> {
+        if let Some(f) = &ext.biscuit_root_key_file {
+            let h = std::fs::read_to_string(f).map_err(|e| format!("biscuit_root_key_file: {e}"))?;
+            let seed = crate::tlog::unhex32(h.trim())?;
+            if seed == self.sk.to_bytes() {
+                return Err("the Biscuit root key must differ from the AINEB token key".into());
+            }
+            self.biscuit_root = Some(crate::delegation::root_keypair(&seed)?);
+        }
+        for (agent, rights) in &ext.biscuit_rights {
+            for r in rights {
+                if r.split_once(':').is_none() {
+                    return Err(format!("biscuit_rights for {agent}: '{r}' is not op:resource"));
+                }
+            }
+        }
+        if let Some(j) = &ext.idjag {
+            let der = std::fs::read(&j.key_file).map_err(|e| format!("idjag.key_file: {e}"))?;
+            self.idjag_key = Some(aws_lc_rs::signature::EcdsaKeyPair::from_pkcs8(&aws_lc_rs::signature::ECDSA_P256_SHA256_FIXED_SIGNING, &der).map_err(|_| "idjag.key_file: not a PKCS#8 P-256 key")?);
+            if j.ttl_secs == 0 || j.ttl_secs > 300 {
+                return Err("idjag.ttl_secs must be 1..=300".into());
+            }
+        }
+        self.ext = ext;
+        Ok(self)
+    }
+
+    /// JWKS of the ID-JAG signing key, for resource authorization servers.
+    pub fn with_lifecycle(mut self, lc: IdSvcLifecycle) -> Result<Core, String> {
+        if let Some(c) = lc.ssf {
+            let his: Vec<(String, String)> = self.humans.iter().map(|h| (h.cfg.name.clone(), h.cfg.issuer.clone())).collect();
+            self.ssf = Some(crate::ssf::Ssf::new(c, &his)?);
+        }
+        Ok(self)
+    }
+
+    pub fn idjag_jwks(&self) -> Option<Value> {
+        use aws_lc_rs::signature::KeyPair;
+        let (k, j) = (self.idjag_key.as_ref()?, self.ext.idjag.as_ref()?);
+        let p = k.public_key().as_ref();
+        Some(json!({"keys": [{"kty": "EC", "crv": "P-256", "x": B64.encode(&p[1..33]), "y": B64.encode(&p[33..65]), "kid": j.kid, "alg": "ES256", "use": "sig"}]}))
+    }
+
+    pub fn status(&self) -> Value {
+        let t = now();
+        let mut h = serde_json::Map::new();
+        for x in &self.humans {
+            h.insert(x.cfg.name.clone(), x.keys.status(t));
+        }
+        json!({"human_issuers": h, "spiffe": self.spiffe.status(t), "issued": self.issued.load(SeqCst), "refused": self.refused.load(SeqCst)})
+    }
+
+    pub fn human_key_source(&self, name: &str) -> Option<&KeySource> {
+        self.humans.iter().find(|h| h.cfg.name == name).map(|h| &h.keys)
+    }
+
+    /// Verify the human's delegated access token. Returns (issuer name, subject, exp).
+    fn verify_human(&self, tok: &str, now: u64) -> Result<(String, String, u64), Refusal> {
+        let (iss, kid) = jose::peek_unverified(tok).map_err(|e| Refusal::Grant(format!("subject_token: {e}")))?;
+        let iss = iss.ok_or(Refusal::Grant("subject_token: no iss".into()))?;
+        let h = self.humans.iter().find(|h| h.cfg.issuer == iss).ok_or(Refusal::Grant("subject_token: unknown issuer".into()))?;
+        let keys = h.keys.keys_for(kid.as_deref(), now).map_err(|_| Refusal::Unavailable("issuer keys unavailable"))?;
+        let pol = Policy { issuer: Some(&h.cfg.issuer), audience: &h.cfg.audience, single_audience: false, algs: &h.algs, leeway_secs: h.cfg.leeway_secs, max_lifetime_secs: h.cfg.max_lifetime_secs };
+        let v = jose::verify(tok, &keys, &pol, now).map_err(|e| Refusal::Grant(format!("subject_token: {e}")))?;
+        if !jose::has_scope(&v.claims, &h.cfg.required_scope) {
+            return Err(Refusal::Grant("subject_token: missing delegated scope".into()));
+        }
+        for (k, want) in &h.cfg.required_claims {
+            if v.claims.get(k).and_then(|x| x.as_str()) != Some(want.as_str()) {
+                return Err(Refusal::Grant(format!("subject_token: claim {k}")));
+            }
+        }
+        let sub = v.claims.get(&h.cfg.subject_claim).and_then(|x| x.as_str()).filter(|s| valid_subject(s)).ok_or(Refusal::Grant("subject_token: no user subject (app-only token?)".into()))?;
+        Ok((h.cfg.name.clone(), sub.to_string(), v.exp))
+    }
+
+    /// Verify the agent's JWT-SVID. Returns (spiffe id, exp).
+    fn verify_agent(&self, tok: &str, now: u64) -> Result<(String, u64), Refusal> {
+        let (_, kid) = jose::peek_unverified(tok).map_err(|e| Refusal::Grant(format!("actor_token: {e}")))?;
+        let keys = self.spiffe.keys_for(kid.as_deref(), now).map_err(|_| Refusal::Unavailable("spiffe bundle unavailable"))?;
+        let s = &self.cfg.spiffe;
+        let pol = Policy { issuer: None, audience: &s.audience, single_audience: true, algs: &[Alg::RS256, Alg::ES256], leeway_secs: s.leeway_secs, max_lifetime_secs: s.max_lifetime_secs };
+        let v = jose::verify(tok, &keys, &pol, now).map_err(|e| Refusal::Grant(format!("actor_token: {e}")))?;
+        let sub = v.claims.get("sub").and_then(|x| x.as_str()).ok_or(Refusal::Grant("actor_token: no sub".into()))?;
+        let (td, _) = jose::parse_spiffe_id(sub).map_err(|e| Refusal::Grant(format!("actor_token: spiffe id {e}")))?;
+        if td != s.trust_domain {
+            return Err(Refusal::Grant("actor_token: foreign trust domain".into()));
+        }
+        Ok((sub.to_string(), v.exp))
+    }
+
+    fn check_nonce(&self, nonce: [u8; 16], now: u64) -> bool {
+        let mut n = self.nonces.lock().unwrap();
+        if n.len() > 100_000 {
+            n.retain(|_, exp| *exp > now);
+        }
+        match n.get(&nonce) {
+            Some(exp) if *exp > now => false,
+            _ => {
+                n.insert(nonce, now + 2 * POP_SKEW_SECS + 1);
+                true
+            }
+        }
+    }
+
+    /// Run one token exchange. `form` are the decoded form parameters (each name at most once).
+    pub fn exchange(&self, form: &HashMap<String, String>, now: u64) -> Result<Issued, Refusal> {
+        let mut r = self.exchange_inner(form, now);
+        // phase 15: every credential is recorded so an IdP event can revoke it early; the record is refused (and the
+        // credential withheld) if the human was suspended while it was being issued
+        if let (Ok(i), Some(s)) = (&r, &self.ssf) {
+            let cred = match i.token_type {
+                ISSUED_TYPE => Some(hex(&i.claims.jti)),
+                BISCUIT_TYPE => self.biscuit_root.as_ref().and_then(|k| crate::ssf::biscuit_cred(&i.token, &k.public())),
+                _ => None, // ID-JAG: redeemed at the resource AS, not at the gateways
+            };
+            let rec = crate::ssf::Rec { human: i.claims.human.clone(), agent: i.claims.agent.clone(), cred: cred.unwrap_or_default(), exp: i.claims.exp, kind: i.token_type.to_string() };
+            if !s.record(rec) {
+                r = Err(Refusal::Denied("human suspended by the identity provider"));
+            }
+        }
+        match &r {
+            Ok(i) => {
+                self.issued.fetch_add(1, SeqCst);
+                self.audit(json!({"ts": now, "result": "issued", "human": i.claims.human, "agent": i.claims.agent, "jti": hex(&i.claims.jti), "exp": i.claims.exp}));
+            }
+            Err(e) => {
+                self.refused.fetch_add(1, SeqCst);
+                self.audit(json!({"ts": now, "result": "refused", "reason": format!("{e:?}")}));
+            }
+        }
+        r
+    }
+
+    fn exchange_inner(&self, form: &HashMap<String, String>, now: u64) -> Result<Issued, Refusal> {
+        let get = |k: &'static str| form.get(k).map(|s| s.as_str()).filter(|s| !s.is_empty()).ok_or(Refusal::Request(k));
+        if get("grant_type")? != GRANT_TYPE {
+            return Err(Refusal::Request("grant_type"));
+        }
+        if get("subject_token_type")? != SUBJECT_TYPE {
+            return Err(Refusal::Request("subject_token_type"));
+        }
+        if get("actor_token_type")? != ACTOR_TYPE {
+            return Err(Refusal::Request("actor_token_type"));
+        }
+        let subject_token = get("subject_token")?;
+        let actor_token = get("actor_token")?;
+        let cnf: [u8; 32] = fixed(get("cnf")?).ok_or(Refusal::Request("cnf"))?;
+        let nonce: [u8; 16] = fixed(get("nonce")?).ok_or(Refusal::Request("nonce"))?;
+        let pop: [u8; 64] = fixed(get("pop")?).ok_or(Refusal::Request("pop"))?;
+        let ts: u64 = get("ts")?.parse().map_err(|_| Refusal::Request("ts"))?;
+
+        // the caller holds the private half of cnf, and signed exactly these tokens for this service, just now
+        let vk = VerifyingKey::from_bytes(&cnf).map_err(|_| Refusal::Grant("cnf: not a valid Ed25519 key".into()))?;
+        if vk.is_weak() {
+            return Err(Refusal::Grant("cnf: weak key".into()));
+        }
+        if ts + POP_SKEW_SECS < now || ts > now + POP_SKEW_SECS {
+            return Err(Refusal::Grant("pop: timestamp outside the allowed skew".into()));
+        }
+        let msg = exchange_pop_input(&self.cfg.iss, subject_token, actor_token, &cnf, ts, &nonce);
+        vk.verify_strict(&msg, &Signature::from_bytes(&pop)).map_err(|_| Refusal::Grant("pop: bad signature".into()))?;
+
+        let (issuer, subject, human_exp) = self.verify_human(subject_token, now)?;
+        let (agent, agent_exp) = self.verify_agent(actor_token, now)?;
+        // nonce only after everything verified, so junk requests cannot fill the cache
+        if !self.check_nonce(nonce, now) {
+            return Err(Refusal::Grant("pop: nonce replayed".into()));
+        }
+        if self.ssf.as_ref().is_some_and(|s| s.is_suspended(&format!("{issuer}:{subject}"))) {
+            return Err(Refusal::Denied("human suspended by the identity provider"));
+        }
+        let g = self
+            .cfg
+            .grants
+            .iter()
+            .find(|g| g.issuer == issuer && g.subject == subject && g.agent == agent)
+            .ok_or(Refusal::Denied("no grant for this human and agent"))?;
+        // never outlive the human's delegation or the agent's SVID
+        let exp = (now + self.cfg.token_ttl_secs).min(human_exp).min(agent_exp);
+        if exp < now + MIN_ISSUED_SECS {
+            return Err(Refusal::Grant("input credentials expire too soon".into()));
+        }
+        let mut jti = [0u8; 16];
+        fill_random(&mut jti);
+        // RFC 8707: a resource indicator narrows the audience to one known resource
+        let aud = match form.get("resource").map(|s| s.as_str()).filter(|s| !s.is_empty()) {
+            None => self.cfg.aud.clone(),
+            Some(r) if self.ext.resources.iter().any(|x| x == r) => r.to_string(),
+            Some(_) => return Err(Refusal::Target("resource")),
+        };
+        let claims = Claims {
+            kid: self.cfg.kid,
+            iss: self.cfg.iss.clone(),
+            aud,
+            tenant: g.tenant.clone(),
+            agent,
+            human: format!("{issuer}:{subject}"),
+            policy_class: g.policy_class,
+            net_class: g.net_class,
+            risk: g.risk,
+            cnf,
+            iat: now,
+            exp,
+            jti,
+        };
+        match form.get("requested_token_type").map(|s| s.as_str()).unwrap_or(ISSUED_TYPE) {
+            ISSUED_TYPE => Ok(Issued { token: issue(&self.sk, &claims), claims, token_type: ISSUED_TYPE }),
+            BISCUIT_TYPE => {
+                let root = self.biscuit_root.as_ref().ok_or(Refusal::Request("requested_token_type"))?;
+                let rights: Vec<(String, String)> = self.ext.biscuit_rights.get(&claims.agent).cloned().unwrap_or_default().iter().filter_map(|r| r.split_once(':').map(|(a, b)| (a.to_string(), b.to_string()))).collect();
+                if rights.is_empty() {
+                    return Err(Refusal::Denied("no biscuit rights configured for this agent"));
+                }
+                let g = crate::delegation::Grant { human: &claims.human, agent: &claims.agent, tenant: &claims.tenant, aud: &claims.aud, holder: claims.cnf, exp: claims.exp, rights: &rights };
+                let token = crate::delegation::mint(root, &g).map_err(|_| Refusal::Unavailable("biscuit mint"))?;
+                Ok(Issued { token, claims, token_type: BISCUIT_TYPE })
+            }
+            IDJAG_TYPE => {
+                let (key, j) = (self.idjag_key.as_ref().ok_or(Refusal::Request("requested_token_type"))?, self.ext.idjag.as_ref().unwrap());
+                let audience = form.get("audience").map(|s| s.as_str()).filter(|s| !s.is_empty()).ok_or(Refusal::Request("audience"))?;
+                if !j.audiences.iter().any(|a| a == audience) {
+                    return Err(Refusal::Target("audience"));
+                }
+                let exp = (now + j.ttl_secs).min(claims.exp + j.ttl_secs).min(human_exp);
+                let mut c = json!({"iss": self.cfg.iss, "sub": claims.human, "aud": audience, "client_id": claims.agent, "jti": hex(&claims.jti), "iat": now, "exp": exp,
+                    "act": {"sub": claims.agent}, "tenant": claims.tenant});
+                if let Some(r) = form.get("resource").filter(|s| !s.is_empty()) {
+                    c["resource"] = json!(r);
+                }
+                if let Some(sc) = form.get("scope").filter(|s| !s.is_empty()) {
+                    c["scope"] = json!(sc);
+                }
+                let h = json!({"alg": "ES256", "typ": "oauth-id-jag+jwt", "kid": j.kid});
+                let si = format!("{}.{}", B64.encode(h.to_string()), B64.encode(c.to_string()));
+                let sig = key.sign(&aws_lc_rs::rand::SystemRandom::new(), si.as_bytes()).map_err(|_| Refusal::Unavailable("idjag sign"))?;
+                Ok(Issued { token: format!("{si}.{}", B64.encode(sig.as_ref())), claims, token_type: IDJAG_TYPE })
+            }
+            _ => Err(Refusal::Request("requested_token_type")),
+        }
+    }
+
+    fn audit(&self, v: Value) {
+        if let Some(f) = self.audit.lock().unwrap().as_mut() {
+            let _ = writeln!(f, "{v}");
+        }
+    }
+}
+
+pub fn fill_random(b: &mut [u8]) {
+    std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(b)).expect("urandom");
+}
+
+/// Strict application/x-www-form-urlencoded: each name at most once (RFC 6749 3.2), valid percent-encoding, UTF-8.
+pub fn parse_form(body: &[u8]) -> Result<HashMap<String, String>, &'static str> {
+    let s = std::str::from_utf8(body).map_err(|_| "form: not utf-8")?;
+    let mut m = HashMap::new();
+    if s.is_empty() {
+        return Ok(m);
+    }
+    for pair in s.split('&') {
+        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+        let (k, v) = (pct(k)?, pct(v)?);
+        if m.insert(k, v).is_some() {
+            return Err("form: repeated parameter");
+        }
+    }
+    Ok(m)
+}
+fn pct(s: &str) -> Result<String, &'static str> {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'+' => out.push(b' '),
+            b'%' => {
+                let h = b.get(i + 1..i + 3).ok_or("form: bad escape")?;
+                let h = std::str::from_utf8(h).map_err(|_| "form: bad escape")?;
+                out.push(u8::from_str_radix(h, 16).map_err(|_| "form: bad escape")?);
+                i += 2;
+            }
+            c => out.push(c),
+        }
+        i += 1;
+    }
+    String::from_utf8(out).map_err(|_| "form: not utf-8")
+}
+
+pub fn form_encode(pairs: &[(&str, &str)]) -> String {
+    let enc = |s: &str| {
+        s.bytes()
+            .map(|c| if c.is_ascii_alphanumeric() || b"-_.~".contains(&c) { (c as char).to_string() } else { format!("%{c:02X}") })
+            .collect::<String>()
+    };
+    pairs.iter().map(|(k, v)| format!("{}={}", enc(k), enc(v))).collect::<Vec<_>>().join("&")
+}
+
+// ------------------------------------------------------------------ HTTP service
+
+pub struct IdSvc {
+    pub addr: SocketAddr,
+    pub core: Arc<Core>,
+    stop: Arc<AtomicBool>,
+}
+
+impl IdSvc {
+    pub fn start(cfg: IdSvcConfig, sk: SigningKey) -> Result<IdSvc, String> {
+        Self::start_ext(cfg, sk, IdSvcExt::default())
+    }
+    pub fn start_ext(cfg: IdSvcConfig, sk: SigningKey, ext: IdSvcExt) -> Result<IdSvc, String> {
+        Self::start_full(cfg, sk, ext, IdSvcLifecycle::default())
+    }
+    pub fn start_full(cfg: IdSvcConfig, sk: SigningKey, ext: IdSvcExt, lc: IdSvcLifecycle) -> Result<IdSvc, String> {
+        let tls = match &cfg.tls {
+            Some(t) => Some(build_tls(t)?),
+            None => None,
+        };
+        let l = TcpListener::bind(&cfg.listen).map_err(|e| format!("listen: {e}"))?;
+        let addr = l.local_addr().unwrap();
+        let core = Arc::new(Core::new(cfg, sk)?.with_ext(ext)?.with_lifecycle(lc)?);
+        let stop = Arc::new(AtomicBool::new(false));
+        let (c2, s2) = (core.clone(), stop.clone());
+        let active = Arc::new(AtomicUsize::new(0));
+        thread::spawn(move || {
+            for s in l.incoming() {
+                if s2.load(SeqCst) {
+                    break;
+                }
+                let Ok(s) = s else { continue };
+                if active.load(SeqCst) >= 256 {
+                    continue; // dropped: too many connections
+                }
+                active.fetch_add(1, SeqCst);
+                let (c, t, a) = (c2.clone(), tls.clone(), active.clone());
+                thread::spawn(move || {
+                    serve(&c, s, t);
+                    a.fetch_sub(1, SeqCst);
+                });
+            }
+        });
+        Ok(IdSvc { addr, core, stop })
+    }
+    pub fn stop(&self) {
+        self.stop.store(true, SeqCst);
+        if let Some(s) = &self.core.ssf {
+            s.stop();
+        }
+        let _ = TcpStream::connect(self.addr);
+    }
+}
+
+fn serve(core: &Core, s: TcpStream, tls: Option<Arc<rustls::ServerConfig>>) {
+    let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
+    let _ = s.set_write_timeout(Some(Duration::from_secs(5)));
+    match tls {
+        None => serve_io(core, s),
+        Some(cfg) => {
+            let Ok(conn) = rustls::ServerConnection::new(cfg) else { return };
+            serve_io(core, rustls::StreamOwned::new(conn, s));
+        }
+    }
+}
+
+fn serve_io<S: Read + Write>(core: &Core, io: S) {
+    let lim = Limits { max_request_line: 1024, max_header_bytes: 8192, max_headers: 32, max_body: 64 * 1024 };
+    let mut rd = BufReader::new(io);
+    let req = match read_request(&mut rd, &lim) {
+        Ok(r) => r,
+        Err(ParseErr::Eof) | Err(ParseErr::Io) | Err(ParseErr::Timeout) => return,
+        Err(_) => {
+            let _ = respond(rd.get_mut(), 400, json!({"error": "invalid_request", "error_description": "bad http"}));
+            return;
+        }
+    };
+    let (status, body) = route(core, &req);
+    let _ = respond(rd.get_mut(), status, body);
+}
+
+fn respond<W: Write>(w: &mut W, status: u16, body: Value) -> std::io::Result<()> {
+    write_response(w, status, &[("content-type".into(), "application/json".into()), ("cache-control".into(), "no-store".into())], body.to_string().as_bytes(), false)
+}
+
+pub fn route(core: &Core, req: &Request) -> (u16, Value) {
+    match (req.method.as_str(), req.path()) {
+        ("GET", "/healthz") => (200, core.status()),
+        ("GET", "/.well-known/idjag-jwks.json") => match core.idjag_jwks() {
+            Some(j) => (200, j),
+            None => (404, json!({"error": "not_found"})),
+        },
+        ("POST", "/ssf/events") => match &core.ssf {
+            Some(s) => s.push(req, now()),
+            None => (404, json!({"error": "not_found"})),
+        },
+        ("GET", "/ssf/status") => match &core.ssf {
+            // the same bearer the transmitter uses: the status names suspended humans
+            Some(s) if s.authorized(req) => (200, s.status()),
+            Some(_) => (401, json!({"error": "unauthorized"})),
+            None => (404, json!({"error": "not_found"})),
+        },
+        ("POST", "/token") => {
+            if req.single_header("content-type").map(|c| c.split(';').next().unwrap_or("").trim()) != Some("application/x-www-form-urlencoded") {
+                return (400, json!({"error": "invalid_request", "error_description": "content-type"}));
+            }
+            let form = match parse_form(&req.body) {
+                Ok(f) => f,
+                Err(e) => return (400, json!({"error": "invalid_request", "error_description": e})),
+            };
+            match core.exchange(&form, now()) {
+                Ok(i) => (
+                    200,
+                    json!({"access_token": i.token, "issued_token_type": i.token_type, "token_type": "N_A", "expires_in": i.claims.exp.saturating_sub(i.claims.iat), "human": i.claims.human, "agent": i.claims.agent}),
+                ),
+                Err(Refusal::Request(r)) => (400, json!({"error": "invalid_request", "error_description": r})),
+                Err(Refusal::Grant(r)) => (400, json!({"error": "invalid_grant", "error_description": r})),
+                Err(Refusal::Denied(r)) => (403, json!({"error": "access_denied", "error_description": r})),
+                Err(Refusal::Unavailable(r)) => (503, json!({"error": "temporarily_unavailable", "error_description": r})),
+                Err(Refusal::Target(r)) => (400, json!({"error": "invalid_target", "error_description": r})),
+            }
+        }
+        _ => (404, json!({"error": "not_found"})),
+    }
+}
+
+/// Client side of the exchange: build the form body an agent sends.
+pub fn build_exchange_form(svc_iss: &str, subject_token: &str, actor_token: &str, agent_sk: &SigningKey, ts: u64, nonce: [u8; 16]) -> String {
+    use ed25519_dalek::Signer;
+    let cnf = agent_sk.verifying_key().to_bytes();
+    let pop = agent_sk.sign(&exchange_pop_input(svc_iss, subject_token, actor_token, &cnf, ts, &nonce)).to_bytes();
+    form_encode(&[
+        ("grant_type", GRANT_TYPE),
+        ("subject_token", subject_token),
+        ("subject_token_type", SUBJECT_TYPE),
+        ("actor_token", actor_token),
+        ("actor_token_type", ACTOR_TYPE),
+        ("cnf", &B64.encode(cnf)),
+        ("ts", &ts.to_string()),
+        ("nonce", &B64.encode(nonce)),
+        ("pop", &B64.encode(pop)),
+    ])
+}

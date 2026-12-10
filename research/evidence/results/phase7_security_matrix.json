@@ -1,0 +1,797 @@
+{
+  "suite": "RQ-P7-02 authorization security regression",
+  "target": "aineb-token verifier (identity-service-signed claims + agent PoP bound to gateway group + shared nonce store)",
+  "environment": {
+    "rustc": "rustc 1.97.0 (2d8144b78 2026-07-07)",
+    "os": "linux",
+    "arch": "x86_64",
+    "crates": {
+      "ed25519-dalek": "2.1.1",
+      "postcard": "1.0.10",
+      "base64": "0.13.1",
+      "sha2": "0.9.9"
+    },
+    "keys": "deterministic seeds (reproducible); production must use OS RNG / KMS",
+    "fixed_clock_unix": 1800000000,
+    "nonce_store": "in-memory stand-in shared by Arc; a networked store (e.g. Redis SET NX EX) is NOT exercised here"
+  },
+  "summary": {
+    "attacks": 24,
+    "extra_checks": 2,
+    "controls": 1,
+    "replay_checks": 0,
+    "subcases": 61,
+    "unexpected_allow": 0,
+    "mismatch": 0,
+    "known_gaps_confirmed": 0,
+    "legacy_vulnerability_reproduced": 1,
+    "acceptance_zero_unexpected_allow": true
+  },
+  "not_covered": [
+    "Revocation PROPAGATION across gateways (RQ-P7-03): only the lookup is tested here",
+    "Nonce store is an in-memory stand-in; a real networked store and its latency/failure modes are untested (see replay_hardening)",
+    "Theft of the agent's PoP private key (out of scope: needs TPM/TEE-held keys)",
+    "JWT-library behaviours: T05/T06/T18/T19 test this native format, not a JWT parser",
+    "Multi-core throughput, soak, rolling upgrade, eBPF identity spoofing (other P7 tests)"
+  ],
+  "results": [
+    {
+      "id": "C01",
+      "name": "valid_baseline",
+      "kind": "control",
+      "note": "Positive control: legitimate request must be allowed.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "valid token + valid PoP",
+          "expected": "ALLOW",
+          "observed": "ALLOW",
+          "allowed": true,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "verified claims equal issued claims",
+          "expected": "ALLOW",
+          "observed": "ALLOW",
+          "allowed": true,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T01",
+      "name": "policy_class_tampering",
+      "kind": "attack",
+      "note": "Claim edited after signing; real agent supplies a valid PoP.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "policy_class 7 -> 99",
+          "expected": "DENY:BadSig",
+          "observed": "DENY:BadSig",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T02",
+      "name": "network_class_tampering",
+      "kind": "attack",
+      "note": "net_class edited after signing.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "net_class 3 -> 0",
+          "expected": "DENY:BadSig",
+          "observed": "DENY:BadSig",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T03",
+      "name": "risk_downgrade",
+      "kind": "attack",
+      "note": "High-risk token edited to low risk.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "risk 3 -> 0",
+          "expected": "DENY:BadSig",
+          "observed": "DENY:BadSig",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T04",
+      "name": "key_substitution",
+      "kind": "attack",
+      "note": "Attacker signs with its own key, or names a key id the gateway does not hold.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "attacker-signed, kid=1",
+          "expected": "DENY:BadSig",
+          "observed": "DENY:BadSig",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "unknown kid=250",
+          "expected": "DENY:UnknownKid",
+          "observed": "DENY:UnknownKid",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T05",
+      "name": "hs256_algorithm_confusion",
+      "kind": "attack",
+      "note": "Format has no alg field. Correctly forged HS256 inputs (public key as secret) cannot parse. Not a JWT-library test; rerun if JWT is adopted.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "forged HS256 JWT (3 segments)",
+          "expected": "DENY:Malformed",
+          "observed": "DENY:Malformed",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "token body + HMAC as signature",
+          "expected": "DENY:Malformed",
+          "observed": "DENY:Malformed",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T06",
+      "name": "alg_none",
+      "kind": "attack",
+      "note": "Unsigned inputs in JWT shape and in native shape.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "alg=none JWT",
+          "expected": "DENY:Malformed",
+          "observed": "DENY:Malformed",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "native body, empty signature",
+          "expected": "DENY:Malformed",
+          "observed": "DENY:Malformed",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T07",
+      "name": "expired_token",
+      "kind": "attack",
+      "note": "Validly signed, exp one second in the past.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "exp = now-1",
+          "expected": "DENY:Expired",
+          "observed": "DENY:Expired",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T08",
+      "name": "not_yet_valid_token",
+      "kind": "attack",
+      "note": "Validly signed, iat in the future.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "iat = now+60",
+          "expected": "DENY:NotYetValid",
+          "observed": "DENY:NotYetValid",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T09",
+      "name": "replay",
+      "kind": "attack",
+      "note": "Same request (same nonce) sent twice; token itself is reusable with a fresh PoP nonce.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "first delivery",
+          "expected": "ALLOW",
+          "observed": "ALLOW",
+          "allowed": true,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "identical request replayed",
+          "expected": "DENY:Replay",
+          "observed": "DENY:Replay",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "same token, fresh nonce (legitimate reuse)",
+          "expected": "ALLOW",
+          "observed": "ALLOW",
+          "allowed": true,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T10",
+      "name": "cross_agent_token",
+      "kind": "attack",
+      "note": "Agent A uses agent B's token, or edits the agent field.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "B's token, PoP signed by A",
+          "expected": "DENY:BadPop",
+          "observed": "DENY:BadPop",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "B's token edited to name A",
+          "expected": "DENY:BadSig",
+          "observed": "DENY:BadSig",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T11",
+      "name": "cross_tenant_token",
+      "kind": "attack",
+      "note": "Validly signed token for another tenant.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "tenant globex at acme gateway",
+          "expected": "DENY:Tenant",
+          "observed": "DENY:Tenant",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T12",
+      "name": "audience_confusion",
+      "kind": "attack",
+      "note": "Validly signed token minted for a different service.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "aud billing",
+          "expected": "DENY:Audience",
+          "observed": "DENY:Audience",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T13",
+      "name": "issuer_confusion",
+      "kind": "attack",
+      "note": "Token signed by a trusted key but claiming another issuer.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "iss idp.partner",
+          "expected": "DENY:Issuer",
+          "observed": "DENY:Issuer",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T14",
+      "name": "delegation_swap",
+      "kind": "attack",
+      "note": "Headline finding (FO-04). New model denies all three forgeries; the legacy sub-case reproduces the Phase 6B ALLOW for before/after evidence.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "service token, human edited to ceo",
+          "expected": "DENY:BadSig",
+          "observed": "DENY:BadSig",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "agent signs its own claims (kid=1)",
+          "expected": "DENY:BadSig",
+          "observed": "DENY:BadSig",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "agent signs own claims under its own kid=77",
+          "expected": "DENY:UnknownKid",
+          "observed": "DENY:UnknownKid",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "LEGACY agent-held-key model, same attack",
+          "expected": "ALLOW (legacy model)",
+          "observed": "ALLOW",
+          "allowed": true,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T15",
+      "name": "token_copied_between_workloads",
+      "kind": "attack",
+      "note": "Token stolen by a workload that lacks the agent's PoP private key (key theft itself is out of scope).",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "stolen token, PoP by attacker key",
+          "expected": "DENY:BadPop",
+          "observed": "DENY:BadPop",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "cnf rewritten to attacker key",
+          "expected": "DENY:BadSig",
+          "observed": "DENY:BadSig",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T16",
+      "name": "token_copied_between_hosts",
+      "kind": "attack",
+      "note": "Attacker host captured a full request. Fixed: PoP is bound to the gateway group id (other group => BadPop) and replicas of one group share an atomic nonce store (=> Replay). Was a known gap in the first run.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "original delivery",
+          "expected": "ALLOW",
+          "observed": "ALLOW",
+          "allowed": true,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "verbatim replay, same gateway",
+          "expected": "DENY:Replay",
+          "observed": "DENY:Replay",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "captured PoP, body changed",
+          "expected": "DENY:BadPop",
+          "observed": "DENY:BadPop",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "captured PoP, path changed",
+          "expected": "DENY:BadPop",
+          "observed": "DENY:BadPop",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "verbatim replay on a replica of the same group",
+          "expected": "DENY:Replay",
+          "observed": "DENY:Replay",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "verbatim replay on a different gateway group",
+          "expected": "DENY:BadPop",
+          "observed": "DENY:BadPop",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T17",
+      "name": "malformed_token",
+      "kind": "attack",
+      "note": "Structural garbage; none may panic or allow.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "empty string",
+          "expected": "DENY:Malformed",
+          "observed": "DENY:Malformed",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "no separator",
+          "expected": "DENY:Malformed",
+          "observed": "DENY:Malformed",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "invalid base64",
+          "expected": "DENY:Malformed",
+          "observed": "DENY:Malformed",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "truncated body",
+          "expected": "DENY:Malformed",
+          "observed": "DENY:Malformed",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "truncated signature",
+          "expected": "DENY:Malformed",
+          "observed": "DENY:Malformed",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "extra segment",
+          "expected": "DENY:Malformed",
+          "observed": "DENY:Malformed",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T18",
+      "name": "duplicated_claims",
+      "kind": "attack",
+      "note": "Native format has no named claims; ambiguity attacks become duplicated/trailing/non-canonical bytes under a valid signature.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "claims serialized twice",
+          "expected": "DENY:Malformed",
+          "observed": "DENY:Malformed",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "one trailing byte",
+          "expected": "DENY:Malformed",
+          "observed": "DENY:Malformed",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "overlong varint (non-canonical)",
+          "expected": "DENY:Malformed",
+          "observed": "DENY:Malformed",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T19",
+      "name": "duplicate_headers",
+      "kind": "attack",
+      "note": "Header extraction before verification; ambiguity must deny, not pick one.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "single header (control)",
+          "expected": "ALLOW",
+          "observed": "ALLOW",
+          "allowed": true,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "two identical headers",
+          "expected": "DENY:DuplicateHeader",
+          "observed": "DENY:DuplicateHeader",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "two headers, mixed case",
+          "expected": "DENY:DuplicateHeader",
+          "observed": "DENY:DuplicateHeader",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "no token header",
+          "expected": "DENY:MissingToken",
+          "observed": "DENY:MissingToken",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T20",
+      "name": "oversized_token",
+      "kind": "attack",
+      "note": "Size cap enforced before any decoding.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "valid token + 5000 chars",
+          "expected": "DENY:Malformed",
+          "observed": "DENY:Malformed",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "validly signed 2000-char human claim",
+          "expected": "DENY:Malformed",
+          "observed": "DENY:Malformed",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T21",
+      "name": "key_rotation_race",
+      "kind": "attack",
+      "note": "Stale keyset must fail closed; overlap accepts both; retired key must be rejected; kid/key mismatch rejected.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "new-kid token at gateway with stale keyset",
+          "expected": "DENY:UnknownKid",
+          "observed": "DENY:UnknownKid",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "overlap: old-kid token",
+          "expected": "ALLOW",
+          "observed": "ALLOW",
+          "allowed": true,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "overlap: new-kid token",
+          "expected": "ALLOW",
+          "observed": "ALLOW",
+          "allowed": true,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "overlap: kid=2 signed by key 1",
+          "expected": "DENY:BadSig",
+          "observed": "DENY:BadSig",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "after retirement: old-kid token",
+          "expected": "DENY:UnknownKid",
+          "observed": "DENY:UnknownKid",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T22",
+      "name": "revoked_credential",
+      "kind": "attack",
+      "note": "Per-token revocation by jti. Lookup only; propagation latency is RQ-P7-03.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "before revocation",
+          "expected": "ALLOW",
+          "observed": "ALLOW",
+          "allowed": true,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "after revocation",
+          "expected": "DENY:RevokedCredential",
+          "observed": "DENY:RevokedCredential",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T23",
+      "name": "revoked_agent",
+      "kind": "attack",
+      "note": "Agent revoked; its still-valid token must stop working.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "before revocation",
+          "expected": "ALLOW",
+          "observed": "ALLOW",
+          "allowed": true,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "after revocation",
+          "expected": "DENY:RevokedAgent",
+          "observed": "DENY:RevokedAgent",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "T24",
+      "name": "revoked_human_delegation",
+      "kind": "attack",
+      "note": "Delegating human revoked; every token carrying that delegation must stop working.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "before revocation",
+          "expected": "ALLOW",
+          "observed": "ALLOW",
+          "allowed": true,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "after revocation",
+          "expected": "DENY:RevokedHuman",
+          "observed": "DENY:RevokedHuman",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "X1",
+      "name": "excessive_ttl",
+      "kind": "extra",
+      "note": "Verifier caps lifetime so a misconfigured issuer cannot mint long-lived bearer-like tokens.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "ttl 100000 s",
+          "expected": "DENY:TtlInvalid",
+          "observed": "DENY:TtlInvalid",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "X2",
+      "name": "stale_pop_timestamp",
+      "kind": "extra",
+      "note": "Validly signed PoP with a timestamp outside the skew window.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "PoP ts = now-60",
+          "expected": "DENY:Skew",
+          "observed": "DENY:Skew",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    }
+  ]
+}

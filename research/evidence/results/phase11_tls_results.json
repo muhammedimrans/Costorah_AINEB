@@ -1,0 +1,176 @@
+{
+  "suite": "Gateway TLS 1.3 termination, mutual TLS, revocation over TLS",
+  "environment": {
+    "tls": "rustls 0.23 with the aws-lc-rs backend, TLS 1.3 only; test CA made with openssl",
+    "post_quantum": "hybrid X25519MLKEM768 key exchange (protects recorded traffic against a future quantum computer). Certificates and signatures are still classical (ECDSA). The hybrid group was tested rustls<->rustls only; the lab OpenSSL 3.0 has no ML-KEM."
+  },
+  "summary": {
+    "total": 27,
+    "failed": 0,
+    "skipped": false
+  },
+  "checks": [
+    {
+      "id": "TL1",
+      "label": "signed request over TLS 1.3 is served (200) and the upstream is reached",
+      "ok": true,
+      "observed": "Some(200) Some(TLSv1_3)"
+    },
+    {
+      "id": "TL1b",
+      "label": "the negotiated protocol is TLS 1.3",
+      "ok": true,
+      "observed": "Some(TLSv1_3)"
+    },
+    {
+      "id": "TL2",
+      "label": "keep-alive works over TLS (second request on the same connection)",
+      "ok": true,
+      "observed": "Some(200)"
+    },
+    {
+      "id": "TL2b",
+      "label": "a keep-alive connection that pauses 1.2 s between requests is NOT cut off (idle limit is separate)",
+      "ok": true,
+      "observed": "Some(200)"
+    },
+    {
+      "id": "TL3",
+      "label": "plain HTTP sent to the TLS port gets no HTTP answer; upstream untouched",
+      "ok": true,
+      "observed": "None"
+    },
+    {
+      "id": "TL4",
+      "label": "garbage that looks like a TLS record is rejected (alert or close, never HTTP)",
+      "ok": true,
+      "observed": "0 bytes back"
+    },
+    {
+      "id": "TL5",
+      "label": "a TLS 1.2-only client is refused",
+      "ok": true,
+      "observed": "None"
+    },
+    {
+      "id": "TL6",
+      "label": "a client that starts a handshake and goes silent is cut off by the header timeout (0.7 s limit; about 2x that over TLS)",
+      "ok": true,
+      "observed": "Ok(0) after 1.412178111s"
+    },
+    {
+      "id": "TL6b",
+      "label": "handshake completed, then silence: cut off by the request timeout",
+      "ok": true,
+      "observed": "Err(UnexpectedEof) after 730.732857ms"
+    },
+    {
+      "id": "TL7",
+      "label": "revoking an agent cuts its established TLS connection",
+      "ok": true,
+      "observed": "Some(200) after 622.659µs"
+    },
+    {
+      "id": "TL7b",
+      "label": "the revoked agent is refused on a new TLS connection (401)",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "id": "PERF",
+      "label": "new connection + one request: TLS vs plain (informational)",
+      "ok": true,
+      "observed": "TLS p50 2.16 ms p99 2.78 ms; plain p50 2.18 ms p99 2.94 ms"
+    },
+    {
+      "id": "TL8",
+      "label": "mutual TLS: a client with NO certificate cannot talk to the gateway",
+      "ok": true,
+      "observed": "None"
+    },
+    {
+      "id": "TL9",
+      "label": "mutual TLS: a certificate from a DIFFERENT CA is refused",
+      "ok": true,
+      "observed": "None"
+    },
+    {
+      "id": "TL10",
+      "label": "mutual TLS: a certificate from the right CA works (200)",
+      "ok": true,
+      "observed": "Some(200)"
+    },
+    {
+      "id": "TL11",
+      "label": "missing certificate file: the gateway refuses to start",
+      "ok": true,
+      "observed": "/nonexistent.crt: No such file or directory (os error 2)"
+    },
+    {
+      "id": "TL12",
+      "label": "certificate and key that do not match: the gateway refuses to start",
+      "ok": true,
+      "observed": "tls: keys may not be consistent: KeyMismatch"
+    },
+    {
+      "id": "TL13",
+      "label": "admin port on a non-loopback address is refused unless explicitly allowed",
+      "ok": true,
+      "observed": "admin_listen is not a loopback address; set allow_remote_admin=true only behind a firewall"
+    },
+    {
+      "id": "TL13b",
+      "label": "...and is accepted with allow_remote_admin=true",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "id": "PQ1",
+      "label": "default policy + hybrid-capable client: key exchange is X25519MLKEM768; request served; the SERVER's own counter agrees",
+      "ok": true,
+      "observed": "client saw X25519MLKEM768; server counters 1/0"
+    },
+    {
+      "id": "PQ2",
+      "label": "default policy + classical-only client: falls back to a classical group and still works",
+      "ok": true,
+      "observed": "client saw secp384r1"
+    },
+    {
+      "id": "PQ3",
+      "label": "interop with an independent TLS stack: OpenSSL's s_client completes TLS 1.3 and gets the 200",
+      "ok": true,
+      "observed": "Server Temp Key: X25519, 253 bits"
+    },
+    {
+      "id": "PQ4",
+      "label": "hybrid_required: a classical-only client is REFUSED (counted as a handshake failure), upstream untouched",
+      "ok": true,
+      "observed": "None, failures 1"
+    },
+    {
+      "id": "PQ5",
+      "label": "hybrid_required: a hybrid-capable client works and negotiates X25519MLKEM768",
+      "ok": true,
+      "observed": "X25519MLKEM768"
+    },
+    {
+      "id": "PQ6",
+      "label": "classical_only: even a hybrid-capable client ends up on a classical group (server really does not offer the hybrid)",
+      "ok": true,
+      "observed": "secp384r1"
+    },
+    {
+      "id": "PQ7",
+      "label": "unknown tls.kx value: the gateway refuses to start",
+      "ok": true,
+      "observed": "unknown tls.kx quantum-magic"
+    },
+    {
+      "id": "PERF-PQ",
+      "label": "new connection + one request, hybrid vs classical key exchange (informational)",
+      "ok": true,
+      "observed": "hybrid p50 2.07 ms p99 2.46 ms; classical p50 2.21 ms p99 4.10 ms"
+    }
+  ]
+}

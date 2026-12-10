@@ -3,6 +3,11 @@ name: Deploy Costorah AINEB to GitHub Pages
 on:
   push:
     branches: ['main']
+    # The engine (aineb/) and the console app (console/) have their own workflows; changes there do not redeploy the site.
+    paths-ignore:
+      - 'aineb/**'
+      - 'console/**'
+      - '.github/workflows/aineb-image.yml'
   workflow_dispatch:
 
 permissions:

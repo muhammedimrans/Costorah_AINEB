@@ -1,0 +1,225 @@
+# Builds, tests and publishes the Costorah AINEB engine images:
+#   ghcr.io/muhammedimrans/aineb       gateway, revocation authority, identity service and tools (aineb/Dockerfile)
+#   ghcr.io/muhammedimrans/aineb-waf   OWASP Coraza + CRS sidecar (aineb/waf/Dockerfile)
+#
+# Runs on a push to main that touches aineb/, on a tag aineb-vX.Y.Z, or by hand (Actions > aineb-image > Run workflow).
+# Pull requests do not trigger it. Nothing is published unless the Rust tests pass and the Compose trial
+# (aineb/deploy/compose) passes 6/6 against the freshly built images.
+name: aineb-image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'aineb/**'
+      - '.github/workflows/aineb-image.yml'
+    tags: ['aineb-v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aineb-image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io/muhammedimrans
+  RUST_TOOLCHAIN: '1.97'
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Rust tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: aineb
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: aineb
+
+      - name: Install redis-server (shared replay-protection tests)
+        working-directory: .
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends redis-server cmake
+
+      # The self-contained suites. Left out because a hosted runner cannot provide what they need:
+      #   scan, deploy (Envoy binary), identity (SPIRE), waf (built WAF binary), p14_compat (phase 13 binaries),
+      #   p17_multihost and p15_discovery (root, network namespaces), p14_confine (Ubuntu 24.04 restricts
+      #   unprivileged user namespaces). They run in the lab; see docs/UPDATE_phase17_multihost_lab_and_fuzzing.md.
+      - name: cargo test
+        run: >
+          cargo test --release --locked --lib --bins
+          --test extras --test gateway_e2e --test attacker --test rq_p7_02 --test tls_gateway
+          --test ra_cluster --test redis_replicas --test revocation_propagation
+          --test p14_components --test p14_gateway --test p14_identity --test p14_threshold
+          --test p15_lifecycle --test p16_inspection --test p16_platform
+          --test p17_audit_restart --test p17_fuzz
+
+  image:
+    name: Build, try and publish images
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write       # push to ghcr.io
+      id-token: write       # keyless cosign signature and build attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      # 1. Build both images into the local Docker engine, without publishing.
+      - name: Build engine image (local)
+        uses: docker/build-push-action@v6
+        with:
+          context: aineb
+          file: aineb/Dockerfile
+          tags: aineb:ci
+          load: true
+          cache-from: type=gha,scope=aineb
+          cache-to: type=gha,scope=aineb,mode=max
+
+      - name: Build WAF image (local)
+        uses: docker/build-push-action@v6
+        with:
+          context: aineb/waf
+          file: aineb/waf/Dockerfile
+          tags: aineb-waf:ci
+          load: true
+          cache-from: type=gha,scope=aineb-waf
+          cache-to: type=gha,scope=aineb-waf,mode=max
+
+      # 2. Run the same trial a user runs, against exactly these images.
+      - name: Compose trial (must pass 6/6)
+        working-directory: aineb/deploy/compose
+        env:
+          AINEB_IMAGE: aineb:ci
+          AINEB_WAF_IMAGE: aineb-waf:ci
+        run: |
+          ./trial.sh up
+          ./trial.sh try
+
+      - name: Trial logs (on failure)
+        if: failure()
+        working-directory: aineb/deploy/compose
+        env:
+          AINEB_IMAGE: aineb:ci
+          AINEB_WAF_IMAGE: aineb-waf:ci
+        run: docker compose logs --no-color --tail 200
+
+      - name: Remove trial
+        if: always()
+        working-directory: aineb/deploy/compose
+        env:
+          AINEB_IMAGE: aineb:ci
+          AINEB_WAF_IMAGE: aineb-waf:ci
+        run: ./trial.sh reset || true
+
+      # 3. Publish. The builds reuse the cache from step 1; only the push, SBOM and provenance are new.
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags (engine)
+        id: meta-aineb
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/aineb
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,format=long
+            type=match,pattern=aineb-v(\d+\.\d+\.\d+),group=1
+            type=match,pattern=aineb-v(\d+\.\d+)\.\d+,group=1
+
+      - name: Tags (WAF)
+        id: meta-waf
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/aineb-waf
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,format=long
+            type=match,pattern=aineb-v(\d+\.\d+\.\d+),group=1
+            type=match,pattern=aineb-v(\d+\.\d+)\.\d+,group=1
+
+      - name: Publish engine image
+        id: push-aineb
+        uses: docker/build-push-action@v6
+        with:
+          context: aineb
+          file: aineb/Dockerfile
+          push: true
+          tags: ${{ steps.meta-aineb.outputs.tags }}
+          labels: ${{ steps.meta-aineb.outputs.labels }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=aineb
+
+      - name: Publish WAF image
+        id: push-waf
+        uses: docker/build-push-action@v6
+        with:
+          context: aineb/waf
+          file: aineb/waf/Dockerfile
+          push: true
+          tags: ${{ steps.meta-waf.outputs.tags }}
+          labels: ${{ steps.meta-waf.outputs.labels }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=aineb-waf
+
+      # 4. Sign (Sigstore keyless, tied to this workflow) and attest where each image was built.
+      - uses: sigstore/cosign-installer@v3
+
+      - name: Sign images
+        env:
+          AINEB_DIGEST: ${{ steps.push-aineb.outputs.digest }}
+          WAF_DIGEST: ${{ steps.push-waf.outputs.digest }}
+        run: |
+          cosign sign --yes "$REGISTRY/aineb@$AINEB_DIGEST"
+          cosign sign --yes "$REGISTRY/aineb-waf@$WAF_DIGEST"
+
+      - name: Attest engine image
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ env.REGISTRY }}/aineb
+          subject-digest: ${{ steps.push-aineb.outputs.digest }}
+          push-to-registry: true
+
+      - name: Attest WAF image
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ env.REGISTRY }}/aineb-waf
+          subject-digest: ${{ steps.push-waf.outputs.digest }}
+          push-to-registry: true
+
+      - name: Summary
+        env:
+          AINEB_DIGEST: ${{ steps.push-aineb.outputs.digest }}
+          WAF_DIGEST: ${{ steps.push-waf.outputs.digest }}
+        run: |
+          {
+            echo "### Published"
+            echo "- \`$REGISTRY/aineb@$AINEB_DIGEST\`"
+            echo "- \`$REGISTRY/aineb-waf@$WAF_DIGEST\`"
+            echo
+            echo "Verify a signature:"
+            echo '```'
+            echo "cosign verify $REGISTRY/aineb@$AINEB_DIGEST \\"
+            echo "  --certificate-identity-regexp '^https://github.com/${{ github.repository }}/.github/workflows/aineb-image.yml@' \\"
+            echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

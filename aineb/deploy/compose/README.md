@@ -1,0 +1,79 @@
+# Try Costorah AINEB on one machine
+
+This trial runs the whole checkpoint on your laptop with Docker: the gateway, the revocation authority, Redis for replay protection, the OWASP web application firewall and a demo system to protect. A guided tour then sends real signed requests through it. Some are allowed, some are refused, and an agent is cancelled while it runs.
+
+You need Docker with Compose v2 (`docker compose version`) and about 1 GB of free memory.
+
+```sh
+cd aineb/deploy/compose
+./trial.sh up      # first run pulls the images and creates keys, secrets and the gateway config
+./trial.sh try     # the guided tour
+```
+
+The tour should end with `6 passed, 0 failed`:
+
+| # | What the demo agent does | Expected answer |
+|---|---|---|
+| 1 | Reads a file with its own pass, signed with its own key | 200 |
+| 2 | Uses a copy of that pass, signed with someone else's key | 401 `BadPop` |
+| 3 | Asks for a destination that is not on the list | 404 `no_route` |
+| 4 | Reads an outside web page (this marks the session as having seen untrusted content) | 200 |
+| 5 | Then tries to pay | 403 `approval_required`: Priya must approve on her phone |
+| 6 | An administrator cancels the agent; it tries again | 401 `RevokedAgent` |
+
+Every decision is written to the gateway's signed audit log (the `aineb-data` volume).
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `./trial.sh up` | Starts everything. The first time, it writes `.env` with a random Redis password. |
+| `./trial.sh try` | Runs the guided tour. Each run uses a fresh agent, so you can repeat it. |
+| `./trial.sh status` | Shows the containers and the gateway's health. |
+| `./trial.sh logs` | Follows the gateway's log. |
+| `./trial.sh down` | Stops everything. Keys, secrets and the audit log are kept. |
+| `./trial.sh reset` | Stops everything and deletes keys, secrets, the audit log and `.env`. |
+
+The gateway listens on `127.0.0.1:8443` (agents) and `127.0.0.1:8444` (admin), and the authority's admin API on `127.0.0.1:7001`. Nothing is exposed beyond your own machine. The admin tokens are in the `aineb-secrets` volume:
+
+```sh
+docker compose exec gateway cat /secrets/gateway/admin_token.txt
+docker compose exec gateway cat /secrets/ra_admin.txt
+```
+
+## Build the images yourself
+
+By default the trial pulls `ghcr.io/muhammedimrans/aineb` and `ghcr.io/muhammedimrans/aineb-waf`, which the `aineb-image` workflow publishes from `main`. To build from this checkout instead:
+
+```sh
+AINEB_IMAGE=aineb:local AINEB_WAF_IMAGE=aineb-waf:local docker compose build
+AINEB_IMAGE=aineb:local AINEB_WAF_IMAGE=aineb-waf:local ./trial.sh up
+```
+
+or put both lines in `.env` (see `.env.example`). The engine image takes several minutes to compile the first time.
+
+## What runs
+
+| Service | Address | Role |
+|---|---|---|
+| `init` | | One-off: creates keys, secrets and `/config/gateway.json`, then exits. Safe to rerun; existing keys are kept. |
+| `redis` | 172.30.77.10 | Remembers every request already used, so none can be replayed. Set to refuse writes rather than forget under memory pressure. |
+| `ra` | 172.30.77.11 | Revocation authority: signs cancellations and a heartbeat every 500 ms. |
+| `gateway` | 172.30.77.13 | The checkpoint. Checks the pass, the key signature, replay, revocation, the route list, taint and approvals, and asks the WAF. |
+| `waf` | inside the gateway's network | OWASP Coraza with the Core Rule Set. It shares the gateway's loopback because its API has no login. |
+| `upstream` | 172.30.77.20 | A demo system that echoes what it receives. |
+| `tools` | | Runs the tour on demand. |
+
+The addresses are fixed because the gateway config takes IP addresses today. If 172.30.77.0/24 clashes with a network you use, change the subnet and the addresses in `docker-compose.yml` and set `AINEB_NET` for `init` and `tools`.
+
+## This is a trial, not a production setup
+
+Each of these is deliberate, to keep the trial to two commands:
+
+- **One authority node holding the whole signing key.** Production uses a 3- or 5-node cluster, or the 2-of-3 threshold mode where no single node holds the key (`aineb-ra --frost-share`).
+- **Plain HTTP between agent and gateway.** The gateway supports TLS 1.3 with post-quantum key exchange and client certificates (`tls` section); the trial leaves it off so the tour needs no certificates.
+- **Passes are minted directly** with `aineb-tool mint`, standing in for the identity service. In production, `aineb-idsvc` exchanges a person's sign-in token (Entra ID, Okta) and the agent's SPIFFE identity for a pass, and only if a grant allows it.
+- **The Redis password is visible** in the container's arguments to anyone who can run `docker inspect` on this machine.
+- **The WAF watches but does not block** on reading routes (`monitor`), and blocks on `/notes` and `/pay` (`enforce`).
+- **Verbose errors are on**, so you can see why each request was refused. Turn `verbose_errors` off for anything real.
+- **Nothing confines the agent.** In production the agent runs under `aineb-run` or the eBPF egress policy, so the gateway is the only thing it can reach.

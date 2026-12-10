@@ -1,0 +1,186 @@
+//! aineb-tool: operator helper
+//!   init-secrets <dir>                                  create the gateway's secret files, print the audit public key
+//!   keygen <file>                                       new Ed25519 seed (hex) written to <file>, prints the public key
+//!   mint   --sk F --kid N --iss S --aud S --tenant S --agent S --human S --cnf HEXPUB [--ttl N] [--policy-class N] [--net-class N] [--risk N]
+//!   request --sk F --token T --gw-id ID --url http://HOST:PORT/path [--method GET] [--body STR] [--approval HDR] [--content-type T]  (a body defaults to application/json)   -> signed request, prints status + body
+//!   frost-split --key F --out DIR [--n 3 --t 2]           split an existing revocation key into FROST shares (same public key)
+//!   frost-dkg --out DIR [--n 3 --t 2]                    new threshold key by distributed key generation (offline ceremony)
+//!   biscuit-mint --root F --human S --agent S --tenant S --aud S --holder HEXPUB --ttl N --right op:resource [--right ...]
+//!   biscuit-delegate --root-pub HEX --token T --holder-sk F --sub HEXPUB --name S [--tools a,b] [--ops x,y] [--path P] [--ttl N]
+//!   tetragon-policy --name N --label k=v --write /work[,..] [--read-deny P,..] [--exec-deny P,..] [--kill]   -> TracingPolicy YAML
+//!   approve --sk F --approver NAME --session HEX --action-hash HEX --epoch N [--ttl N]   -> value for the x-aineb-approval header
+use aineb_token::canary::hex;
+use aineb_token::client::approval_header;
+use aineb_token::taint::{sign_approval, ApprovalBody};
+use aineb_token::{issue, Claims};
+use ed25519_dalek::SigningKey;
+use std::collections::HashMap;
+use std::io::Read;
+
+fn rnd<const N: usize>() -> [u8; N] {
+    let mut b = [0u8; N];
+    std::fs::File::open("/dev/urandom").expect("urandom").read_exact(&mut b).unwrap();
+    b
+}
+fn unhex<const N: usize>(s: &str) -> [u8; N] {
+    let s = s.trim();
+    assert_eq!(s.len(), N * 2, "expected {} hex chars", N * 2);
+    let mut o = [0u8; N];
+    for i in 0..N {
+        o[i] = u8::from_str_radix(&s[2 * i..2 * i + 2], 16).expect("hex");
+    }
+    o
+}
+fn write_secret(path: &str, content: &str) {
+    use std::os::unix::fs::OpenOptionsExt;
+    use std::io::Write;
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    f.write_all(content.as_bytes()).unwrap();
+}
+fn flags(args: &[String]) -> HashMap<String, String> {
+    let mut m = HashMap::new();
+    let mut i = 0;
+    while i + 1 < args.len() {
+        m.insert(args[i].trim_start_matches("--").to_string(), args[i + 1].clone());
+        i += 2;
+    }
+    m
+}
+fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
+}
+
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    let sub = a.get(1).map(|s| s.as_str()).unwrap_or("");
+    match sub {
+        "init-secrets" => {
+            let dir = &a[2];
+            std::fs::create_dir_all(dir).unwrap();
+            let sk: [u8; 32] = rnd();
+            write_secret(&format!("{dir}/audit_sk.hex"), &hex(&sk));
+            for n in ["mac_key", "canary_key", "honey_key"] {
+                write_secret(&format!("{dir}/{n}.hex"), &hex(&rnd::<32>()));
+            }
+            write_secret(&format!("{dir}/admin_token.txt"), &hex(&rnd::<32>()));
+            println!("audit public key: {}", hex(SigningKey::from_bytes(&sk).verifying_key().as_bytes()));
+        }
+        "keygen" => {
+            let sk: [u8; 32] = rnd();
+            write_secret(&a[2], &hex(&sk));
+            println!("{}", hex(SigningKey::from_bytes(&sk).verifying_key().as_bytes()));
+        }
+        "mint" => {
+            let f = flags(&a[2..]);
+            let g = |k: &str| f.get(k).unwrap_or_else(|| panic!("missing --{k}")).clone();
+            let sk = SigningKey::from_bytes(&unhex::<32>(&std::fs::read_to_string(g("sk")).unwrap()));
+            let t = now();
+            let ttl: u64 = f.get("ttl").map(|v| v.parse().unwrap()).unwrap_or(120);
+            let c = Claims {
+                kid: g("kid").parse().unwrap(), iss: g("iss"), aud: g("aud"), tenant: g("tenant"), agent: g("agent"), human: g("human"),
+                policy_class: f.get("policy-class").map(|v| v.parse().unwrap()).unwrap_or(0),
+                net_class: f.get("net-class").map(|v| v.parse().unwrap()).unwrap_or(0),
+                risk: f.get("risk").map(|v| v.parse().unwrap()).unwrap_or(0),
+                cnf: unhex::<32>(&g("cnf")), iat: t - 5, exp: t + ttl, jti: rnd(),
+            };
+            println!("{}", issue(&sk, &c));
+        }
+        "frost-split" | "frost-dkg" => {
+            let f = flags(&a[2..]);
+            let n: u16 = f.get("n").map(|v| v.parse().expect("n")).unwrap_or(3);
+            let t: u16 = f.get("t").map(|v| v.parse().expect("t")).unwrap_or(2);
+            let out = f.get("out").expect("--out DIR");
+            let shares = if sub == "frost-split" {
+                let sk = SigningKey::from_bytes(&unhex::<32>(&std::fs::read_to_string(f.get("key").expect("--key")).unwrap()));
+                aineb_token::ra_cluster::split_key(&sk, n, t).expect("split")
+            } else {
+                aineb_token::ra_cluster::dkg(n, t).expect("dkg")
+            };
+            std::fs::create_dir_all(out).unwrap();
+            for (i, s) in shares.iter().enumerate() {
+                write_secret(&format!("{out}/share-{}.json", i + 1), &aineb_token::ra_cluster::share_to_json(s));
+            }
+            println!("{} shares (threshold {t}) in {out}; group public key (gateways' ra_pubkey) {}", shares.len(), hex(aineb_token::ra_cluster::group_vk(&shares[0]).as_bytes()));
+        }
+        "tetragon-policy" => {
+            let args = &a[2..];
+            let f = flags(args);
+            let list = |k: &str, d: &[&str]| -> Vec<String> { f.get(k).map(|v| v.split(',').map(String::from).collect()).unwrap_or_else(|| d.iter().map(|s| s.to_string()).collect()) };
+            let labels: Vec<(String, String)> = args.windows(2).filter(|w| w[0] == "--label").map(|w| {
+                let (k, v) = w[1].split_once('=').expect("--label k=v");
+                (k.to_string(), v.to_string())
+            }).collect();
+            let p = aineb_token::hostpolicy::HostPolicy {
+                name: f.get("name").cloned().unwrap_or_else(|| "aineb-agent".into()),
+                pod_labels: if labels.is_empty() { vec![("aineb.io/agent".into(), "true".into())] } else { labels },
+                write_allowed: list("write", &["/work/", "/tmp/"]),
+                read_denied: list("read-deny", aineb_token::hostpolicy::DEFAULT_READ_DENIED),
+                exec_denied: list("exec-deny", aineb_token::hostpolicy::DEFAULT_EXEC_DENIED),
+                kill: args.iter().any(|x| x == "--kill"),
+            };
+            let v = aineb_token::hostpolicy::tetragon(&p).unwrap_or_else(|e| panic!("{e}"));
+            let errs = aineb_token::hostpolicy::lint(&v);
+            assert!(errs.is_empty(), "{errs:?}");
+            print!("{}", serde_yaml::to_string(&v).unwrap());
+        }
+        "biscuit-mint" => {
+            let f = flags(&a[2..]);
+            let args = &a[2..];
+            let root = aineb_token::delegation::root_keypair(&unhex::<32>(&std::fs::read_to_string(f.get("root").expect("--root")).unwrap())).unwrap();
+            let rights: Vec<(String, String)> = args.windows(2).filter(|w| w[0] == "--right").map(|w| {
+                let (a, b) = w[1].split_once(':').expect("--right op:resource");
+                (a.to_string(), b.to_string())
+            }).collect();
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+            let g = aineb_token::delegation::Grant { human: &f["human"], agent: &f["agent"], tenant: &f["tenant"], aud: &f["aud"], holder: unhex::<32>(&f["holder"]), exp: now + f.get("ttl").map(|v| v.parse().unwrap()).unwrap_or(300), rights: &rights };
+            println!("{}", aineb_token::delegation::mint(&root, &g).expect("mint"));
+        }
+        "biscuit-delegate" => {
+            let f = flags(&a[2..]);
+            let rp = aineb_token::delegation::public_key(&unhex::<32>(&f["root-pub"])).unwrap();
+            let hsk = SigningKey::from_bytes(&unhex::<32>(&std::fs::read_to_string(&f["holder-sk"]).unwrap()));
+            let list = |k: &str| f.get(k).map(|v| v.split(',').map(String::from).collect()).unwrap_or_default();
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+            let n = aineb_token::delegation::Narrowing { tools: list("tools"), ops: list("ops"), path_prefix: f.get("path").cloned(), exp: f.get("ttl").map(|v| now + v.parse::<u64>().unwrap()) };
+            println!("{}", aineb_token::delegation::delegate(&f["token"], &rp, &hsk, unhex::<32>(&f["sub"]), &f["name"], &n).expect("delegate"));
+        }
+        "approve" => {
+            let f = flags(&a[2..]);
+            let g = |k: &str| f.get(k).unwrap_or_else(|| panic!("missing --{k}")).clone();
+            let sk = SigningKey::from_bytes(&unhex::<32>(&std::fs::read_to_string(g("sk")).unwrap()));
+            let ttl: u64 = f.get("ttl").map(|v| v.parse().unwrap()).unwrap_or(60);
+            let ap = sign_approval(&sk, &ApprovalBody { approver: g("approver"), session: unhex::<32>(&g("session")), action_hash: unhex::<32>(&g("action-hash")), taint_epoch: g("epoch").parse().unwrap(), exp: now() + ttl, nonce: rnd() });
+            println!("{}", approval_header(&ap));
+        }
+        "request" => {
+            use std::io::Write;
+            let f = flags(&a[2..]);
+            let g = |k: &str| f.get(k).unwrap_or_else(|| panic!("missing --{k}")).clone();
+            let sk = SigningKey::from_bytes(&unhex::<32>(&std::fs::read_to_string(g("sk")).unwrap()));
+            let url = g("url");
+            let rest = url.strip_prefix("http://").expect("http:// only");
+            let (hostport, target) = match rest.find('/') { Some(i) => (&rest[..i], &rest[i..]), None => (rest, "/") };
+            let method = f.get("method").cloned().unwrap_or_else(|| "GET".into());
+            let body = f.get("body").cloned().unwrap_or_default();
+            let mut hdrs = aineb_token::client::sign_request(&g("token"), &sk, &method, target, &g("gw-id"), body.as_bytes(), now());
+            if let Some(ap) = f.get("approval") { hdrs.push(("x-aineb-approval".into(), ap.clone())); }
+            let mut req = format!("{method} {target} HTTP/1.1\r\nHost: {hostport}\r\nConnection: close\r\n");
+            for (k, v) in &hdrs { req.push_str(&format!("{k}: {v}\r\n")); }
+            // a body without a declared type is suspicious to the WAF (OWASP CRS 920340 / 949110): say what it is
+            let ctype = f.get("content-type").cloned().or_else(|| (!body.is_empty()).then(|| "application/json".to_string()));
+            if let Some(ct) = &ctype { req.push_str(&format!("Content-Type: {ct}\r\n")); }
+            if !body.is_empty() || method == "POST" { req.push_str(&format!("Content-Length: {}\r\n", body.len())); }
+            req.push_str("\r\n"); req.push_str(&body);
+            let mut st = std::net::TcpStream::connect(hostport).expect("connect");
+            st.write_all(req.as_bytes()).unwrap();
+            let mut out = String::new();
+            st.read_to_string(&mut out).ok();
+            let (head, body) = out.split_once("\r\n\r\n").unwrap_or((&out, ""));
+            println!("{}\n{}", head.lines().next().unwrap_or(""), body);
+        }
+        _ => {
+            eprintln!("usage: aineb-tool init-secrets|keygen|mint|approve|request ... (see source header)");
+            std::process::exit(2);
+        }
+    }
+}

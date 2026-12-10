@@ -1,0 +1,85 @@
+{
+  "suite": "phase14_identity",
+  "total": 13,
+  "passed": 13,
+  "checks": [
+    {
+      "id": "ID1",
+      "label": "plain exchange unchanged: AINEB token for the gateway audience",
+      "pass": true,
+      "observed": "200"
+    },
+    {
+      "id": "ID2",
+      "label": "RFC 8707 resource indicator: token audience is that resource",
+      "pass": true,
+      "observed": "200"
+    },
+    {
+      "id": "ID3",
+      "label": "unknown resource refused with invalid_target",
+      "pass": true,
+      "observed": "400 {\"error\":\"invalid_target\",\"error_description\":\"resource\"}"
+    },
+    {
+      "id": "ID4",
+      "label": "Biscuit issued: root-signed, bound to the agent's key, rights from configuration only",
+      "pass": true,
+      "observed": "200 Ok(\"spiffe://example.org/agent/research-bot\")"
+    },
+    {
+      "id": "ID5",
+      "label": "agent with a grant but no Biscuit rights configured: refused",
+      "pass": true,
+      "observed": "403 {\"error\":\"access_denied\",\"error_description\":\"no biscuit rights configured for this agent\"}"
+    },
+    {
+      "id": "ID6",
+      "label": "ID-JAG issued and accepted by a resource AS using a strict, standard JWT verifier and the published JWKS",
+      "pass": true,
+      "observed": "200 Ok(Object {\"access_token\": String(\"saas-at-for-entra:alice-oid\"), \"token_type\": String(\"Bearer\"), \"sub\": String(\"entra:alice-oid\"), \"client_id\": String(\"spiffe://example.org/agent/research-bot\")})"
+    },
+    {
+      "id": "ID7",
+      "label": "ID-JAG content: typ oauth-id-jag+jwt, sub = the human, client_id = the agent, aud = the AS, scope, lifetime <= 300 s",
+      "pass": true,
+      "observed": "{\"iss\":\"aineb-idsvc\",\"sub\":\"entra:alice-oid\",\"aud\":\"https://as.saas.example\",\"client_id\":\"spiffe://example.org/agent/research-bot\",\"jti\":\"b196595d9093e3511da3c6bda4b48b61\",\"iat\":1796905410,\"exp\":1796905710,\"act\":{\"sub\":\"spiffe://example.org/agent/research-bot\"},\"tenant\":\"acme\",\"scope\":\"files.read\"}"
+    },
+    {
+      "id": "ID8",
+      "label": "the same ID-JAG presented twice to the AS: second refused (single use)",
+      "pass": true,
+      "observed": ""
+    },
+    {
+      "id": "ID9",
+      "label": "an ID-JAG is useless at any other authorization server (audience)",
+      "pass": true,
+      "observed": ""
+    },
+    {
+      "id": "ID10",
+      "label": "an ID-JAG signed by any other key with the same kid is refused",
+      "pass": true,
+      "observed": ""
+    },
+    {
+      "id": "ID11",
+      "label": "ID-JAG for an unlisted AS refused (invalid_target); without an audience refused (invalid_request)",
+      "pass": true,
+      "observed": "400 400"
+    },
+    {
+      "id": "ID12",
+      "label": "ID-JAG request whose proof of possession does not match its key: refused",
+      "pass": true,
+      "observed": "400 {\"error\":\"invalid_grant\",\"error_description\":\"pop: bad signature\"}"
+    },
+    {
+      "id": "ID13",
+      "label": "unknown requested_token_type refused",
+      "pass": true,
+      "observed": "400"
+    }
+  ]
+}

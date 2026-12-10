@@ -1,0 +1,82 @@
+{
+  "suite": "aineb-attack: live synthetic attacker against real gateways (correct and deliberately mis-deployed)",
+  "environment": {
+    "note": "gateways, revocation authority and upstream in one process on loopback; Redis on loopback; the attacker uses only a canary identity and never the identity service key"
+  },
+  "summary": {
+    "total": 10,
+    "failed": 0
+  },
+  "checks": [
+    {
+      "group": "attacker",
+      "id": "A1",
+      "label": "correct gateway: control request 200, every attack denied, no alert",
+      "ok": true,
+      "observed": "(200, 30, [], [], 70)"
+    },
+    {
+      "group": "attacker",
+      "id": "A2",
+      "label": "the round covers tampering, forged keys, alg tricks, replay, stolen token, foreign-gateway PoP, stale PoP, malformed / oversized / duplicate tokens, three revoked credentials, default deny, smuggling, path tricks",
+      "ok": true,
+      "observed": "[\"T01\", \"T02\", \"T03\", \"T10\", \"T14\", \"X1\", \"T04\", \"T04b\", \"T18\", \"T05\", \"T06\", \"T06b\", \"T07\", \"T09\", \"T15\", \"T16\", \"X2\", \"X3\", \"T17a\", \"T17b\", \"T17c\", \"T17d\", \"T20\", \"T19\", \"N1\", \"T22\", \"T23\", \"T24\", \"G1\", \"G2\", \"G3\"]"
+    },
+    {
+      "group": "attacker",
+      "id": "A3",
+      "label": "gateway bypassed (service reachable directly): attacks get 200, alerts written to the alert file and the on-alert hook, exit code 1",
+      "ok": true,
+      "observed": "(Some(1), 27, 27)"
+    },
+    {
+      "group": "attacker",
+      "id": "A4",
+      "label": "gateway without revocation: exactly the three revoked credentials are allowed and alerted, nothing else",
+      "ok": true,
+      "observed": "[\"T22\", \"T23\", \"T24\"]"
+    },
+    {
+      "group": "attacker",
+      "id": "A5",
+      "label": "replicas with separate in-memory nonce stores: the cross-replica replay is allowed and alerted (and only that)",
+      "ok": true,
+      "observed": "[\"T09r1\"]"
+    },
+    {
+      "group": "attacker",
+      "id": "A6",
+      "label": "replicas sharing Redis: the cross-replica replay is denied, no alert",
+      "ok": true,
+      "observed": "(200, [])"
+    },
+    {
+      "group": "attacker",
+      "id": "A7",
+      "label": "gateway down: CONTROL FAILED alert, every attack reported as ERROR (not as denied), exit code 1 — never a clean pass",
+      "ok": true,
+      "observed": "(Some(1), Number(0), Number(27))"
+    },
+    {
+      "group": "attacker",
+      "id": "A8",
+      "label": "continuous mode, 4 rounds with a refreshed canary token: every round clean; once an earlier canary token has expired it is replayed and denied (T07)",
+      "ok": true,
+      "observed": "(Some(0), [\"Skipped\", \"Skipped\", \"Skipped\", \"Denied\"], \"12.8 s\")"
+    },
+    {
+      "group": "attacker",
+      "id": "A9",
+      "label": "one full round takes well under a second on loopback",
+      "ok": true,
+      "observed": "[69, 66, 69, 70]"
+    },
+    {
+      "group": "attacker",
+      "id": "A10",
+      "label": "the same round over TLS 1.3: control 200, every attack denied, no alert",
+      "ok": true,
+      "observed": "(200, 30, [], [])"
+    }
+  ]
+}

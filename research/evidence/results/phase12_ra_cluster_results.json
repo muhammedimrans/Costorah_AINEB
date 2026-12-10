@@ -1,0 +1,259 @@
+{
+  "suite": "Highly available revocation authority (3-node Raft cluster)",
+  "environment": {
+    "note": "3 nodes + gateways in ONE process on loopback; crashes and partitions are injected; node-to-node messages use an HMAC, not TLS; the revocation key is held by every node"
+  },
+  "stats": {
+    "failover_ms_crash_to_first_acknowledged_revocation": {
+      "trials": 5,
+      "min": 385.35656,
+      "p50": 423.133932,
+      "max": 519.943678
+    },
+    "election_timeout_ms": [
+      250,
+      500
+    ],
+    "heartbeat_ms": 50
+  },
+  "summary": {
+    "total": 39,
+    "failed": 0
+  },
+  "checks": [
+    {
+      "id": "K1",
+      "label": "3 nodes elect exactly one ready leader",
+      "ok": true,
+      "observed": "Some(0)"
+    },
+    {
+      "id": "K1b",
+      "label": "sampled 30 times: never two leaders in the same term",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "id": "K3a",
+      "label": "gateways connected to all 3 nodes open once the leader is ready",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "id": "K2",
+      "label": "leader acknowledges a revocation only after a majority stored it",
+      "ok": true,
+      "observed": "Ok(2)"
+    },
+    {
+      "id": "K2b",
+      "label": "all 3 nodes converge to identical logs and commit index",
+      "ok": true,
+      "observed": "commit 2"
+    },
+    {
+      "id": "K2c",
+      "label": "a follower refuses to take revocations (NotLeader, points at the leader)",
+      "ok": true,
+      "observed": "Err(NotLeader(Some(1)))"
+    },
+    {
+      "id": "K3",
+      "label": "both gateways apply the revocation (only the leader pushes, committed entries only)",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "id": "K4",
+      "label": "5 leader crashes in a row: a new leader acknowledges revocations every time",
+      "ok": true,
+      "observed": "failover ms [385, 398, 423, 424, 519]"
+    },
+    {
+      "id": "K5",
+      "label": "every previously acknowledged revocation is still committed on the new leader, every time",
+      "ok": true,
+      "observed": "6 acknowledged"
+    },
+    {
+      "id": "K6",
+      "label": "gateways never fenced during leader failovers, and applied each new revocation",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "id": "K7",
+      "label": "an isolated leader's revocation is NOT acknowledged (no majority)",
+      "ok": true,
+      "observed": "Err(LostLeadership)"
+    },
+    {
+      "id": "K7b",
+      "label": "the isolated leader steps down by itself (check-quorum)",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "id": "K7c",
+      "label": "the majority side elects a new leader",
+      "ok": true,
+      "observed": "Some(2)"
+    },
+    {
+      "id": "K7d",
+      "label": "the new leader acknowledges revocations",
+      "ok": true,
+      "observed": "Ok(14)"
+    },
+    {
+      "id": "K7e",
+      "label": "gateways applied the majority-side revocation and NEVER the isolated leader's unacknowledged one",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "id": "K7f",
+      "label": "gateways moved on to the new leader's term",
+      "ok": true,
+      "observed": "7 > 6"
+    },
+    {
+      "id": "K7g",
+      "label": "after healing, logs converge everywhere and the isolated entry is discarded",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "id": "K8",
+      "label": "a candidate whose log is behind is REFUSED a vote (election restriction)",
+      "ok": true,
+      "observed": "f has 15 entries, g has 20; vote Some((67, false))"
+    },
+    {
+      "id": "K8b",
+      "label": "with the old leader gone, the up-to-date follower wins, never the stale one",
+      "ok": true,
+      "observed": "Some(1), expected 1"
+    },
+    {
+      "id": "K8c",
+      "label": "all 5 acknowledged revocations are intact after that election",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "id": "K8d",
+      "label": "the stale follower and the restarted node catch up",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "id": "K9",
+      "label": "a vote request with the wrong cluster key gets no answer and cannot raise the term",
+      "ok": true,
+      "observed": "None"
+    },
+    {
+      "id": "K11",
+      "label": "a vote cast in a term is remembered across a restart (second candidate refused, same candidate still granted)",
+      "ok": true,
+      "observed": "Some((1068, true)) Some((1068, false)) Some((1068, true))"
+    },
+    {
+      "id": "K10",
+      "label": "whole cluster killed and restarted: a leader is elected again",
+      "ok": true,
+      "observed": "Some(1)"
+    },
+    {
+      "id": "K10b",
+      "label": "every log entry survived the restart unchanged (durable)",
+      "ok": true,
+      "observed": "23 entries"
+    },
+    {
+      "id": "K10c",
+      "label": "the epoch sequence CONTINUES after the restart (no reset, no gap)",
+      "ok": true,
+      "observed": "Ok(25) after 23"
+    },
+    {
+      "id": "K10d",
+      "label": "a brand-new gateway catches up on the whole history",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "id": "K12",
+      "label": "a node with a tampered entry in its log refuses to start",
+      "ok": true,
+      "observed": "raft state: entry signature or epoch invalid"
+    },
+    {
+      "id": "K12b",
+      "label": "restoring the file lets it rejoin and converge",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "id": "K13",
+      "label": "with only 1 of 3 nodes alive a revocation is NOT acknowledged",
+      "ok": true,
+      "observed": "Err(LostLeadership)"
+    },
+    {
+      "id": "K13b",
+      "label": "without a quorum the gateways stop trusting their state and fence (fail closed)",
+      "ok": true,
+      "observed": "2.502409112s"
+    },
+    {
+      "id": "K13c",
+      "label": "when a quorum returns the gateways reopen and are caught up",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "id": "K18",
+      "label": "elections that win votes but cannot replicate (leader never 'ready') send gateways NO heartbeats",
+      "ok": true,
+      "observed": "gateway term 1078 -> 1078, node terms reached 1095"
+    },
+    {
+      "id": "K18b",
+      "label": "once replication works again a ready leader emerges and gateways reopen",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "id": "K14",
+      "label": "a heartbeat from a lower leader term (a deposed leader) is ignored by gateways",
+      "ok": true,
+      "observed": "max_term 5"
+    },
+    {
+      "id": "K16",
+      "label": "two gateways with the SAME id both open and both receive revocations",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "id": "K17",
+      "label": "followers reject a peer's entry signed with the wrong key, and one with a wrong epoch; their logs do not change",
+      "ok": true,
+      "observed": "Some((1096, false)) Some((1096, false))"
+    },
+    {
+      "id": "K15a",
+      "label": "the real gateway, configured with all 3 authority addresses, opens",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "id": "K15",
+      "label": "leader crashed, revocation made through the NEW leader: the real gateway refuses the victim (401) and still serves others",
+      "ok": true,
+      "observed": "18.825348ms until the victim was refused"
+    }
+  ]
+}

@@ -1,0 +1,225 @@
+{
+  "suite": "Kernel-level cut-off of established connections (lab rig, NOT product code)",
+  "environment": {
+    "kernel": "6.18.44-fc-v1252",
+    "cpus": 1,
+    "mechanism": "cgroup_skb/egress eBPF (hand-assembled, hash map keyed by bpf_skb_cgroup_id) + SOCK_DESTROY via `ss -K`",
+    "identity_unit": "one cgroup v2 per principal",
+    "caveats": [
+      "loopback only, one VM, 1 vCPU",
+      "Python rig + hand-assembled BPF: measures the kernel mechanism, not a production agent",
+      "ss -K timing includes process spawn; a netlink daemon would be faster",
+      "client send cadence is 1 ms so enforcement delay resolution is ~1 ms",
+      "ingress direction and IPv6/UDP not tested here"
+    ]
+  },
+  "summary": {
+    "trials": 10,
+    "victim_conns_per_trial": 3,
+    "victim_conns_total": 30,
+    "victim_conns_closed_by_destroy": 30,
+    "victim_conns_still_open_after_drop_alone": 30,
+    "packets_delivered_after_flip_total": 3,
+    "max_ms_a_packet_got_through_after_flip": 0.166996,
+    "destroy_to_close_ms": {
+      "p50": 2.585,
+      "max": 3.76,
+      "n": 30
+    },
+    "bystander_pkts_delivered_after_flip_total": 10901,
+    "bystander_pkts_sent_after_flip_total": 10901,
+    "bystanders_closed": 0,
+    "new_connection_from_revoked_cgroup": {
+      "name": "newconn",
+      "result": "failed:TimeoutError",
+      "ms": 601.92995
+    },
+    "new_connection_from_unrevoked_cgroup": {
+      "name": "newconn_b",
+      "result": "connected",
+      "ms": 1.290039
+    }
+  },
+  "trials": [
+    {
+      "trial": 0,
+      "victim_ports_selected": 3,
+      "victim_pkts_sent_after_flip_before_destroy": 963,
+      "victim_pkts_delivered_after_flip": 0,
+      "max_ms_after_flip_a_packet_still_got_through": 0.0,
+      "victim_conns_open_after_drop_before_destroy": 3,
+      "victim_conns_closed_after_destroy": 3,
+      "ms_destroy_to_client_saw_close": [
+        2.24,
+        1.85,
+        2.12
+      ],
+      "ss_stdout_err": "",
+      "bystander_pkts_sent_after_flip": 1106,
+      "bystander_pkts_delivered_after_flip": 1106,
+      "bystander_closed": false
+    },
+    {
+      "trial": 1,
+      "victim_ports_selected": 3,
+      "victim_pkts_sent_after_flip_before_destroy": 964,
+      "victim_pkts_delivered_after_flip": 0,
+      "max_ms_after_flip_a_packet_still_got_through": 0.0,
+      "victim_conns_open_after_drop_before_destroy": 3,
+      "victim_conns_closed_after_destroy": 3,
+      "ms_destroy_to_client_saw_close": [
+        2.68,
+        2.08,
+        2.32
+      ],
+      "ss_stdout_err": "",
+      "bystander_pkts_sent_after_flip": 1097,
+      "bystander_pkts_delivered_after_flip": 1097,
+      "bystander_closed": false
+    },
+    {
+      "trial": 2,
+      "victim_ports_selected": 3,
+      "victim_pkts_sent_after_flip_before_destroy": 960,
+      "victim_pkts_delivered_after_flip": 0,
+      "max_ms_after_flip_a_packet_still_got_through": 0.0,
+      "victim_conns_open_after_drop_before_destroy": 3,
+      "victim_conns_closed_after_destroy": 3,
+      "ms_destroy_to_client_saw_close": [
+        2.48,
+        2.64,
+        2.72
+      ],
+      "ss_stdout_err": "",
+      "bystander_pkts_sent_after_flip": 1095,
+      "bystander_pkts_delivered_after_flip": 1095,
+      "bystander_closed": false
+    },
+    {
+      "trial": 3,
+      "victim_ports_selected": 3,
+      "victim_pkts_sent_after_flip_before_destroy": 966,
+      "victim_pkts_delivered_after_flip": 0,
+      "max_ms_after_flip_a_packet_still_got_through": 0.0,
+      "victim_conns_open_after_drop_before_destroy": 3,
+      "victim_conns_closed_after_destroy": 3,
+      "ms_destroy_to_client_saw_close": [
+        2.53,
+        1.89,
+        2.44
+      ],
+      "ss_stdout_err": "",
+      "bystander_pkts_sent_after_flip": 1098,
+      "bystander_pkts_delivered_after_flip": 1098,
+      "bystander_closed": false
+    },
+    {
+      "trial": 4,
+      "victim_ports_selected": 3,
+      "victim_pkts_sent_after_flip_before_destroy": 924,
+      "victim_pkts_delivered_after_flip": 0,
+      "max_ms_after_flip_a_packet_still_got_through": 0.0,
+      "victim_conns_open_after_drop_before_destroy": 3,
+      "victim_conns_closed_after_destroy": 3,
+      "ms_destroy_to_client_saw_close": [
+        2.82,
+        3.02,
+        3.76
+      ],
+      "ss_stdout_err": "",
+      "bystander_pkts_sent_after_flip": 1078,
+      "bystander_pkts_delivered_after_flip": 1078,
+      "bystander_closed": false
+    },
+    {
+      "trial": 5,
+      "victim_ports_selected": 3,
+      "victim_pkts_sent_after_flip_before_destroy": 966,
+      "victim_pkts_delivered_after_flip": 0,
+      "max_ms_after_flip_a_packet_still_got_through": 0.0,
+      "victim_conns_open_after_drop_before_destroy": 3,
+      "victim_conns_closed_after_destroy": 3,
+      "ms_destroy_to_client_saw_close": [
+        1.82,
+        1.93,
+        1.98
+      ],
+      "ss_stdout_err": "",
+      "bystander_pkts_sent_after_flip": 1079,
+      "bystander_pkts_delivered_after_flip": 1079,
+      "bystander_closed": false
+    },
+    {
+      "trial": 6,
+      "victim_ports_selected": 3,
+      "victim_pkts_sent_after_flip_before_destroy": 928,
+      "victim_pkts_delivered_after_flip": 0,
+      "max_ms_after_flip_a_packet_still_got_through": 0.0,
+      "victim_conns_open_after_drop_before_destroy": 3,
+      "victim_conns_closed_after_destroy": 3,
+      "ms_destroy_to_client_saw_close": [
+        2.95,
+        2.77,
+        3.05
+      ],
+      "ss_stdout_err": "",
+      "bystander_pkts_sent_after_flip": 1072,
+      "bystander_pkts_delivered_after_flip": 1072,
+      "bystander_closed": false
+    },
+    {
+      "trial": 7,
+      "victim_ports_selected": 3,
+      "victim_pkts_sent_after_flip_before_destroy": 966,
+      "victim_pkts_delivered_after_flip": 3,
+      "max_ms_after_flip_a_packet_still_got_through": 0.166996,
+      "victim_conns_open_after_drop_before_destroy": 3,
+      "victim_conns_closed_after_destroy": 3,
+      "ms_destroy_to_client_saw_close": [
+        1.73,
+        1.95,
+        2.06
+      ],
+      "ss_stdout_err": "",
+      "bystander_pkts_sent_after_flip": 1076,
+      "bystander_pkts_delivered_after_flip": 1076,
+      "bystander_closed": false
+    },
+    {
+      "trial": 8,
+      "victim_ports_selected": 3,
+      "victim_pkts_sent_after_flip_before_destroy": 963,
+      "victim_pkts_delivered_after_flip": 0,
+      "max_ms_after_flip_a_packet_still_got_through": 0.0,
+      "victim_conns_open_after_drop_before_destroy": 3,
+      "victim_conns_closed_after_destroy": 3,
+      "ms_destroy_to_client_saw_close": [
+        2.86,
+        3.53,
+        3.62
+      ],
+      "ss_stdout_err": "",
+      "bystander_pkts_sent_after_flip": 1100,
+      "bystander_pkts_delivered_after_flip": 1100,
+      "bystander_closed": false
+    },
+    {
+      "trial": 9,
+      "victim_ports_selected": 3,
+      "victim_pkts_sent_after_flip_before_destroy": 957,
+      "victim_pkts_delivered_after_flip": 0,
+      "max_ms_after_flip_a_packet_still_got_through": 0.0,
+      "victim_conns_open_after_drop_before_destroy": 3,
+      "victim_conns_closed_after_destroy": 3,
+      "ms_destroy_to_client_saw_close": [
+        3.07,
+        2.75,
+        3.19
+      ],
+      "ss_stdout_err": "",
+      "bystander_pkts_sent_after_flip": 1100,
+      "bystander_pkts_delivered_after_flip": 1100,
+      "bystander_closed": false
+    }
+  ]
+}

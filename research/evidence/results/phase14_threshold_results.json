@@ -1,0 +1,133 @@
+{
+  "suite": "phase14_threshold",
+  "total": 20,
+  "passed": 20,
+  "sign_latency_us": {
+    "n": 42,
+    "p50": 3180,
+    "p99": 4723,
+    "max": 5526
+  },
+  "checks": [
+    {
+      "id": "TH1",
+      "label": "splitting the EXISTING revocation key keeps its public key (gateways need no change)",
+      "pass": true,
+      "observed": "\"884b8857f4eaa1613c61504db34d4beaf346517a0e31de3cddd4d9b4201d9d0b\""
+    },
+    {
+      "id": "TH2",
+      "label": "distributed key generation: all three parties agree on the group key; share files round-trip",
+      "pass": true,
+      "observed": "\"b666e0660342cf8cb06e6fab634994f525de4d6548e26bec3bb1b7f55f355161\""
+    },
+    {
+      "id": "TH3",
+      "label": "one share alone cannot produce a valid signature",
+      "pass": true,
+      "observed": "\"Some(\\\"Incorrect number of commitments.\\\")\""
+    },
+    {
+      "id": "TH4",
+      "label": "threshold cluster elects a leader and commits its no-op (cosigned)",
+      "pass": true,
+      "observed": "Some(2)"
+    },
+    {
+      "id": "TH5",
+      "label": "an unchanged gateway accepts the cluster's threshold-signed heartbeats (unfenced) and serves",
+      "pass": true,
+      "observed": "(true, 200)"
+    },
+    {
+      "id": "TH6",
+      "label": "gateway stays unfenced for 2 s (stale limit 2.5 s): cosigned heartbeats keep up",
+      "pass": true,
+      "observed": "false"
+    },
+    {
+      "id": "TH7",
+      "label": "revocation proposed, cosigned, committed and applied by the gateway",
+      "pass": true,
+      "observed": "(Ok(2), 13)"
+    },
+    {
+      "id": "TH8",
+      "label": "threshold signing latency (one round trip to a follower), measured on this machine",
+      "pass": true,
+      "observed": "\"n=42 p50=3180us p99=4723us max=5526us (heartbeat every 50 ms)\""
+    },
+    {
+      "id": "TH9",
+      "label": "thief claiming to be another leader: refused",
+      "pass": true,
+      "observed": "\"sender is not the leader I follow\""
+    },
+    {
+      "id": "TH10",
+      "label": "thief announcing a higher term through a cosign request: refused",
+      "pass": true,
+      "observed": "\"term differs from mine (leaders announce terms through Raft, not through cosign requests)\""
+    },
+    {
+      "id": "TH11",
+      "label": "heartbeat claiming an epoch older than the follower's commit (would hide revocations): refused",
+      "pass": true,
+      "observed": "(\"beat claims an epoch older than my commit index (would hide revocations)\", 1)"
+    },
+    {
+      "id": "TH12",
+      "label": "heartbeat with a clock 60 s off (replayable later): refused",
+      "pass": true,
+      "observed": "\"beat clock more than 1 s off\""
+    },
+    {
+      "id": "TH13",
+      "label": "entry rewriting a committed epoch: refused (by the commit-index rule)",
+      "pass": true,
+      "observed": "\"entry would rewrite a committed epoch\""
+    },
+    {
+      "id": "TH14",
+      "label": "a heartbeat that states the follower's own true state IS cosigned (the only kind a thief can obtain)",
+      "pass": true,
+      "observed": "\"\""
+    },
+    {
+      "id": "TH15",
+      "label": "heartbeat sequence going backwards: refused",
+      "pass": true,
+      "observed": "\"beat sequence not increasing\""
+    },
+    {
+      "id": "TH16",
+      "label": "one node down: the remaining two still sign heartbeats and revocations",
+      "pass": true,
+      "observed": "(true, Some(true), true)"
+    },
+    {
+      "id": "TH17",
+      "label": "two nodes down: no cosigner, no heartbeats; the gateway fences itself (fail closed)",
+      "pass": true,
+      "observed": "2499"
+    },
+    {
+      "id": "TH18",
+      "label": "nodes restarted from their state and shares: cluster and gateway recover",
+      "pass": true,
+      "observed": "(true, 200)"
+    },
+    {
+      "id": "TH20",
+      "label": "new term: an entry rewriting an epoch committed in an earlier term is refused",
+      "pass": true,
+      "observed": "(1, 6, \"entry would rewrite a committed epoch\")"
+    },
+    {
+      "id": "TH19",
+      "label": "cosign counters (given, refused, leader signing failures) per node",
+      "pass": true,
+      "observed": "[(2, 2, 0), (0, 1, 0), (0, 0, 11)]"
+    }
+  ]
+}

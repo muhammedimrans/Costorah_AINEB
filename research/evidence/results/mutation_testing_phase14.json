@@ -1,0 +1,1115 @@
+{
+ "what": "Phase 14 mutation sweep (tools/mutation/run_mutants_p14.py): each mutant removes or weakens one phase 14 defense; it counts only if its suite passes on the unbroken copy in the same run.",
+ "first_pass": {
+  "total": 102,
+  "killed": 97,
+  "survivors": [
+   {
+    "id": "P18",
+    "mutation": "pins not persisted"
+   },
+   {
+    "id": "D5",
+    "mutation": "redaction attempted when the secret is only visible decoded"
+   },
+   {
+    "id": "D6",
+    "mutation": "task-hijack rule missing"
+   },
+   {
+    "id": "B1",
+    "mutation": "delegation block need not be signed by the holder"
+   },
+   {
+    "id": "F5",
+    "mutation": "follower cosigns entries that rewrite committed epochs"
+   }
+  ],
+  "fixes": {
+   "P18": "PN9 now requires the tool_definition_changed refusal after a restart and an unchanged pinned tool to keep working",
+   "D5": "DL8: plain secret plus a base64-only secret must block, not redact",
+   "D6": "IN6: every injection rule must fire on its own example",
+   "B1": "DG20: blocks signed by the right keys in the wrong order are refused",
+   "F5": "TH13 asserts the commit-index reason; TH20 repeats the rewrite after a leader change, where no per-term duplicate record exists"
+  }
+ },
+ "total": 102,
+ "killed": 102,
+ "mutants": [
+  {
+   "id": "P1",
+   "mutation": "jsonrpc version not checked",
+   "group": "mcp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "MC15"
+   ]
+  },
+  {
+   "id": "P2",
+   "mutation": "MCP method allow-list not enforced",
+   "group": "mcp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "MC11"
+   ]
+  },
+  {
+   "id": "P3",
+   "mutation": "unknown tool falls through to the first rule",
+   "group": "mcp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "MC2",
+    "MC17"
+   ]
+  },
+  {
+   "id": "P4",
+   "mutation": "unknown arguments accepted",
+   "group": "mcp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "MC6"
+   ]
+  },
+  {
+   "id": "P5",
+   "mutation": "required arguments not enforced",
+   "group": "mcp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "MC5"
+   ]
+  },
+  {
+   "id": "P6",
+   "mutation": "path traversal not refused",
+   "group": "mcp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "MC3"
+   ]
+  },
+  {
+   "id": "P7",
+   "mutation": "argument prefix not enforced",
+   "group": "mcp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "MC4"
+   ]
+  },
+  {
+   "id": "P8",
+   "mutation": "argument pattern not anchored",
+   "group": "mcp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "MC8b"
+   ]
+  },
+  {
+   "id": "P9",
+   "mutation": "numeric range not enforced",
+   "group": "mcp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "MC9"
+   ]
+  },
+  {
+   "id": "P10",
+   "mutation": "one_of not enforced",
+   "group": "mcp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "MC10"
+   ]
+  },
+  {
+   "id": "P11",
+   "mutation": "argument type not enforced",
+   "group": "mcp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "MC7"
+   ]
+  },
+  {
+   "id": "P12",
+   "mutation": "tools outside the policy shown in tools/list",
+   "group": "mcp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "PN1",
+    "PN2",
+    "PN4",
+    "PN12"
+   ]
+  },
+  {
+   "id": "P13",
+   "mutation": "poisoned tool definitions shown",
+   "group": "mcp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "PN1",
+    "PN3",
+    "PN4"
+   ]
+  },
+  {
+   "id": "P14",
+   "mutation": "changed tool definition accepted (rug pull)",
+   "group": "mcp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "PN7",
+    "PN8",
+    "PN9"
+   ]
+  },
+  {
+   "id": "P15",
+   "mutation": "calls to a changed tool allowed",
+   "group": "mcp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "PN8",
+    "PN9"
+   ]
+  },
+  {
+   "id": "P16",
+   "mutation": "any hash can be approved",
+   "group": "mcp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "PN10",
+    "PN11"
+   ]
+  },
+  {
+   "id": "P17",
+   "mutation": "unpinned tools callable",
+   "group": "mcp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "PN6"
+   ]
+  },
+  {
+   "id": "P18",
+   "mutation": "pins not persisted",
+   "group": "mcp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "PN9"
+   ]
+  },
+  {
+   "id": "P19",
+   "mutation": "SSE tools/list not filtered",
+   "group": "mcp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "PN12"
+   ]
+  },
+  {
+   "id": "P20",
+   "mutation": "MCP session ids not bound to their agent",
+   "group": "mcp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "PN15"
+   ]
+  },
+  {
+   "id": "D1",
+   "mutation": "card numbers without Luhn check",
+   "group": "dlp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "DL2"
+   ]
+  },
+  {
+   "id": "D2",
+   "mutation": "base64 layer not scanned",
+   "group": "dlp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "DL3",
+    "DL8",
+    "IN4"
+   ]
+  },
+  {
+   "id": "D3",
+   "mutation": "percent-decoded layer not scanned",
+   "group": "dlp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "DL4"
+   ]
+  },
+  {
+   "id": "D4",
+   "mutation": "hidden characters not flagged",
+   "group": "dlp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "IN1",
+    "IN5",
+    "SC5"
+   ]
+  },
+  {
+   "id": "D5",
+   "mutation": "redaction attempted when the secret is only visible decoded",
+   "group": "dlp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "DL8"
+   ]
+  },
+  {
+   "id": "D6",
+   "mutation": "task-hijack rule missing",
+   "group": "dlp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "IN6"
+   ]
+  },
+  {
+   "id": "G1",
+   "mutation": "DLP block mode does not block",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GD1",
+    "GD3",
+    "GA2"
+   ]
+  },
+  {
+   "id": "G2",
+   "mutation": "URL not scanned for secrets",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GD3"
+   ]
+  },
+  {
+   "id": "G3",
+   "mutation": "redacted body not the one forwarded",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GD2"
+   ]
+  },
+  {
+   "id": "G4",
+   "mutation": "injection in a response does not taint the session",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GI1",
+    "GI2"
+   ]
+  },
+  {
+   "id": "G5",
+   "mutation": "secrets in a response do not mark the session sensitive",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GI2"
+   ]
+  },
+  {
+   "id": "G6",
+   "mutation": "approval-required tools run without approval",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GM9",
+    "GM11"
+   ]
+  },
+  {
+   "id": "G7",
+   "mutation": "per-tool effect ignored (money tool treated as read)",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GI1"
+   ]
+  },
+  {
+   "id": "G8",
+   "mutation": "gateway does not check tool pins on calls",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GM6"
+   ]
+  },
+  {
+   "id": "G9",
+   "mutation": "tools/list responses passed through unfiltered",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GM1",
+    "GM2",
+    "GM6",
+    "GM7",
+    "GM9",
+    "GM10",
+    "GM12",
+    "GM14",
+    "GM15",
+    "GD1",
+    "GI1",
+    "GI2",
+    "GB1"
+   ]
+  },
+  {
+   "id": "G10",
+   "mutation": "per-tool rate limit not applied",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GM14"
+   ]
+  },
+  {
+   "id": "G11",
+   "mutation": "per-route audience not enforced",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GM15"
+   ]
+  },
+  {
+   "id": "G12",
+   "mutation": "transaction token covers the original, not the forwarded body",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GD2"
+   ]
+  },
+  {
+   "id": "G13",
+   "mutation": "unsigned identity headers sent although disabled",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GT3"
+   ]
+  },
+  {
+   "id": "G14",
+   "mutation": "MCP session ids not recorded",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GM12"
+   ]
+  },
+  {
+   "id": "G15",
+   "mutation": "PDP errors fail open",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GP2",
+    "GP4"
+   ]
+  },
+  {
+   "id": "G16",
+   "mutation": "delegation chain not authorized per request",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GB3"
+   ]
+  },
+  {
+   "id": "G17",
+   "mutation": "several credential kinds in one request accepted",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GB5"
+   ]
+  },
+  {
+   "id": "G18",
+   "mutation": "delegated caller's proof of possession not verified",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GB4"
+   ]
+  },
+  {
+   "id": "G19",
+   "mutation": "only the leaf of a delegation chain registered for revocation",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GB7"
+   ]
+  },
+  {
+   "id": "G20",
+   "mutation": "WIMSE proof tokens replayable",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GW1"
+   ]
+  },
+  {
+   "id": "G21",
+   "mutation": "delegated requests replayable",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GB8"
+   ]
+  },
+  {
+   "id": "G22",
+   "mutation": "receipts name the wrong request",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GE1"
+   ]
+  },
+  {
+   "id": "G23",
+   "mutation": "audit checkpoints never anchored",
+   "group": "gateway",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GE3",
+    "GE3b"
+   ]
+  },
+  {
+   "id": "L1",
+   "mutation": "inclusion proof ignores the root",
+   "group": "tlog",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "MK2"
+   ]
+  },
+  {
+   "id": "L2",
+   "mutation": "consistency proof ignores the old root",
+   "group": "tlog",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "MK4"
+   ]
+  },
+  {
+   "id": "L3",
+   "mutation": "witness cosigns without checking consistency",
+   "group": "tlog",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GE7"
+   ]
+  },
+  {
+   "id": "L4",
+   "mutation": "anchors accepted without enough cosignatures",
+   "group": "tlog",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GE7"
+   ]
+  },
+  {
+   "id": "L5",
+   "mutation": "anchor's log signature not checked",
+   "group": "tlog",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GE3b"
+   ]
+  },
+  {
+   "id": "L6",
+   "mutation": "audit compared with anchors but differences ignored",
+   "group": "tlog",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GE6"
+   ]
+  },
+  {
+   "id": "L7",
+   "mutation": "receipt signature not checked",
+   "group": "tlog",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GE2"
+   ]
+  },
+  {
+   "id": "L8",
+   "mutation": "witness follows any log",
+   "group": "tlog",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GE8"
+   ]
+  },
+  {
+   "id": "X1",
+   "mutation": "txn typ/alg not checked",
+   "group": "txn",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "TX10"
+   ]
+  },
+  {
+   "id": "X2",
+   "mutation": "txn audience not checked",
+   "group": "txn",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "TX2"
+   ]
+  },
+  {
+   "id": "X3",
+   "mutation": "txn body binding not checked",
+   "group": "txn",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "TX4"
+   ]
+  },
+  {
+   "id": "X4",
+   "mutation": "txn lifetime not capped",
+   "group": "txn",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "TX9"
+   ]
+  },
+  {
+   "id": "X5",
+   "mutation": "txn expiry not checked",
+   "group": "txn",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "TX3"
+   ]
+  },
+  {
+   "id": "B1",
+   "mutation": "delegation block need not be signed by the holder",
+   "group": "delegation",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "DG20"
+   ]
+  },
+  {
+   "id": "B2",
+   "mutation": "delegation depth not limited",
+   "group": "delegation",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "DG12"
+   ]
+  },
+  {
+   "id": "B3",
+   "mutation": "authority block may name delegates",
+   "group": "delegation",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "DG18"
+   ]
+  },
+  {
+   "id": "B4",
+   "mutation": "delegation chain may revisit a key",
+   "group": "delegation",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "DG19"
+   ]
+  },
+  {
+   "id": "B5",
+   "mutation": "tool narrowing not written into the block",
+   "group": "delegation",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "DG8",
+    "DG11"
+   ]
+  },
+  {
+   "id": "B6",
+   "mutation": "tool-only delegation keeps the delegator's HTTP rights",
+   "group": "delegation",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GB3"
+   ]
+  },
+  {
+   "id": "B7",
+   "mutation": "authority expiry not enforced",
+   "group": "delegation",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "DG5"
+   ]
+  },
+  {
+   "id": "B8",
+   "mutation": "path rights are not prefix-bounded",
+   "group": "delegation",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "DG4"
+   ]
+  },
+  {
+   "id": "C1",
+   "mutation": "AuthZEN non-boolean decision treated as allow",
+   "group": "pdp",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GP2"
+   ]
+  },
+  {
+   "id": "C2",
+   "mutation": "AuthZEN HTTP status not checked",
+   "group": "pdp",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GP2"
+   ]
+  },
+  {
+   "id": "C3",
+   "mutation": "Cedar policies not validated against the schema",
+   "group": "pdp",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "CD7"
+   ]
+  },
+  {
+   "id": "W1",
+   "mutation": "WPT audience not checked",
+   "group": "wimse",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GW2"
+   ]
+  },
+  {
+   "id": "W2",
+   "mutation": "WPT not bound to the WIT (wth)",
+   "group": "wimse",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GW6"
+   ]
+  },
+  {
+   "id": "W3",
+   "mutation": "WPT lifetime not capped",
+   "group": "wimse",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GW3"
+   ]
+  },
+  {
+   "id": "W4",
+   "mutation": "WPT signature not checked",
+   "group": "wimse",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GW5"
+   ]
+  },
+  {
+   "id": "W5",
+   "mutation": "WIT signature not checked",
+   "group": "wimse",
+   "suite": "p14_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "GW4"
+   ]
+  },
+  {
+   "id": "F1",
+   "mutation": "follower cosigns for a node that is not its leader",
+   "group": "threshold",
+   "suite": "p14_threshold",
+   "result": "KILLED",
+   "failed_checks": [
+    "TH9"
+   ]
+  },
+  {
+   "id": "F2",
+   "mutation": "follower accepts a new term through a cosign request",
+   "group": "threshold",
+   "suite": "p14_threshold",
+   "result": "KILLED",
+   "failed_checks": [
+    "TH10"
+   ]
+  },
+  {
+   "id": "F3",
+   "mutation": "follower cosigns heartbeats that hide committed revocations",
+   "group": "threshold",
+   "suite": "p14_threshold",
+   "result": "KILLED",
+   "failed_checks": [
+    "TH11"
+   ]
+  },
+  {
+   "id": "F4",
+   "mutation": "follower cosigns heartbeats with a wrong clock",
+   "group": "threshold",
+   "suite": "p14_threshold",
+   "result": "KILLED",
+   "failed_checks": [
+    "TH12"
+   ]
+  },
+  {
+   "id": "F5",
+   "mutation": "follower cosigns entries that rewrite committed epochs",
+   "group": "threshold",
+   "suite": "p14_threshold",
+   "result": "KILLED",
+   "failed_checks": [
+    "TH13",
+    "TH20"
+   ]
+  },
+  {
+   "id": "F6",
+   "mutation": "follower cosigns heartbeat sequences going backwards",
+   "group": "threshold",
+   "suite": "p14_threshold",
+   "result": "KILLED",
+   "failed_checks": [
+    "TH15"
+   ]
+  },
+  {
+   "id": "K1",
+   "mutation": "seccomp lets every socket family through",
+   "group": "confine",
+   "suite": "p14_confine",
+   "result": "KILLED",
+   "failed_checks": [
+    "CF6"
+   ]
+  },
+  {
+   "id": "K2",
+   "mutation": "Landlock does not handle filesystem writes",
+   "group": "confine",
+   "suite": "p14_confine",
+   "result": "KILLED",
+   "failed_checks": [
+    "CF0",
+    "CF1",
+    "CF2",
+    "CF3",
+    "CF4",
+    "CF5",
+    "CF6",
+    "CF7",
+    "CF8",
+    "CF9"
+   ]
+  },
+  {
+   "id": "K3",
+   "mutation": "unshare not denied by seccomp",
+   "group": "confine",
+   "suite": "p14_confine",
+   "result": "KILLED",
+   "failed_checks": [
+    "CF7"
+   ]
+  },
+  {
+   "id": "K4",
+   "mutation": "Landlock TCP connect not restricted (network namespace alone)",
+   "group": "confine",
+   "suite": "p14_confine",
+   "result": "KILLED",
+   "failed_checks": [
+    "CF0",
+    "CF1",
+    "CF2",
+    "CF3",
+    "CF4",
+    "CF5",
+    "CF6",
+    "CF7",
+    "CF8",
+    "CF9"
+   ]
+  },
+  {
+   "id": "J1",
+   "mutation": "any resource indicator accepted",
+   "group": "identity",
+   "suite": "p14_identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "ID3"
+   ]
+  },
+  {
+   "id": "J2",
+   "mutation": "ID-JAG for any authorization server",
+   "group": "identity",
+   "suite": "p14_identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "ID11"
+   ]
+  },
+  {
+   "id": "J3",
+   "mutation": "Biscuit not bound to the caller's key",
+   "group": "identity",
+   "suite": "p14_identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "ID4"
+   ]
+  },
+  {
+   "id": "J4",
+   "mutation": "Biscuit minted without configured rights",
+   "group": "identity",
+   "suite": "p14_identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "ID5"
+   ]
+  },
+  {
+   "id": "J5",
+   "mutation": "ID-JAG lifetime not capped",
+   "group": "identity",
+   "suite": "p14_identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "ID6",
+    "ID7",
+    "ID8"
+   ]
+  },
+  {
+   "id": "S1",
+   "mutation": "unpinned package runners not detected",
+   "group": "scanner",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC1"
+   ]
+  },
+  {
+   "id": "S2",
+   "mutation": "docker images without digest not detected",
+   "group": "scanner",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC1"
+   ]
+  },
+  {
+   "id": "S3",
+   "mutation": "plain-text secrets in MCP configs not detected",
+   "group": "scanner",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC2"
+   ]
+  },
+  {
+   "id": "S4",
+   "mutation": "remote MCP over plain HTTP not detected",
+   "group": "scanner",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC3"
+   ]
+  },
+  {
+   "id": "S5",
+   "mutation": "tool shadowing across servers not detected",
+   "group": "scanner",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC6"
+   ]
+  },
+  {
+   "id": "S6",
+   "mutation": "in-memory MCP pins not reported",
+   "group": "scanner",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC7"
+   ]
+  },
+  {
+   "id": "H1",
+   "mutation": "lint misses Sigkill without Override",
+   "group": "host_policy",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "TG3"
+   ]
+  },
+  {
+   "id": "H2",
+   "mutation": "relative paths accepted in host policy",
+   "group": "host_policy",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "TG4"
+   ]
+  },
+  {
+   "id": "Q1",
+   "mutation": "ML-DSA verify ignores the domain",
+   "group": "post_quantum",
+   "suite": "p14_components",
+   "result": "KILLED",
+   "failed_checks": [
+    "PQ3",
+    "PQ5"
+   ]
+  }
+ ]
+}

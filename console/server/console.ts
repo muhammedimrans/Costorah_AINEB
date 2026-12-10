@@ -24,6 +24,10 @@ export interface ConsoleConfig {
   gateways: Service[];
   idsvc?: Service;
   ra: Service[]; // revocation authority admin APIs (a cluster: every node; the leader answers)
+  /** the attack runner service (aineb-attack --serve) */
+  attack?: Service;
+  /** host agents (aineb-hostd), one per machine where people run AI agents */
+  hosts?: Service[];
   staticDir?: string;
   secureCookie: boolean;
   sessionIdleMs: number;
@@ -45,6 +49,7 @@ interface Session {
 
 const COOKIE = 'aineb_console';
 const MAX_BODY = 256 * 1024;
+const MAX_BUNDLE = 1024 * 1024; // a signed release bundle, base64
 
 function sha(s: string): Buffer {
   return createHash('sha256').update(s, 'utf8').digest();
@@ -75,6 +80,9 @@ export function configFromEnv(env = process.env): ConsoleConfig {
   if (new Set(gateways.map((g) => g.name)).size !== gateways.length) throw new Error('CONSOLE_GATEWAYS: names must be unique');
   const idsvc = env.CONSOLE_IDSVC ? svc(JSON.parse(env.CONSOLE_IDSVC), 0, 'idsvc') : undefined;
   const ra = (JSON.parse(env.CONSOLE_RA || '[]') as any[]).map((r, i) => svc(r, i, 'ra'));
+  const attack = env.CONSOLE_ATTACK ? svc(JSON.parse(env.CONSOLE_ATTACK), 0, 'attack') : undefined;
+  const hosts = (JSON.parse(env.CONSOLE_HOSTS || '[]') as any[]).map((h, i) => svc(h, i, 'host'));
+  if (new Set(hosts.map((h) => h.name)).size !== hosts.length) throw new Error('CONSOLE_HOSTS: names must be unique');
   const oidc = oidcFromEnv(env.CONSOLE_OIDC, env.CONSOLE_OIDC_ALLOW_HTTP === '1');
   const passwordMode = (env.CONSOLE_PASSWORD_MODE || (oidc ? 'emergency' : 'always')) as ConsoleConfig['passwordMode'];
   if (!['always', 'emergency', 'off'].includes(passwordMode)) throw new Error('CONSOLE_PASSWORD_MODE: always | emergency | off');
@@ -87,6 +95,8 @@ export function configFromEnv(env = process.env): ConsoleConfig {
     gateways,
     idsvc,
     ra,
+    attack,
+    hosts,
     staticDir: env.CONSOLE_STATIC_DIR || path.resolve('dist'),
     secureCookie: env.CONSOLE_SECURE_COOKIE === '1',
     sessionIdleMs: 30 * 60_000,
@@ -95,11 +105,21 @@ export function configFromEnv(env = process.env): ConsoleConfig {
 }
 
 // Which management-API calls the browser may make, per service. Everything else is refused here.
-const GW_READ = [/^\/v1\/(health|metrics|agents|people|blocks|config|checks)$/, /^\/v1\/events$/, /^\/v1\/approvals$/, /^\/v1\/approvals\/[0-9a-f]{24}$/];
+const GW_READ = [/^\/v1\/(health|metrics|agents|people|blocks|config|checks|releases)$/, /^\/v1\/events$/, /^\/v1\/approvals$/, /^\/v1\/approvals\/[0-9a-f]{24}$/, /^\/v1\/releases\/\d{1,9}$/];
 const GW_WRITE: Array<[string, RegExp]> = [
   ['POST', /^\/v1\/approvals\/[0-9a-f]{24}\/(approve|deny)$/],
   ['POST', /^\/v1\/sessions\/reset$/],
   ['POST', /^\/v1\/config\/validate$/],
+  ['POST', /^\/v1\/releases\/\d{1,9}\/rollback$/],
+  ['POST', /^\/v1\/releases\/signed$/],
+];
+const ATK_READ = [/^\/v1\/(health|runs)$/, /^\/v1\/runs\/\d{1,9}$/];
+const ATK_WRITE: Array<[string, RegExp]> = [['POST', /^\/v1\/run$/]];
+const HOST_READ = [/^\/v1\/(health|host|events)$/];
+const HOST_WRITE: Array<[string, RegExp]> = [
+  ['POST', /^\/v1\/scan$/],
+  ['POST', /^\/v1\/policy$/],
+  ['POST', /^\/v1\/processes\/\d{1,10}\/stop$/],
 ];
 const IDS_READ = [/^\/v1\/(health|grants|people|events|issuers)$/];
 const IDS_WRITE: Array<[string, RegExp]> = [
@@ -144,12 +164,12 @@ export function createConsole(cfg: ConsoleConfig) {
     return `${COOKIE}=${v}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${cfg.secureCookie ? '; Secure' : ''}`;
   }
 
-  async function body(req: IncomingMessage): Promise<any> {
+  async function body(req: IncomingMessage, max = MAX_BODY): Promise<any> {
     const chunks: Buffer[] = [];
     let n = 0;
     for await (const c of req) {
       n += (c as Buffer).length;
-      if (n > MAX_BODY) throw new Error('body too large');
+      if (n > max) throw new Error('body too large');
       chunks.push(c as Buffer);
     }
     if (n === 0) return null;
@@ -305,16 +325,18 @@ export function createConsole(cfg: ConsoleConfig) {
     let b: any = null;
     if (m !== 'GET') {
       try {
-        b = await body(req);
+        b = await body(req, /^\/api\/gw\/[^/]+\/v1\/releases\/signed$/.test(p) ? MAX_BUNDLE : MAX_BODY);
       } catch {
-        return send(res, 400, { error: 'bad_request' });
+        // the rest of an oversized body is not read: close the connection rather than leave it half-read
+        return send(res, 400, { error: 'bad_request', detail: 'the body is not JSON or is too large' }, { connection: 'close' });
       }
     }
+    const who = s[1].user;
 
     // ---- console-level calls
     if (p === '/api/me' && m === 'GET') {
       const se = s[1];
-      return send(res, 200, { role, user: se.user, via: se.via, emergency: se.via === 'password' && cfg.passwordMode === 'emergency', sso: !!oidc, gateways: cfg.gateways.map((g) => g.name), idsvc: !!cfg.idsvc, ra: cfg.ra.length > 0 });
+      return send(res, 200, { role, user: se.user, via: se.via, emergency: se.via === 'password' && cfg.passwordMode === 'emergency', sso: !!oidc, gateways: cfg.gateways.map((g) => g.name), idsvc: !!cfg.idsvc, ra: cfg.ra.length > 0, attack: !!cfg.attack, hosts: (cfg.hosts || []).map((h) => h.name) });
     }
     if (p.startsWith('/api/wizard/')) {
       const r = await wizard.handle(p, m, b, s[0]);
@@ -325,7 +347,9 @@ export function createConsole(cfg: ConsoleConfig) {
       const gws = await Promise.all(cfg.gateways.map(async (g) => ({ name: g.name, ...(await call(g, 'GET', '/v1/health')) })));
       const ids = cfg.idsvc ? await call(cfg.idsvc, 'GET', '/v1/health') : null;
       const ra = await Promise.all(cfg.ra.map(async (r) => ({ name: r.name, ...(await call(r, 'GET', '/status')) })));
-      return send(res, 200, { gateways: gws, idsvc: ids, ra });
+      const attack = cfg.attack ? await call(cfg.attack, 'GET', '/v1/health') : null;
+      const hosts = await Promise.all((cfg.hosts || []).map(async (h) => ({ name: h.name, ...(await call(h, 'GET', '/v1/health')) })));
+      return send(res, 200, { gateways: gws, idsvc: ids, ra, attack, hosts });
     }
     // blocks go to EVERY gateway (a block is per gateway); the answer says where it took effect
     if (p === '/api/blocks' && (m === 'POST' || m === 'DELETE')) {
@@ -354,7 +378,36 @@ export function createConsole(cfg: ConsoleConfig) {
       if (m === 'GET' && sub === '/v1/events/stream') return relay(res, g, sub + u.search, req);
       const allowed = m === 'GET' ? GW_READ.some((r) => r.test(sub)) : GW_WRITE.some(([mm, r]) => mm === m && r.test(sub));
       if (!allowed) return send(res, 404, { error: 'not_available_in_console' });
+      // who did it goes into the release record (the gateway itself only knows "the console's admin token")
+      if (/\/rollback$/.test(sub)) b = { ...(b || {}), note: `${String(b?.note || '').slice(0, 300) || 'rollback'} (console: ${who})` };
+      if (/\/rollback$|\/releases\/signed$/.test(sub)) log('release_change', { gateway: g.name, call: sub, user: who });
       const r = await call(g, m, sub + (m === 'GET' ? u.search : ''), m === 'GET' ? undefined : b);
+      return send(res, r.status, r.body);
+    }
+    // ---- the attack runner and the host agents, allowlisted
+    if (p.startsWith('/api/attack/')) {
+      if (!cfg.attack) return send(res, 501, { error: 'no_attack_runner' });
+      const sub = p.slice('/api/attack'.length);
+      const allowed = m === 'GET' ? ATK_READ.some((r) => r.test(sub)) : ATK_WRITE.some(([mm, r]) => mm === m && r.test(sub));
+      if (!allowed) return send(res, 404, { error: 'not_available_in_console' });
+      if (m !== 'GET') log('attack_run', { user: who });
+      const r = await call(cfg.attack, m, sub, m === 'GET' ? undefined : {});
+      return send(res, r.status, r.body);
+    }
+    const hm = /^\/api\/hosts\/([^/]+)(\/.*)$/.exec(p);
+    if (hm) {
+      const h = (cfg.hosts || []).find((x) => x.name === decodeURIComponent(hm[1]));
+      if (!h) return send(res, 404, { error: 'no_such_host' });
+      const sub = hm[2];
+      const allowed = m === 'GET' ? HOST_READ.some((r) => r.test(sub)) : HOST_WRITE.some(([mm, r]) => mm === m && r.test(sub));
+      if (!allowed) return send(res, 404, { error: 'not_available_in_console' });
+      if (/\/stop$/.test(sub)) {
+        const reason = String(b?.reason || '').trim().slice(0, 400);
+        if (!reason) return send(res, 400, { error: 'bad_request', detail: 'give a reason' });
+        b = { force: b?.force === true, reason: `${reason} (console: ${who})` };
+        log('process_stop', { host: h.name, call: sub, user: who });
+      }
+      const r = await call(h, m, sub + (m === 'GET' ? u.search : ''), m === 'GET' ? undefined : b || {});
       return send(res, r.status, r.body);
     }
     const im = /^\/api\/ids(\/.*)$/.exec(p);

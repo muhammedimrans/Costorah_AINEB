@@ -37,6 +37,8 @@ export interface Me {
   gateways: string[];
   idsvc: boolean;
   ra: boolean;
+  attack: boolean;
+  hosts: string[];
 }
 
 export interface Ev {

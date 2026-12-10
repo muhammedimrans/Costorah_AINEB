@@ -33,6 +33,8 @@ pub mod canary;
 pub mod engine;
 pub mod mgmt;
 pub mod idmgmt;
+pub mod attackd;
+pub mod hostd;
 pub mod hostpolicy;
 pub mod ra_cluster;
 pub mod revocation;

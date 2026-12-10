@@ -8,7 +8,7 @@ interface Step {
   note?: string;
 }
 
-// From phase14/aineb-token.zip README.md, gateway.example.json and the binaries' usage text.
+// From phase17/aineb-token.zip README.md, gateway.example.json and the binaries' usage text.
 const STEPS: Step[] = [
   {
     title: 'Build the binaries',
@@ -31,7 +31,8 @@ const STEPS: Step[] = [
   {
     title: 'Start the identity service',
     why: 'It trusts your OIDC issuers (Entra ID, Okta) and your SPIFFE trust domain, and holds the grants saying which human may delegate to which agent.',
-    cmd: 'aineb-idsvc /etc/aineb/idsvc.json\n# human_issuers: [{ name: "entra", issuer, audience, algs: ["RS256"], keys, subject_claim, required_scope: "agent.delegate" }]\n# spiffe: { trust_domain: "acme.example", audience, bundle }\n# grants: [{ issuer, subject, agent, tenant, policy_class, net_class, risk }]',
+    cmd: 'aineb-idsvc /etc/aineb/idsvc.json\n# human_issuers: [{ name: "entra", issuer, audience, algs: ["RS256"], keys, subject_claim, required_scope: "agent.delegate" }]\n# spiffe: { trust_domain: "acme.example", audience, bundle }\n# grants: [{ issuer, subject, agent, tenant, policy_class, net_class, risk }]\n# lifecycle.ssf: { transmitters: [{ issuer, audience, keys, human_issuer: "entra" }], push_token_file, ra_admin, state_dir }',
+    note: 'With lifecycle.ssf, register https://<idsvc>/ssf/events as the push endpoint on your identity provider: disabled accounts and ended sessions then revoke live agent credentials.',
   },
   {
     title: 'Run Redis and the WAF next to the gateways',
@@ -41,7 +42,7 @@ const STEPS: Step[] = [
   {
     title: 'Configure and start the gateway',
     why: 'Routes are default deny. Each route declares its effect (read, write, money), its taint labels and its WAF mode.',
-    cmd: 'cp gateway.example.json gateway.json\n# service_keys, revocation.ra_addrs + stale_ms (<= 5000), nonce_store: redis,\n# tls (kx: hybrid_preferred), waf: { addr, default_mode: "monitor" }, routes\n# route_policies: { "/mcp": { mcp: { tools: { read_file: { args: ... } } }, dlp: "block" } }\n# txn, pdp (cedar | authzen), delegation, tlog: { log_url, witnesses }\naineb-gateway gateway.json',
+    cmd: 'cp gateway.example.json gateway.json\n# service_keys, revocation.ra_addrs + stale_ms (<= 5000), nonce_store: redis,\n# tls (kx: hybrid_preferred), waf: { addr, default_mode: "monitor" }, routes\n# route_policies: { "/mcp": { mcp: { tools: { read_file: { args: ... } } }, dlp: "block" } }\n# txn, pdp (cedar | authzen), delegation, tlog: { log_url, witnesses }\n# classifier: { mode: "http", url: "http://127.0.0.1:8098/classify", model_sha256 }\n# platform: { issuers: [{ issuer, audience, dpop: "required", agents: { <client id>: { agent, sponsor, tools } } }] }\n#   and allow_tiers: ["dpop"] on each route platform agents may use\naineb-clf serve --model models/injection-clf-v1.bin --sha256 <model hash> --listen 127.0.0.1:8098 &\naineb-gateway gateway.json',
   },
   {
     title: 'Confine the agents',
@@ -53,6 +54,12 @@ const STEPS: Step[] = [
     title: 'Check every change before it ships',
     why: 'The scanner finds the six silent fail-opens in Envoy, APISIX, Istio and AINEB configs; releases are signed and switched atomically with automatic rollback.',
     cmd: 'aineb-scan check --sarif --strict ./config > scan.sarif\naineb-deploy sign --sk release.sk --dir bundle --version 42\naineb-deploy apply --pubkey <hex> --root /etc/envoy/rds --bundle bundle --health "curl -fs localhost:9901/ready"',
+  },
+  {
+    title: 'Find the agents that go around it',
+    why: 'AINEB only governs traffic sent to it. Discovery looks for agents talking straight to LLM APIs and for MCP servers configured outside the gateway, then joins that with your agent registry.',
+    cmd: 'aineb-discover flows --format zeek --input conn.log --dns dns.log --ssl ssl.log --gateway 10.0.0.5 --out flows.json\naineb-discover host --gateway 10.0.0.5:8443 --out host.json   # on each agent host (root sees every namespace)\naineb-discover configs --root /home --gateway-host gw.acme.example\naineb-discover inventory --registry entra-agents.json --seen seen.json --flows flows.json --host host.json',
+    note: 'Exit status 3 means findings. seen.json comes from GET /agents/seen on the gateway admin port.',
   },
   {
     title: 'Attack your own staging, all the time',

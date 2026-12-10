@@ -183,7 +183,7 @@ export const MarketStrategyView: React.FC<MarketStrategyViewProps> = ({
         <div className="border border-slate-800 bg-slate-900/40 rounded-lg p-5">
           <div className="text-xs text-slate-400">Silent Fail-Opens &amp; Revocation Bound</div>
           <div className="text-2xl font-bold text-slate-50 font-mono tabular-nums mt-1">
-            6 Found <span className="text-sm font-normal text-slate-400">/ 3.9 ms revoke p50</span>
+            6 Found <span className="text-sm font-normal text-slate-400">/ about 4 ms revoke p50</span>
           </div>
           <div className="text-xs text-amber-400 font-mono tabular-nums mt-2">
             24/24 Phase 7 attacks blocked (0 leak)
@@ -206,7 +206,7 @@ export const MarketStrategyView: React.FC<MarketStrategyViewProps> = ({
             </p>
             <p className="text-xs text-slate-400 mt-2 leading-relaxed">
               <span className="text-emerald-300">Built and tested</span>: code and tests are in{' '}
-              <code className="text-slate-300">phase14/aineb-token.zip</code> and{' '}
+              <code className="text-slate-300">phase17/aineb-token.zip</code> and{' '}
               <code className="text-slate-300">evidence/reproduce.sh</code> re-runs them.{' '}
               <span className="text-amber-300">Lab only</span>: measured once in a research script or on one lab VM.{' '}
               <span className="text-slate-300">Planned</span>: not built yet. Everything was measured on one host over

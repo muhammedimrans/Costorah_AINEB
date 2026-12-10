@@ -1,4 +1,4 @@
-// Traffic-flow model of the AINEB reference implementation (phase14/aineb-token.zip).
+// Traffic-flow model of the AINEB reference implementation (phase17/aineb-token.zip).
 // Every step names the real code that handles it, the real header or message on the wire, and the real outcome.
 
 export type NodeId =
@@ -382,7 +382,7 @@ export const SCENARIOS: Scenario[] = [
         to: 'agent',
         title: 'Open connection closed',
         protocol: 'TCP reset',
-        detail: 'Every connection bound to that human is shut down. Measured: 6,000 of 6,000 victim connections closed, p50 3.9 ms after the revoke, 200 of 200 bystanders untouched.',
+        detail: 'Every connection bound to that human is shut down. Measured: 6,000 of 6,000 victim connections closed, p50 3.9-4.2 ms after the revoke (across runs), 200 of 200 bystanders untouched.',
         status: 'deny',
         stage: 'bind',
       },

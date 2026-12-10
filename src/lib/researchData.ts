@@ -444,11 +444,74 @@ export const PHASE_SUMMARIES: PhaseAnalysisSummary[] = [
       'The gateway now understands agent protocols (MCP), not only HTTP, and no single host or key can forge revocation or rewrite history unnoticed. Remaining for production: Rekor v2 and outside witnesses, Tetragon on real hosts, the threshold authority across hosts, real Entra/Okta ID-JAG and AuthZEN engines, held-out injection data.',
     files: ['/phase14/README.md', '/phase14/UPDATE_phase14_recommended_features.md', '/phase14/phase14_gateway_results.json', '/phase14/phase14_threshold_results.json', '/phase14/phase14_compat_results.json', '/evidence/LAB_STEP.md'],
   },
+  {
+    phaseId: 'Phase 15',
+    title: 'Identity Lifecycle Sync and Agent Discovery',
+    date: '2026-12-10',
+    coreQuestion:
+      'Can AINEB react when the identity provider disables a person or ends their sessions, and can it find agents that do not go through it at all?',
+    headlineVerdict:
+      'BUILT AND TESTED with our own Shared Signals transmitter and stand-in tenants: identity-provider events revoke live credentials within milliseconds and survive outages, and discovery finds agents talking straight to LLM APIs in network logs, on hosts across network namespaces, and in MCP client configs. Not yet run against a live Entra, Okta or Google transmitter.',
+    keyMetrics: [
+      'OpenID Shared Signals (CAEP / RISC, push RFC 8935 and poll RFC 8936): 26 of 26 checks',
+      'Session revoked: open connection closed; account disabled: AINEB token, Biscuit and a delegated sub-agent all refused; purge revokes the human',
+      '233 token exchanges raced an account-disabled event: every token issued ends up refused',
+      'Revocations queue on disk: an authority outage plus an identity-service restart lose nothing',
+      'Discovery: 23 of 23; a live /proc sensor named the bypassing process inside another network namespace; look-alike domains not matched',
+    ],
+    whatWasFalsified:
+      'Falsified the assumption that refusing new exchanges is enough when an account is disabled: tokens issued seconds earlier stay valid for their whole lifetime unless the identity service also records and revokes them. Every issued credential is now recorded, and recording shares a lock with suspension.',
+    productImplication:
+      'AINEB now follows the identity provider instead of waiting for tokens to expire, and it can show which agents are outside its control. It still does not replace a discovery platform: it sees only the logs, hosts and configs it is given.',
+    files: ['/phase15/README.md', '/phase15/UPDATE_phase15_lifecycle_and_discovery.md', '/phase15/phase15_lifecycle_results.json', '/phase15/phase15_discovery_results.json', '/evidence/LAB_STEP.md'],
+  },
+  {
+    phaseId: 'Phase 16',
+    title: 'Held-Out Injection Evaluation, a Trained Classifier, and SaaS Platform Agents',
+    date: '2026-12-10',
+    coreQuestion:
+      'How well does injection detection do on data it was not written against, and can agents that live inside Copilot Studio, Agentforce or Foundry be governed without an AINEB client?',
+    headlineVerdict:
+      'BUILT AND TESTED. On held-out InjecAgent and BIPIA a small trained classifier adds real coverage on code tasks (68% against 4% for the rules) at 1 false positive in 1,241 benign texts, but plain instructions hidden in data are still caught under 1% to 8% of the time. Platform agents are admitted in DPoP or bearer trust tiers with an accountable human and tighter defaults.',
+    keyMetrics: [
+      'Held-out test set: 2,308 injections and 1,241 benign texts from InjecAgent and BIPIA, none in training',
+      'Classifier: SHA-256-pinned, retrained byte for byte from the corpus; a sidecar that is down, slow or wrong marks responses unchecked and taints the session',
+      'Platform agents: 19 of 19; every DPoP forgery (other URL, method, token, key, stale or replayed proof) refused',
+      'Platform sessions start tainted, so money and irreversible actions need a human approval',
+    ],
+    whatWasFalsified:
+      'Falsified the 48-of-60 detection figure as a measure of real coverage: on held-out data the rules caught 0% of plain injected instructions, and the "100%" on InjecAgent\'s enhanced variant only reflects a phrase that was in the templates the rules were written against.',
+    productImplication:
+      'Detection helps but is not the control. Taint plus human approval on consequential actions is what holds when detection misses. SaaS agents can now use AINEB as their policy and evidence layer without changing the platform.',
+    files: ['/phase16/README.md', '/phase16/UPDATE_phase16_inspection_and_platform_agents.md', '/phase16/phase16_inspection_results.json', '/phase16/phase16_platform_results.json', '/evidence/LAB_STEP.md'],
+  },
+  {
+    phaseId: 'Phase 17',
+    title: 'Emulated Multi-Host Lab, Rolling Upgrade, Soak and Fuzzing',
+    date: '2026-12-10',
+    coreQuestion:
+      'Does AINEB still hold when its parts run as separate hosts with real network delay, partitions, a rolling upgrade under attack and a sustained soak, and do its parsers survive hostile input?',
+    headlineVerdict:
+      'BUILT AND TESTED in emulation: seven hosts in network namespaces on one VM, real binaries, 10 and 50 ms link delay and real packet-drop partitions. All 14 scenarios pass, fuzzing found no crash and no forged credential, and the soak found one real bug (audit export after a restart), now fixed. Separate machines, a WAN, a days-long soak and an outside penetration test remain lab-only.',
+    keyMetrics: [
+      'Revocation to both gateways\' open connections closed: p50 103 ms at 10 ms links, 399 ms at 50 ms links',
+      'Leader cut off: new leader in 1.4 s; the old leader steps down and cannot commit',
+      'Rolling upgrade from phase 14 binaries under load with the live attacker: 0 failed requests, 0 alerts',
+      '300 s soak: 25,182 requests, 0 failed, 30 of 30 revocations enforced, 0 attacker alerts',
+      'Fuzzing: 12 parsers and verifiers, 200,000 inputs each, no panic and no forged token accepted',
+      'Mutation testing: 57 phase 15-17 mutants, 56 caught (the survivor is an equivalent duplicate check); first-pass survivors led to two new checks and a fix to the classifier sidecar deadline',
+    ],
+    whatWasFalsified:
+      'Falsified the assumption that the audit export was correct after restarts: each gateway process starts a new chain, and the export mixed in checkpoints signed over an earlier chain, so an intact log failed verification. The single-process tests could not show it; the soak did.',
+    productImplication:
+      'The single-process and loopback shortcuts are gone from the evidence. What the numbers now show is protocol cost under delay, not machine capacity: real machines, real tenants and an outside penetration test are the remaining step to production.',
+    files: ['/phase17/README.md', '/phase17/UPDATE_phase17_multihost_lab_and_fuzzing.md', '/phase17/phase17_multihost_results.json', '/phase17/phase17_fuzz_results.json', '/evidence/LAB_STEP.md'],
+  },
 ];
 
 /**
  * How far each capability really is. Kept deliberately strict:
- * - BUILT_AND_TESTED: code and tests are in phase14/aineb-token.zip and `evidence/reproduce.sh` re-runs them.
+ * - BUILT_AND_TESTED: code and tests are in phase17/aineb-token.zip and `evidence/reproduce.sh` re-runs them.
  * - LAB_ONLY: measured once in a research script or on one lab VM; not part of the product code, or needs root.
  * - PLANNED: not built yet. Nothing has been measured.
  */
@@ -544,7 +607,22 @@ export const UNIFIED_PRODUCT_PILLARS: ProductPillar[] = [
         evidence: 'phase14_identity_results.json',
       },
       {
-        text: 'Threshold authority across several hosts, and ID-JAG with a real Entra or Okta tenant',
+        text: 'Identity lifecycle sync: identity-provider events (OpenID Shared Signals: CAEP and RISC, push and poll) revoke live credentials, suspend and purge humans; durable retry queue; late events cannot undo newer ones',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase15_lifecycle_results.json',
+      },
+      {
+        text: 'SaaS platform agents (Copilot Studio, Agentforce, Foundry-shaped OAuth tokens): DPoP and bearer trust tiers, an accountable human, sessions that start tainted, forced DLP, per-agent tools and rate',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase16_platform_results.json',
+      },
+      {
+        text: 'Threshold authority, gateways, Redis and identity service as seven emulated hosts with 10 and 50 ms link delay and real partitions; rolling upgrade from phase 14 under attack; 300 s soak',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase17_multihost_results.json',
+      },
+      {
+        text: 'Separate machines over a real network; ID-JAG, Shared Signals and platform agents with real Entra, Okta, Copilot Studio and Agentforce tenants',
         status: 'LAB_ONLY',
         evidence: 'not run yet (final lab step)',
       },
@@ -621,7 +699,12 @@ export const UNIFIED_PRODUCT_PILLARS: ProductPillar[] = [
         evidence: 'phase14_confine_results.json',
       },
       {
-        text: 'Rekor v2 and outside witnesses; AuthZEN against OPA, Cerbos or Topaz; PromptGuard-class classifier on held-out data',
+        text: 'Trained injection classifier (in-process or sidecar), pinned by SHA-256, failing to taint; evaluated on held-out InjecAgent and BIPIA: 1 false positive in 1,241 benign, BIPIA code 68%, plain hidden instructions under 1% to 8%',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase16_inspection_results.json',
+      },
+      {
+        text: 'Rekor v2 and outside witnesses; AuthZEN against OPA, Cerbos or Topaz; PromptGuard 2 or a vendor classifier behind the sidecar',
         status: 'LAB_ONLY',
         evidence: 'not run yet (final lab step)',
       },
@@ -638,7 +721,7 @@ export const UNIFIED_PRODUCT_PILLARS: ProductPillar[] = [
       'Platform engineering teams deploying Envoy, Istio, APISIX, or Cilium for AI agents unknowingly ship fatal fail-opens (missing clear_route_cache, in-place RDS writes, non-hashable filter state, agent-held signing keys).',
     capabilities: [
       {
-        text: '24-attack token regression suite plus 223 deliberate code breakages (222 caught, 1 harmless duplicate check) to prove the tests can fail; phase 14 adds 102 more (102 caught)',
+        text: '24-attack token regression suite plus 223 deliberate code breakages (222 caught, 1 harmless duplicate check) to prove the tests can fail; phase 14 adds 102 more (102 caught); phases 15-17 add 57 more (56 caught; the survivor is an equivalent duplicate check)',
         status: 'BUILT_AND_TESTED',
         evidence: 'mutation_testing.json',
       },
@@ -676,6 +759,16 @@ export const UNIFIED_PRODUCT_PILLARS: ProductPillar[] = [
         text: 'Tetragon TracingPolicy generator and linter for agent hosts',
         status: 'BUILT_AND_TESTED',
         evidence: 'phase14_components_results.json',
+      },
+      {
+        text: 'aineb-discover: agents that bypass the gateway, found in Zeek and VPC flow logs, by a /proc sensor across network namespaces, and in the MCP configs of 10 clients; inventory joined with Entra or Okta agent registries',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase15_discovery_results.json',
+      },
+      {
+        text: 'Deterministic fuzzing of 12 parsers and verifiers, 200,000 inputs each: no panic, no forged credential accepted',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase17_fuzz_results.json',
       },
       {
         text: 'Tetragon policies enforced on real agent hosts',

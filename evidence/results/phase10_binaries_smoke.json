@@ -14,7 +14,7 @@
     {
       "check": "upstream saw the attribution headers and no credentials",
       "ok": true,
-      "observed": "[('/api/ping', {'Host': '127.0.0.1:55335', 'X-Aineb-Agent': 'agent-a', 'X-Aineb-Human': 'alice@acme', 'X-Aineb-Session': '9b632f5959b88b34'})]"
+      "observed": "[('/api/ping', {'Host': '127.0.0.1:57251', 'X-Aineb-Agent': 'agent-a', 'X-Aineb-Human': 'alice@acme', 'X-Aineb-Session': 'e8a9415e2bdc0367'})]"
     },
     {
       "check": "unknown route is refused (404, default deny)",

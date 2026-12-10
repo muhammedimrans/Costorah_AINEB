@@ -1,0 +1,127 @@
+{
+  "suite": "phase14_compat",
+  "total": 17,
+  "passed": 17,
+  "skipped": 0,
+  "checks": [
+    {
+      "group": "config",
+      "id": "CC1",
+      "label": "the phase 13 example gateway config parses unchanged",
+      "pass": true,
+      "observed": "None"
+    },
+    {
+      "group": "config",
+      "id": "CC2",
+      "label": "phase 13's own copy of the example parses with phase 14 code",
+      "pass": true,
+      "observed": "\"p13src/gateway.example.json\""
+    },
+    {
+      "group": "threshold-vs-p13-gateway",
+      "id": "CT1",
+      "label": "phase 13 gateway binary accepts FROST threshold heartbeats (healthy) and serves",
+      "pass": true,
+      "observed": "(true, 200)"
+    },
+    {
+      "group": "threshold-vs-p13-gateway",
+      "id": "CT2",
+      "label": "threshold-signed revocation applied by the phase 13 gateway; other agents unaffected",
+      "pass": true,
+      "observed": "(Ok(3), true, 200)"
+    },
+    {
+      "group": "threshold-vs-p13-gateway",
+      "id": "CT3",
+      "label": "phase 13 gateway still healthy after entries of a kind it was never told about",
+      "pass": true,
+      "observed": "200"
+    },
+    {
+      "group": "rolling-ra-upgrade",
+      "id": "CR0",
+      "label": "phase 13 RA node process started (admin port answers)",
+      "pass": true,
+      "observed": "39991"
+    },
+    {
+      "group": "rolling-ra-upgrade",
+      "id": "CR1",
+      "label": "two phase 14 nodes and one phase 13 node form one Raft cluster; a phase 14 gateway follows it",
+      "pass": true,
+      "observed": "(true, true, [(1, \"Follower\", Some(2)), (2, \"Leader\", Some(2))])"
+    },
+    {
+      "group": "rolling-ra-upgrade",
+      "id": "CR2",
+      "label": "revocation committed by the mixed cluster and applied",
+      "pass": true,
+      "observed": "(200, true, true)"
+    },
+    {
+      "group": "rolling-ra-upgrade",
+      "id": "CR1b",
+      "label": "the phase 13 node holds the same replicated log (it is a real member, not idle)",
+      "pass": true,
+      "observed": "Object {\"commit\": Number(1), \"leader\": Number(2), \"log_len\": Number(2), \"node\": Number(3), \"ready\": Bool(false), \"role\": String(\"follower\"), \"term\": Number(1)}"
+    },
+    {
+      "group": "rolling-ra-upgrade",
+      "id": "CR3",
+      "label": "phase 14 leader crashes: the cluster (one phase 14 + one phase 13 node) re-elects; gateway live",
+      "pass": true,
+      "observed": "(true, true, Object {\"commit\": Number(1), \"leader\": Number(1), \"log_len\": Number(3), \"node\": Number(3), \"ready\": Bool(false), \"role\": String(\"follower\"), \"term\": Number(2)}, [(1, \"Leader\", Some(1), 2, 3), (2, \"Leader\", Some(2), 1, 2)])"
+    },
+    {
+      "group": "mixed-replicas",
+      "id": "CM1",
+      "label": "a request accepted by the phase 14 replica is a replay at the phase 13 replica, and the other way round",
+      "pass": true,
+      "observed": "(200, 401, 200, 401)"
+    },
+    {
+      "group": "old-clients",
+      "id": "CO1",
+      "label": "phase 14 gateway binary starts from a phase 13 config file",
+      "pass": true,
+      "observed": "36233"
+    },
+    {
+      "group": "old-clients",
+      "id": "CO2",
+      "label": "token minted by the phase 13 tool accepted by the phase 14 gateway",
+      "pass": true,
+      "observed": "200"
+    },
+    {
+      "group": "old-clients",
+      "id": "CO3",
+      "label": "the phase 13 attacker binary against a phase 14 gateway: control ok, every attack denied",
+      "pass": true,
+      "observed": "(Some(0), Number(27), Number(0))"
+    },
+    {
+      "group": "same-behaviour",
+      "id": "CS1",
+      "label": "same phase 13 config, same requests: phase 13 and phase 14 gateways answer identically (200, 404, 401, 401, 401)",
+      "pass": true,
+      "observed": "([200, 404, 401, 401, 401], [200, 404, 401, 401, 401])"
+    },
+    {
+      "group": "same-behaviour",
+      "id": "CS2",
+      "label": "audit logs of BOTH versions verify with phase 14 audit code (format unchanged)",
+      "pass": true,
+      "observed": "(true, true)"
+    },
+    {
+      "group": "txn-migration",
+      "id": "CX1",
+      "label": "legacy_headers: true sends BOTH the old X-Aineb-* headers and the signed Txn-Token (upstreams migrate one by one)",
+      "pass": true,
+      "observed": "200"
+    }
+  ]
+}

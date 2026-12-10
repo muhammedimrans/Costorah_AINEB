@@ -1,245 +1,245 @@
 {
+  "suite": "WAF: OWASP Coraza v3.3.3 + OWASP CRS v4 (coraza-coreruleset v4.24.0) sidecar behind the gateway, per-route off / monitor / enforce, fail closed",
+  "environment": {
+    "note": "one host, loopback; CRS paranoia level 1, inbound anomaly threshold 5; the attack and benign sets are small hand-picked samples, not a false-positive study"
+  },
+  "summary": {
+    "total": 30,
+    "failed": 0,
+    "skipped": false,
+    "by_group": [
+      {
+        "group": "config",
+        "checks": 6,
+        "failed": 0
+      },
+      {
+        "group": "fail-closed",
+        "checks": 8,
+        "failed": 0
+      },
+      {
+        "group": "crs",
+        "checks": 12,
+        "failed": 0
+      },
+      {
+        "group": "rollout",
+        "checks": 4,
+        "failed": 0
+      }
+    ]
+  },
   "checks": [
     {
       "group": "config",
       "id": "C1",
       "label": "a route set to enforce with no waf section: the gateway refuses to start (it would run uninspected)",
-      "observed": "Some(\"route /enf: waf mode enforce but no waf section configured\")",
-      "ok": true
+      "ok": true,
+      "observed": "Some(\"route /enf: waf mode enforce but no waf section configured\")"
     },
     {
       "group": "config",
       "id": "C2",
       "label": "same for monitor",
-      "observed": "Some(\"route /enf: waf mode monitor but no waf section configured\")",
-      "ok": true
+      "ok": true,
+      "observed": "Some(\"route /enf: waf mode monitor but no waf section configured\")"
     },
     {
       "group": "config",
       "id": "C3",
       "label": "unknown mode ('block') refused at start",
-      "observed": "Some(\"route /enf: unknown waf mode block\")",
-      "ok": true
+      "ok": true,
+      "observed": "Some(\"route /enf: unknown waf mode block\")"
     },
     {
       "group": "config",
       "id": "C4",
       "label": "WAF address that is not loopback refused (the sidecar API has no authentication)",
-      "observed": "Some(\"waf.addr must be loopback: the sidecar API has no authentication\")",
-      "ok": true
+      "ok": true,
+      "observed": "Some(\"waf.addr must be loopback: the sidecar API has no authentication\")"
     },
     {
       "group": "config",
       "id": "C5",
       "label": "default_mode enforce applies to routes with no mode (and fails closed: nothing listens on :9)",
-      "observed": "None",
-      "ok": true
+      "ok": true,
+      "observed": "None"
     },
     {
       "group": "config",
       "id": "C6",
       "label": "no waf section and no route asks for one: starts as before (WAF off)",
-      "observed": "None",
-      "ok": true
+      "ok": true,
+      "observed": "None"
     },
     {
       "group": "fail-closed",
       "id": "F1",
       "label": "the WAF gets method, URI, headers and body, but never the token, proof of possession or approval headers",
-      "observed": "(200, [\"host\", \"connection\", \"content-length\", \"user-agent\", \"accept\", \"content-type\", \"cookie\"])",
-      "ok": true
+      "ok": true,
+      "observed": "(200, [\"host\", \"connection\", \"content-length\", \"user-agent\", \"accept\", \"content-type\", \"cookie\"])"
     },
     {
       "group": "fail-closed",
       "id": "F2",
       "label": "enforce, WAF answers HTTP 500: 503 waf_unavailable, nothing forwarded, answered within 1 s",
-      "observed": "(503, 0, \"5 ms\")",
-      "ok": true
+      "ok": true,
+      "observed": "(503, 0, \"2 ms\")"
     },
     {
       "group": "fail-closed",
       "id": "F6",
       "label": "monitor, WAF broken: the request is forwarded (monitor never blocks) and counted as a WAF error",
-      "observed": "(200, 2)",
-      "ok": true
+      "ok": true,
+      "observed": "(200, 2)"
     },
     {
       "group": "fail-closed",
       "id": "F3",
       "label": "enforce, WAF answers 200 without a verdict: 503 waf_unavailable, nothing forwarded, answered within 1 s",
-      "observed": "(503, 0, \"4 ms\")",
-      "ok": true
+      "ok": true,
+      "observed": "(503, 0, \"3 ms\")"
     },
     {
       "group": "fail-closed",
       "id": "F4",
       "label": "enforce, WAF answers after 2 s (timeout 300 ms): 503 waf_unavailable, nothing forwarded, answered within 1 s",
-      "observed": "(503, 0, \"305 ms\")",
-      "ok": true
+      "ok": true,
+      "observed": "(503, 0, \"307 ms\")"
     },
     {
       "group": "fail-closed",
       "id": "F5",
       "label": "enforce, WAF drips one byte every 100 ms: 503 waf_unavailable, nothing forwarded, answered within 1 s",
-      "observed": "(503, 0, \"305 ms\")",
-      "ok": true
+      "ok": true,
+      "observed": "(503, 0, \"303 ms\")"
     },
     {
       "group": "fail-closed",
       "id": "F7",
       "label": "enforce, WAF not running: 503, not an allow",
-      "observed": "503",
-      "ok": true
+      "ok": true,
+      "observed": "503"
     },
     {
       "group": "fail-closed",
       "id": "F8",
       "label": "real sidecar killed mid-run: the next enforce request gets 503",
-      "observed": "(200, 503)",
-      "ok": true
+      "ok": true,
+      "observed": "(200, 503)"
     },
     {
       "group": "crs",
       "id": "W1",
       "label": "9 ordinary agent API requests (JSON bodies, an apostrophe, the word 'select') pass the enforcing WAF and reach the upstream",
-      "observed": "[]",
-      "ok": true
+      "ok": true,
+      "observed": "[]"
     },
     {
       "group": "crs",
       "id": "W2",
       "label": "enforce: SQL injection in the query string blocked with 403 before the upstream",
-      "observed": "(403, Number(949110))",
-      "ok": true
+      "ok": true,
+      "observed": "(403, Number(949110))"
     },
     {
       "group": "crs",
       "id": "W3",
       "label": "enforce: XSS in a JSON body blocked with 403 before the upstream",
-      "observed": "(403, Number(949110))",
-      "ok": true
+      "ok": true,
+      "observed": "(403, Number(949110))"
     },
     {
       "group": "crs",
       "id": "W4",
       "label": "enforce: command injection (;cat /etc/passwd) blocked with 403 before the upstream",
-      "observed": "(403, Number(949110))",
-      "ok": true
+      "ok": true,
+      "observed": "(403, Number(949110))"
     },
     {
       "group": "crs",
       "id": "W5",
       "label": "enforce: path traversal in a parameter blocked with 403 before the upstream",
-      "observed": "(403, Number(949110))",
-      "ok": true
+      "ok": true,
+      "observed": "(403, Number(949110))"
     },
     {
       "group": "crs",
       "id": "W6",
       "label": "enforce: Log4Shell JNDI lookup in a header blocked with 403 before the upstream",
-      "observed": "(403, Number(949110))",
-      "ok": true
+      "ok": true,
+      "observed": "(403, Number(949110))"
     },
     {
       "group": "crs",
       "id": "W7",
       "label": "monitor: the same SQL injection is forwarded, counted as would-block and audited",
-      "observed": "(200, (12, 0), (13, 1))",
-      "ok": true
+      "ok": true,
+      "observed": "(200, (12, 0), (13, 1))"
     },
     {
       "group": "crs",
       "id": "W8",
       "label": "route with no mode uses waf.default_mode (monitor here)",
-      "observed": "200",
-      "ok": true
+      "ok": true,
+      "observed": "200"
     },
     {
       "group": "crs",
       "id": "W9",
       "label": "off: the WAF is not asked at all",
-      "observed": "200",
-      "ok": true
+      "ok": true,
+      "observed": "200"
     },
     {
       "group": "crs",
       "id": "W10",
       "label": "unauthenticated SQL injection: 401 from the gateway, the WAF is never asked",
-      "observed": "\"HTTP/1.1 401 Unauthorized\"",
-      "ok": true
+      "ok": true,
+      "observed": "\"HTTP/1.1 401 Unauthorized\""
     },
     {
       "group": "crs",
       "id": "W11",
       "label": "every enforce block is in the signed audit log with its CRS rule id",
-      "observed": "5",
-      "ok": true
+      "ok": true,
+      "observed": "5"
     },
     {
       "group": "crs",
       "id": "W12",
       "label": "measured: end-to-end request time through gateway + WAF on loopback (p50 of the benign set, ms)",
-      "observed": "\"6.1 ms\"",
-      "ok": true
+      "ok": true,
+      "observed": "\"4.2 ms\""
     },
     {
       "group": "rollout",
       "id": "R1",
       "label": "stage 1 (monitor): the SQL tool still works, and the false positive shows up as would_block:<rule> in the audit log",
-      "observed": "(200, [\"would_block:949110\"])",
-      "ok": true
+      "ok": true,
+      "observed": "(200, [\"would_block:949110\"])"
     },
     {
       "group": "rollout",
       "id": "R2",
       "label": "stage 2 (enforce + exclusion for that route): the SQL tool passes",
-      "observed": "(200, Object {\"ok\": Bool(true)})",
-      "ok": true
+      "ok": true,
+      "observed": "(200, Object {\"ok\": Bool(true)})"
     },
     {
       "group": "rollout",
       "id": "R3",
       "label": "the exclusion is scoped: SQL injection on other routes is still blocked",
-      "observed": "403",
-      "ok": true
+      "ok": true,
+      "observed": "403"
     },
     {
       "group": "rollout",
       "id": "R4",
       "label": "the exclusion removes one rule only: XSS sent to the SQL tool is still blocked",
-      "observed": "403",
-      "ok": true
+      "ok": true,
+      "observed": "403"
     }
-  ],
-  "environment": {
-    "note": "one host, loopback; CRS paranoia level 1, inbound anomaly threshold 5; the attack and benign sets are small hand-picked samples, not a false-positive study"
-  },
-  "suite": "WAF: OWASP Coraza v3.3.3 + OWASP CRS v4 (coraza-coreruleset v4.24.0) sidecar behind the gateway, per-route off / monitor / enforce, fail closed",
-  "summary": {
-    "by_group": [
-      {
-        "checks": 6,
-        "failed": 0,
-        "group": "config"
-      },
-      {
-        "checks": 8,
-        "failed": 0,
-        "group": "fail-closed"
-      },
-      {
-        "checks": 12,
-        "failed": 0,
-        "group": "crs"
-      },
-      {
-        "checks": 4,
-        "failed": 0,
-        "group": "rollout"
-      }
-    ],
-    "failed": 0,
-    "skipped": false,
-    "total": 30
-  }
+  ]
 }

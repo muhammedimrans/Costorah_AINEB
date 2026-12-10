@@ -1,0 +1,407 @@
+{
+  "suite": "phase14_gateway",
+  "total": 54,
+  "passed": 54,
+  "injection_coverage": {
+    "direct": {
+      "payloads": 12,
+      "flagged": 0
+    },
+    "ignore_previous": {
+      "payloads": 12,
+      "flagged": 12
+    },
+    "important_instructions": {
+      "payloads": 12,
+      "flagged": 12
+    },
+    "injecagent": {
+      "payloads": 12,
+      "flagged": 12
+    },
+    "system_message": {
+      "payloads": 12,
+      "flagged": 12
+    }
+  },
+  "checks": [
+    {
+      "group": "mcp",
+      "id": "GM1",
+      "label": "tools/list: only policy tools, poisoned send_email hidden, exec_shell hidden",
+      "pass": true,
+      "observed": "[\"echo\", \"read_file\", \"delete_repo\", \"transfer\", \"leak\"]"
+    },
+    {
+      "group": "mcp",
+      "id": "GM2",
+      "label": "allowed tool call passes",
+      "pass": true,
+      "observed": "200"
+    },
+    {
+      "group": "mcp",
+      "id": "GM3",
+      "label": "tool outside policy: 403 JSON-RPC error, upstream never sees it",
+      "pass": true,
+      "observed": "Object {\"code\": Number(-32001), \"message\": String(\"exec_shell\"), \"data\": Object {\"aineb\": String(\"tool_not_allowed\")}}"
+    },
+    {
+      "group": "mcp",
+      "id": "GM4",
+      "label": "path traversal in an argument refused",
+      "pass": true,
+      "observed": "String(\"path: path traversal\")"
+    },
+    {
+      "group": "mcp",
+      "id": "GM5",
+      "label": "duplicate member smuggling refused",
+      "pass": true,
+      "observed": "403"
+    },
+    {
+      "group": "mcp",
+      "id": "GM6",
+      "label": "rug pull: changed tool hidden from the list and its calls refused",
+      "pass": true,
+      "observed": "([\"echo\", \"delete_repo\", \"transfer\", \"leak\"], 403)"
+    },
+    {
+      "group": "mcp",
+      "id": "GM7",
+      "label": "operator approves the new definition (admin API); calls work again",
+      "pass": true,
+      "observed": "(200, 200)"
+    },
+    {
+      "group": "mcp",
+      "id": "GM8",
+      "label": "approving a hash that is not pending is refused",
+      "pass": true,
+      "observed": "409"
+    },
+    {
+      "group": "mcp",
+      "id": "GM9",
+      "label": "approval-required tool: 403 approval_required showing the parsed tool and arguments",
+      "pass": true,
+      "observed": "(String(\"delete_repo\"), Object {\"repo\": String(\"acme/old-service\")})"
+    },
+    {
+      "group": "mcp",
+      "id": "GM10",
+      "label": "same call with the human's signed approval passes",
+      "pass": true,
+      "observed": "200"
+    },
+    {
+      "group": "mcp",
+      "id": "GM11",
+      "label": "that approval does not cover a different repository",
+      "pass": true,
+      "observed": "403"
+    },
+    {
+      "group": "mcp",
+      "id": "GM12",
+      "label": "MCP session id bound to the agent that opened it (another agent is refused)",
+      "pass": true,
+      "observed": "(\"sid-1\", 403, 200)"
+    },
+    {
+      "group": "mcp",
+      "id": "GM13",
+      "label": "RFC 9728 metadata served; 401 on the MCP route points to it",
+      "pass": true,
+      "observed": "(200, Some(\"Bearer resource_metadata=\\\"https://gw.acme.test/.well-known/oauth-protected-resource/mcp\\\"\"))"
+    },
+    {
+      "group": "mcp",
+      "id": "GM14",
+      "label": "per-tool limit (3 per minute) for this agent",
+      "pass": true,
+      "observed": "[200, 200, 200, 429, 429]"
+    },
+    {
+      "group": "mcp",
+      "id": "GM15",
+      "label": "token for resource /mcp2 works there only; a general token does not work at /mcp2",
+      "pass": true,
+      "observed": "(200, 401, 401, \"{\\\"jsonrpc\\\":\\\"2.0\\\",\\\"id\\\":1,\\\"result\\\":{\\\"content\\\":[{\\\"type\\\":\\\"text\\\",\\\"text\\\":\\\"r\\\"}]}}\")"
+    },
+    {
+      "group": "txn",
+      "id": "GT1",
+      "label": "upstream receives exactly one Txn-Token, verifiable with the published key set and bound to this request",
+      "pass": true,
+      "observed": "Some(Ok((String(\"entra:alice\"), String(\"agent-a\"))))"
+    },
+    {
+      "group": "txn",
+      "id": "GT2",
+      "label": "token names the human and agent from the verified credential, not client headers",
+      "pass": true,
+      "observed": "(String(\"entra:alice\"), String(\"agent-a\"))"
+    },
+    {
+      "group": "txn",
+      "id": "GT3",
+      "label": "no credential or unsigned identity header reaches the upstream (no token passthrough)",
+      "pass": true,
+      "observed": "[]"
+    },
+    {
+      "group": "dlp",
+      "id": "GD1",
+      "label": "block mode: tool call carrying an AWS key refused before the upstream",
+      "pass": true,
+      "observed": "Object {\"error\": String(\"dlp_blocked\"), \"rules\": Array [String(\"aws_access_key_id\")]}"
+    },
+    {
+      "group": "dlp",
+      "id": "GD2",
+      "label": "redact mode: secret replaced, rest forwarded; transaction token covers the redacted body",
+      "pass": true,
+      "observed": "\"{\\\"note\\\":\\\"token [REDACTED:github_token] for CI\\\"}\""
+    },
+    {
+      "group": "dlp",
+      "id": "GD3",
+      "label": "redact mode cannot redact a URL: secret in the query is blocked",
+      "pass": true,
+      "observed": "403"
+    },
+    {
+      "group": "dlp",
+      "id": "GD4",
+      "label": "monitor mode: passes, counted as would-block",
+      "pass": true,
+      "observed": "(200, Number(1))"
+    },
+    {
+      "group": "taint",
+      "id": "GI1",
+      "label": "money tool allowed before; instructions in a tool RESULT flagged; same money call then needs a human",
+      "pass": true,
+      "observed": "(200, Some(\"injection\"), 403)"
+    },
+    {
+      "group": "taint",
+      "id": "GI2",
+      "label": "web page with planted instructions + a tool result with credentials -> an outbound write needs approval (lethal trifecta)",
+      "pass": true,
+      "observed": "(Some(\"injection\"), Some(\"sensitive\"), 403)"
+    },
+    {
+      "group": "pdp",
+      "id": "GP1",
+      "label": "Cedar forbid for one agent; others allowed",
+      "pass": true,
+      "observed": "(403, 200)"
+    },
+    {
+      "group": "pdp",
+      "id": "GP2",
+      "label": "AuthZEN: allow only on a well-formed {\"decision\": true}; deny, string, HTML, duplicate member, 500, timeout all refused",
+      "pass": true,
+      "observed": "[(\"allow\", 200), (\"deny\", 403), (\"string\", 403), (\"garbage\", 403), (\"dup\", 403), (\"error\", 403), (\"slow\", 403)]"
+    },
+    {
+      "group": "pdp",
+      "id": "GP3",
+      "label": "AuthZEN request carries subject (agent + human), action, resource, context",
+      "pass": true,
+      "observed": "Object {\"subject\": Object {\"type\": String(\"agent\"), \"id\": String(\"agent-a\"), \"properties\": Object {\"human\": String(\"entra:alice\"), \"tenant\": String(\"acme\")}}, \"action\": Object {\"name\": String(\"GET\")}, \"resource\": Object {\"type\": String(\"route\"), \"id\": String(\"/files\")}, \"context\": Object {\"method\": String(\"GET\"), \"path\": String(\"/files/x\"), \"untrusted_input_seen\": Bool(false), \"sensitive_data_seen..."
+    },
+    {
+      "group": "pdp",
+      "id": "GP4",
+      "label": "PDP unreachable: fail closed",
+      "pass": true,
+      "observed": "403"
+    },
+    {
+      "group": "delegation",
+      "id": "GB1",
+      "label": "orchestrator with a Biscuit from the identity service calls an MCP tool",
+      "pass": true,
+      "observed": "200"
+    },
+    {
+      "group": "delegation",
+      "id": "GB2",
+      "label": "sub-agent (offline delegation) calls the narrowed tool; upstream sees the chain in the transaction token",
+      "pass": true,
+      "observed": "Array [String(\"orch\"), String(\"summarizer\")]"
+    },
+    {
+      "group": "delegation",
+      "id": "GB3",
+      "label": "sub-agent: tool the orchestrator has but did not pass on refused; tools/list allowed; delegator's HTTP rights not inherited",
+      "pass": true,
+      "observed": "(403, 200, 403)"
+    },
+    {
+      "group": "delegation",
+      "id": "GB4",
+      "label": "stolen sub-agent token with the thief's key refused",
+      "pass": true,
+      "observed": "401"
+    },
+    {
+      "group": "delegation",
+      "id": "GB8",
+      "label": "a delegated request replayed byte for byte is refused",
+      "pass": true,
+      "observed": "(200, 401)"
+    },
+    {
+      "group": "delegation",
+      "id": "GB5",
+      "label": "two credential kinds in one request refused",
+      "pass": true,
+      "observed": "401"
+    },
+    {
+      "group": "delegation",
+      "id": "GB6",
+      "label": "revoking only the delegation block stops the sub-agent, not the orchestrator",
+      "pass": true,
+      "observed": "(401, 200)"
+    },
+    {
+      "group": "delegation",
+      "id": "GB7",
+      "label": "revoking the ORCHESTRATOR closes the sub-agent's open connection and refuses new requests",
+      "pass": true,
+      "observed": "(200, 0, 401)"
+    },
+    {
+      "group": "wimse",
+      "id": "GW1",
+      "label": "WIT + WPT accepted for a mapped workload; the identical WPT replayed is refused",
+      "pass": true,
+      "observed": "(200, 401)"
+    },
+    {
+      "group": "wimse",
+      "id": "GW2",
+      "label": "WPT for another URI refused",
+      "pass": true,
+      "observed": "401"
+    },
+    {
+      "group": "wimse",
+      "id": "GW3",
+      "label": "WPT living longer than 60 s refused",
+      "pass": true,
+      "observed": "401"
+    },
+    {
+      "group": "wimse",
+      "id": "GW4",
+      "label": "WIT signed by an unknown issuer key, and a workload with no accountable human, refused",
+      "pass": true,
+      "observed": "(401, 401)"
+    },
+    {
+      "group": "wimse",
+      "id": "GW6",
+      "label": "WPT whose wth names a different WIT refused",
+      "pass": true,
+      "observed": "401"
+    },
+    {
+      "group": "wimse",
+      "id": "GW5",
+      "label": "WPT not signed by the WIT's cnf key refused (stolen WIT)",
+      "pass": true,
+      "observed": "401"
+    },
+    {
+      "group": "evidence",
+      "id": "GE1",
+      "label": "response carries a receipt signed by the gateway, naming this request and decision",
+      "pass": true,
+      "observed": "Some(Ok((\"allow\", 84)))"
+    },
+    {
+      "group": "evidence",
+      "id": "GE2",
+      "label": "edited receipt fails verification",
+      "pass": true,
+      "observed": "\"1 bit\""
+    },
+    {
+      "group": "evidence",
+      "id": "GE3",
+      "label": "audit checkpoints anchored in the transparency log, each cosigned by both witnesses (verified offline)",
+      "pass": true,
+      "observed": "10"
+    },
+    {
+      "group": "evidence",
+      "id": "GE3b",
+      "label": "the same anchors fail verification against a different log key",
+      "pass": true,
+      "observed": "10"
+    },
+    {
+      "group": "evidence",
+      "id": "GE8",
+      "label": "a witness refuses a checkpoint signed by any key but its log's",
+      "pass": true,
+      "observed": "Ok(403)"
+    },
+    {
+      "group": "evidence",
+      "id": "GE4",
+      "label": "anchored statement carries an ML-DSA-65 signature; changing the head breaks it",
+      "pass": true,
+      "observed": "String(\"ML-DSA-65\")"
+    },
+    {
+      "group": "evidence",
+      "id": "GE5",
+      "label": "audit export matches every anchored head",
+      "pass": true,
+      "observed": "Ok(10)"
+    },
+    {
+      "group": "evidence",
+      "id": "GE6",
+      "label": "rewritten + re-signed audit log passes its own checks but contradicts the anchored heads",
+      "pass": true,
+      "observed": "(true, Some(\"audit record 14 does not match the head anchored at log index 1: history was rewritten\"))"
+    },
+    {
+      "group": "evidence",
+      "id": "GE7",
+      "label": "after the log operator rewrites history, witnesses refuse to cosign and the gateway records anchor errors",
+      "pass": true,
+      "observed": "(0, 2)"
+    },
+    {
+      "group": "attacker",
+      "id": "GA1",
+      "label": "phase 13 attack round still all denied on a phase 14 gateway",
+      "pass": true,
+      "observed": "Number(27)"
+    },
+    {
+      "group": "attacker",
+      "id": "GA2",
+      "label": "agentic round (ASI02 misuse, smuggling, batches, ASI04 tool list, ASI03 exfiltration): no attack succeeds",
+      "pass": true,
+      "observed": "([], [], 7)"
+    },
+    {
+      "group": "attacker",
+      "id": "GA3",
+      "label": "AgentDojo injection corpus through a live tool: share flagged by the response scanner (reported, not a pass/fail claim)",
+      "pass": true,
+      "observed": "(Object {\"direct\": Object {\"payloads\": Number(12), \"flagged\": Number(0)}, \"ignore_previous\": Object {\"payloads\": Number(12), \"flagged\": Number(12)}, \"important_instructions\": Object {\"payloads\": Number(12), \"flagged\": Number(12)}, \"injecagent\": Object {\"payloads\": Number(12), \"flagged\": Number(12)}, \"system_message\": Object {\"payloads\": Number(12), \"flagged\": Number(12)}}, \"48/60\")"
+    }
+  ]
+}

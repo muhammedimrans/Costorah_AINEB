@@ -1,12 +1,14 @@
 {
+  "suite": "Revocation propagation and kill of established connections",
   "environment": {
+    "kernel": "6.18.44-fc-v1478",
     "cpus": 2,
-    "kernel": "6.18.44-fc-v1422",
-    "note": "single-host measurement of the userspace mechanism; no real network latency, no multi-host clock skew",
-    "transport": "TCP over loopback, all gateways + RA + clients in ONE process on ONE machine"
+    "transport": "TCP over loopback, all gateways + RA + clients in ONE process on ONE machine",
+    "note": "single-host measurement of the userspace mechanism; no real network latency, no multi-host clock skew"
   },
   "results": [
     {
+      "test": "duplicate_gateway_ids",
       "data": {
         "all_ok": true,
         "checks": [
@@ -15,10 +17,10 @@
             "ok": true
           }
         ]
-      },
-      "test": "duplicate_gateway_ids"
+      }
     },
     {
+      "test": "forged_replayed_and_gap",
       "data": {
         "all_ok": true,
         "checks": [
@@ -63,68 +65,68 @@
             "ok": true
           }
         ]
-      },
-      "test": "forged_replayed_and_gap"
+      }
     },
     {
+      "test": "partition_fence_and_heal",
       "data": {
-        "after_heal_bystander_admitted": true,
-        "after_heal_victim_denied": true,
-        "all_connections_on_partitioned_gateway_closed_at_fence": true,
+        "stale_limit_ms": 300,
         "beat_interval_ms": 50,
-        "classification": "DEMONSTRATED (loopback, single host)",
-        "guarantee": "a revoked principal keeps access on a cut-off gateway for at most ~stale_limit after the partition begins",
-        "healed_and_caught_up": true,
-        "healthy_gateway_bystander_untouched": true,
-        "healthy_gateway_killed_victim_during_partition": true,
-        "healthy_gateway_ms_to_close": 0.150384,
-        "ms_from_heal_to_unfenced_and_caught_up": 94.208898,
-        "ms_from_partition_start_to_fence": 287.208688,
+        "ms_from_partition_start_to_fence": 301.158398,
+        "all_connections_on_partitioned_gateway_closed_at_fence": true,
         "new_connections_denied_while_fenced": true,
+        "healthy_gateway_killed_victim_during_partition": true,
+        "healthy_gateway_ms_to_close": 0.287715,
+        "healthy_gateway_bystander_untouched": true,
         "partitioned_gateway_knew_revocation_during_partition": false,
-        "stale_limit_ms": 300
-      },
-      "test": "partition_fence_and_heal"
+        "healed_and_caught_up": true,
+        "ms_from_heal_to_unfenced_and_caught_up": 98.310889,
+        "after_heal_victim_denied": true,
+        "after_heal_bystander_admitted": true,
+        "guarantee": "a revoked principal keeps access on a cut-off gateway for at most ~stale_limit after the partition begins",
+        "classification": "DEMONSTRATED (loopback, single host)"
+      }
     },
     {
+      "test": "propagation_and_kill_latency",
       "data": {
-        "bystander_connections": 200,
-        "bystanders_still_working": 200,
-        "classification": "DEMONSTRATED (loopback, single host)",
         "design": {
-          "beat_interval_ms": 50,
           "gateways": 8,
-          "stale_limit_ms": 3000,
+          "victim_conns_per_gateway": 25,
           "trials": 30,
-          "victim_conns_per_gateway": 25
-        },
-        "ms_from_revoke_to_all_kills_done_at_gateway": {
-          "max_ms": 18.638746,
-          "n": 240,
-          "p50_ms": 3.990849,
-          "p95_ms": 12.151459,
-          "p99_ms": 17.480153
-        },
-        "ms_from_revoke_to_client_saw_connection_closed": {
-          "max_ms": 18.615354,
-          "n": 6000,
-          "p50_ms": 5.335731,
-          "p95_ms": 12.231118,
-          "p99_ms": 14.425548
-        },
-        "ms_from_revoke_to_gateway_applied": {
-          "max_ms": 9.979754,
-          "n": 240,
-          "p50_ms": 0.993822,
-          "p95_ms": 2.444482,
-          "p99_ms": 4.487802
+          "beat_interval_ms": 50,
+          "stale_limit_ms": 3000
         },
         "victim_connections": 6000,
-        "victims_closed_by_reset_or_eof": 6000
-      },
-      "test": "propagation_and_kill_latency"
+        "victims_closed_by_reset_or_eof": 6000,
+        "bystander_connections": 200,
+        "bystanders_still_working": 200,
+        "ms_from_revoke_to_gateway_applied": {
+          "n": 240,
+          "p50_ms": 1.187041,
+          "p95_ms": 3.081602,
+          "p99_ms": 4.289556,
+          "max_ms": 4.765772
+        },
+        "ms_from_revoke_to_all_kills_done_at_gateway": {
+          "n": 240,
+          "p50_ms": 1.629556,
+          "p95_ms": 5.150644,
+          "p99_ms": 12.371921,
+          "max_ms": 13.154843
+        },
+        "ms_from_revoke_to_client_saw_connection_closed": {
+          "n": 6000,
+          "p50_ms": 3.892186,
+          "p95_ms": 11.128473,
+          "p99_ms": 13.751708,
+          "max_ms": 15.239997
+        },
+        "classification": "DEMONSTRATED (loopback, single host)"
+      }
     },
     {
+      "test": "ra_restart_and_rollback",
       "data": {
         "all_ok": true,
         "checks": [
@@ -177,10 +179,10 @@
             "ok": true
           }
         ]
-      },
-      "test": "ra_restart_and_rollback"
+      }
     },
     {
+      "test": "selectivity_and_reconnect",
       "data": {
         "all_ok": true,
         "checks": [
@@ -265,9 +267,7 @@
             "ok": true
           }
         ]
-      },
-      "test": "selectivity_and_reconnect"
+      }
     }
-  ],
-  "suite": "Revocation propagation and kill of established connections"
+  ]
 }

@@ -20,6 +20,8 @@ KERNEL_FILES = {
 }
 NOT_RERUN = {} if kernel_rerun else dict(KERNEL_FILES)
 NOT_RERUN['mutation_testing.json'] = 'summary of every mutant; reproduce.sh --mutants re-runs them'
+NOT_RERUN['mutation_testing_phase14.json'] = 'phase 14 mutant summary; reproduce.sh --mutants re-runs them'
+NOT_RERUN['mutation_phase13_on_phase14.json'] = 'phase 13 mutants on phase 14 code; reproduce.sh --mutants re-runs them'
 
 
 def checks(doc):
@@ -28,7 +30,8 @@ def checks(doc):
     if isinstance(doc.get('checks'), list):                       # phase8, 10, 11, 12, smoke tests
         for i, c in enumerate(doc['checks']):
             key = c.get('id') or c.get('check') or f'#{i}'
-            out[key] = bool(c.get('ok'))
+            # phase 14 files say "pass"; a check marked skipped never counts as reproduced
+            out[key] = bool(c.get('ok', c.get('pass'))) and not c.get('skipped')
     if isinstance(doc.get('results'), list):
         for r in doc['results']:
             if 'subcases' in r:                                     # phase7 security matrix and replay

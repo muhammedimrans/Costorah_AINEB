@@ -4,7 +4,10 @@
 #   evidence/reproduce.sh              build + all Rust test suites + both real-binary smoke tests, then compare
 #   evidence/reproduce.sh --kernel     also the eBPF kernel suites (needs root, Linux 6.x, cgroup v2, clang, libbpf)
 #   evidence/reproduce.sh --mutants    also the mutation sweep (deliberately breaks the code; about 1 minute per mutant)
-#   evidence/reproduce.sh --zip PATH   test a different package (default: phase13/aineb-token.zip, hash-checked)
+#   evidence/reproduce.sh --zip PATH   test a different package (default: phase14/aineb-token.zip, hash-checked)
+#
+# Phase 14 also builds the phase 13 package (phase13/aineb-token.zip) so the compatibility suite can run phase 13
+# binaries next to the new code, and runs aineb-run confinement checks (needs Linux with Landlock ABI >= 6).
 #
 # Phase 13 suites also need real tools, fetched from GitHub and pinned by SHA-256: Envoy 1.31.0, SPIRE 1.11.0,
 # and the Coraza WAF sidecar built with Go 1.24 (tools/fetch-envoy.sh, tools/fetch-spire.sh, waf/build.sh in the package).
@@ -15,7 +18,8 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(dirname "$HERE")
-ZIP="$REPO/phase13/aineb-token.zip"
+ZIP="$REPO/phase14/aineb-token.zip"
+P13ZIP="$REPO/phase13/aineb-token.zip"
 WORK="${TMPDIR:-/tmp}/aineb-reproduce"
 KERNEL=0; MUTANTS=0; CUSTOM_ZIP=0
 while [ $# -gt 0 ]; do
@@ -42,10 +46,12 @@ cargo --version; python3 --version; redis-server --version | head -1; openssl ve
 
 step "2/6 verify the package"
 if [ "$CUSTOM_ZIP" -eq 0 ]; then
-  want=$(awk '$2=="phase13/aineb-token.zip"{print $1}' "$HERE/SHA256SUMS")
-  got=$(sha256sum "$ZIP" | awk '{print $1}')
-  [ "$want" = "$got" ] || die "phase13/aineb-token.zip hash $got does not match SHA256SUMS ($want)"
-  echo "sha256 ok: $got"
+  for z in phase14/aineb-token.zip phase13/aineb-token.zip; do
+    want=$(awk -v f="$z" '$2==f{print $1}' "$HERE/SHA256SUMS")
+    got=$(sha256sum "$REPO/$z" | awk '{print $1}')
+    [ "$want" = "$got" ] || die "$z hash $got does not match SHA256SUMS ($want)"
+    echo "sha256 ok: $z $got"
+  done
 else
   echo "custom package, hash not checked: $ZIP"
 fi
@@ -59,10 +65,14 @@ SRC="$WORK/aineb-token"
 grep -rl '/home/claude/aineb-token' "$SRC" 2>/dev/null | xargs -r sed -i "s#/home/claude/aineb-token#$SRC#g"
 step "3b/6 fetch Envoy and SPIRE (sha256-pinned) and build the WAF sidecar"
 sh "$SRC/tools/fetch-envoy.sh" && sh "$SRC/tools/fetch-spire.sh" && sh "$SRC/waf/build.sh" || die "could not fetch or build the phase 13 tools (needs GitHub access and Go 1.24)"
+step "3c/6 build the phase 13 binaries (for the compatibility suite)"
+mkdir -p "$WORK/p13" && unzip -q "$P13ZIP" -d "$WORK/p13"
+(cd "$WORK/p13/aineb-token" && CARGO_TARGET_DIR="$WORK/p13/target" cargo build --bins 2>&1 | tail -1)
+export AINEB_P13_BIN_DIR="$WORK/p13/target/debug"
 STARTED=$(date +%s)
 sleep 1   # result files written by this run are strictly newer than STARTED
 
-step "4/6 build and run the Rust suites (token matrix, replay, revocation, extras, gateway, Redis, TLS + post-quantum, HA authority, identity, WAF, scanner, deployer, attacker)"
+step "4/6 build and run the Rust suites (token matrix, replay, revocation, extras, gateway, Redis, TLS + post-quantum, HA authority, identity, WAF, scanner, deployer, attacker, and the six phase 14 suites)"
 cd "$SRC"
 cargo build --release 2>&1 | tail -3
 cargo test --release -- --test-threads=1 2>&1 | tee "$WORK/cargo-test.log" | grep -E '^test result|FAILED|panicked' || true
@@ -85,7 +95,8 @@ fi
 
 if [ "$MUTANTS" -eq 1 ]; then
   step "mutation sweep"
-  python3 "$HERE/mutation/run_mutants.py" --src "$SRC" --out "$SRC/results/mutation_rerun.json" | tee "$WORK/mutants.log"
+  python3 "$SRC/tools/mutation/run_mutants_p14.py" --src "$SRC" --out "$SRC/results/mutation_p14_rerun.json" | tee "$WORK/mutants.log"
+  python3 "$SRC/tools/mutation/run_mutants_p14.py" --src "$SRC" --legacy "$HERE/mutation/run_mutants.py" --legacy-files all --out "$SRC/results/mutation_p13_on_p14_rerun.json" | tee -a "$WORK/mutants.log"
 fi
 
 step "6/6 compare with evidence/results"

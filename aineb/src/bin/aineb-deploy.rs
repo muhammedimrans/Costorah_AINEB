@@ -1,4 +1,6 @@
 //! aineb-deploy — signed, atomic, reversible config releases.
+//!   aineb-deploy keygen   --sk SEEDFILE      write a new signing seed (mode 0600); prints the public key
+//!   aineb-deploy pubkey   --sk SEEDFILE      the public key (a gateway's management.release_pubkey)
 //!   aineb-deploy sign     --sk SEEDFILE --dir BUNDLE --version N
 //!   aineb-deploy apply    --pubkey HEX --root ROOT --bundle BUNDLE [--mode symlink|file] [--validate CMD] [--health CMD] [--health-timeout SECS]
 //!   aineb-deploy rollback --pubkey HEX --root ROOT [--mode symlink|file]
@@ -45,7 +47,22 @@ fn main() {
         health: f.get("health").cloned(),
         health_timeout: Duration::from_secs(f.get("health-timeout").and_then(|v| v.parse().ok()).unwrap_or(30)),
     };
+    let hexs = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
     match sub.as_str() {
+        "keygen" => {
+            use std::io::Write;
+            use std::os::unix::fs::OpenOptionsExt;
+            let mut seed = [0u8; 32];
+            rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut seed);
+            let p = g("sk");
+            let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&p).unwrap_or_else(|e| die(&format!("{p}: {e}")));
+            f.write_all(hexs(&seed).as_bytes()).unwrap_or_else(|e| die(&e.to_string()));
+            println!("{}", hexs(SigningKey::from_bytes(&seed).verifying_key().as_bytes()));
+        }
+        "pubkey" => {
+            let sk = SigningKey::from_bytes(&unhex32(&std::fs::read_to_string(g("sk")).unwrap_or_else(|e| die(&e.to_string()))));
+            println!("{}", hexs(sk.verifying_key().as_bytes()));
+        }
         "sign" => {
             let sk = SigningKey::from_bytes(&unhex32(&std::fs::read_to_string(g("sk")).unwrap_or_else(|e| die(&e.to_string()))));
             let v: u64 = g("version").parse().unwrap_or_else(|_| die("version must be a number"));
@@ -64,7 +81,7 @@ fn main() {
         },
         "status" => println!("{}", serde_json::to_string_pretty(&read_state(&PathBuf::from(g("root")))).unwrap()),
         _ => {
-            eprintln!("usage: aineb-deploy sign|apply|rollback|status ... (see source header)");
+            eprintln!("usage: aineb-deploy keygen|pubkey|sign|apply|rollback|status ... (see source header)");
             std::process::exit(2)
         }
     }

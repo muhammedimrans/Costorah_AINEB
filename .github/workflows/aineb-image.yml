@@ -64,6 +64,7 @@ jobs:
           --test p15_lifecycle --test p16_inspection --test p16_platform
           --test p17_audit_restart --test p17_fuzz
           --test p18_management --test p18_identity --test p19_wizard
+          --test p20_releases --test p20_services
 
   image:
     name: Build, try and publish images

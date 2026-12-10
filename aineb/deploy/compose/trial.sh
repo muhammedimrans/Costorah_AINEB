@@ -21,7 +21,7 @@ case "${1:-}" in
     if [ "${AINEB_NO_CONSOLE:-0}" = 1 ]; then
       dc up -d --wait gateway waf upstream
     else
-      dc up -d --wait gateway waf upstream console
+      dc up -d --wait gateway waf upstream console canary attack
     fi
     echo "ready: agents use http://127.0.0.1:8443, admin http://127.0.0.1:8444. Next: ./trial.sh try"
     [ "${AINEB_NO_CONSOLE:-0}" = 1 ] || echo "console: http://127.0.0.1:8080 (password: ./trial.sh console)"

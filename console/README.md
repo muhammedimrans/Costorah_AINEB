@@ -13,12 +13,15 @@ It is built only on the engine's management API ([aineb/docs/management-api.md](
 | People | The people agents work for. Blocking or cancelling a person stops every agent acting for them. |
 | Approvals | Held requests with the body being approved. Deny here. Approve with the approver's own signature (see below). |
 | Grants | Who may delegate to which agents, by person or by Entra ID / Okta group, and why a person would be allowed. Needs the identity service. |
-| Health | Each gateway (revocation link, replay protection, WAF, audit, blocks, approvals, config version), the identity service and the revocation authority. |
+| Hosts | Per machine (needs `aineb-hostd` there): which agents are confined by `aineb-run` and which are not, what each is missing, the command that would confine it, agents talking to a model API without the gateway, what changed between scans, and stopping an unconfined agent (with a reason, audited). Also makes a Tetragon policy for agent pods. |
+| Attacks | The attack runner's rounds: every forged, replayed, stolen, cancelled or malformed pass it tried and how the gateway answered. Run a round now. |
+| Releases | Every configuration each gateway has run: what changed, who did it, how it differs from what runs now. Roll back to any of them, apply a signed `aineb-deploy` bundle, and see an automatic-rollback watch while it runs. |
+| Health | Each gateway (revocation link, replay protection, WAF, audit, blocks, approvals, config version), the identity service, the revocation authority, the attack runner and each host agent. |
 | Setup | The setup wizard, in order: (1) connect Entra ID, Okta or another OpenID Connect provider and test it with a real token; (2) map groups to agents, with a preview of who gains access; (3) key fingerprints, a check that every gateway trusts the identity service's key, and approver enrollment with proof of possession; (4) live dependency checks with fixes; (5) route templates; (6) watch-only rollout; (7) console sign-in with your organisation accounts. |
 
 ## Security
 
-- **The browser never holds a service token.** The console's small server keeps the gateway, identity-service and revocation-authority tokens. It passes through only an allowlist of calls: no audit export, no configuration apply, no deleting config-file grants.
+- **The browser never holds a service token.** The console's small server keeps the gateway, identity-service and revocation-authority tokens. It passes through only an allowlist of calls: no audit export, no configuration apply, no deleting config-file grants. A rollback's note and a process stop's reason carry the signed-in person's name, so the gateway's release record and the host's audit file say who did it.
 - **Sign-in** uses the console password (administrator) or the viewer password (read-only):
   - the session cookie is `HttpOnly` and `SameSite=Strict`, and expires after 30 minutes idle or 12 hours
   - five wrong passwords a minute from one address lock that address out for the rest of the minute
@@ -63,6 +66,8 @@ On its own, configuration comes from the environment. Secrets are always read fr
 | `CONSOLE_GATEWAYS` | `[{"name":"gw-1","url":"http://10.0.0.13:8444","token_file":"/secrets/gw1_admin.txt"}, ...]`: each gateway's admin API and admin token |
 | `CONSOLE_IDSVC` | `{"url":"http://10.0.0.20:7441","token_file":"/secrets/idsvc_admin.txt"}` (optional; enables Grants) |
 | `CONSOLE_RA` | `[{"name":"ra-1","url":"http://10.0.0.11:7001","token_file":"/secrets/ra_admin.txt"}, ...]` (optional; enables cancelling) |
+| `CONSOLE_ATTACK` | `{"url":"http://10.0.0.31:9480","token_file":"/secrets/attack_admin.txt"}` (optional; enables Attacks) |
+| `CONSOLE_HOSTS` | `[{"name":"laptop-7","url":"http://10.0.0.7:9470","token_file":"/secrets/host_laptop-7.txt"}, ...]` (optional; enables Hosts) |
 | `CONSOLE_LISTEN` | default `0.0.0.0:8080` |
 | `CONSOLE_SECURE_COOKIE` | `1` when the console is served over HTTPS (put a TLS proxy in front) |
 | `CONSOLE_OIDC` | sign-in with Entra ID / Okta / OpenID Connect (above) |
@@ -80,7 +85,7 @@ Checks:
 - `npm test`: the server's security rules, sign-in against a fake identity provider, and the wizard against fake gateways
 - `npm run build`
 
-`e2e/` holds the end-to-end browser test of the wizard and sign-in against the real engine binaries and a stand-in Entra ID.
+`e2e/` holds the end-to-end browser tests against the real engine binaries: the wizard and sign-in with a stand-in Entra ID (`e2e.cjs`), and releases, attacks and hosts (`e2e-p20.cjs`).
 
 ## Image
 

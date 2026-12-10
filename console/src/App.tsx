@@ -8,6 +8,9 @@ import Approvals from './screens/Approvals.tsx';
 import Grants from './screens/Grants.tsx';
 import Health from './screens/Health.tsx';
 import Setup from './screens/Setup.tsx';
+import Releases from './screens/Releases.tsx';
+import Attacks from './screens/Attacks.tsx';
+import Hosts from './screens/Hosts.tsx';
 
 const SCREENS = [
   { id: 'live', label: 'Live' },
@@ -15,6 +18,9 @@ const SCREENS = [
   { id: 'people', label: 'People' },
   { id: 'approvals', label: 'Approvals' },
   { id: 'grants', label: 'Grants' },
+  { id: 'hosts', label: 'Hosts' },
+  { id: 'attacks', label: 'Attacks' },
+  { id: 'releases', label: 'Releases' },
   { id: 'health', label: 'Health' },
   { id: 'setup', label: 'Setup' },
 ] as const;
@@ -249,6 +255,9 @@ export default function App() {
         {screen === 'people' && <People me={me} onSignedOut={onSignedOut} />}
         {screen === 'approvals' && <Approvals me={me} onSignedOut={onSignedOut} />}
         {screen === 'grants' && <Grants me={me} onSignedOut={onSignedOut} />}
+        {screen === 'hosts' && <Hosts me={me} onSignedOut={onSignedOut} />}
+        {screen === 'attacks' && <Attacks me={me} onSignedOut={onSignedOut} />}
+        {screen === 'releases' && <Releases me={me} onSignedOut={onSignedOut} />}
         {screen === 'health' && <Health me={me} onSignedOut={onSignedOut} />}
         {screen === 'setup' && <Setup me={me} onSignedOut={onSignedOut} />}
       </main>

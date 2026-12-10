@@ -1,0 +1,154 @@
+{
+  "suite": "Phase 20 releases: history, rollback, signed bundles, automatic rollback",
+  "total": 21,
+  "passed": 21,
+  "checks": [
+    {
+      "group": "history",
+      "id": "H1",
+      "label": "the start-up configuration is release #1",
+      "pass": true,
+      "observed": "Object {\"seq\": Number(1), \"version\": String(\"0b7b0d505d81f1d5967f6a03\"), \"previous\": Null, \"ts\": Number(1796933371), \"actor\": String(\"config file\"), \"source\": String(\"startup\"), \"note\": String(\"\"), \"signed_version\": Null, \"changes\": Null}"
+    },
+    {
+      "group": "history",
+      "id": "H2",
+      "label": "an apply is release #2: who, why, what changed, previous version",
+      "pass": true,
+      "observed": "Object {\"seq\": Number(2), \"version\": String(\"dee1e8b7bc88dd6ca24afa2c\"), \"previous\": String(\"0b7b0d505d81f1d5967f6a03\"), \"ts\": Number(1796933371), \"actor\": String(\"admin\"), \"source\": String(\"apply\"), \"note\": String(\"finance asked for reports\"), \"signed_version\": Null, \"changes\": Object {\"routes\": Object {\"added\": Array [String(\"/reports\")], \"removed\": Array [], \"changed\": Array []}, \"route_policies\": Object {\"added\": Array [], \"removed\": Array [], \"changed\": Array []}, \"approvers\": Object {\"adde..."
+    },
+    {
+      "group": "history",
+      "id": "H3",
+      "label": "a kept release shows its configuration (password redacted) and how it differs from what runs now",
+      "pass": true,
+      "observed": "Object {\"routes\": Object {\"added\": Array [], \"removed\": Array [String(\"/reports\")], \"changed\": Array []}, \"route_policies\": Object {\"added\": Array [], \"removed\": Array [], \"changed\": Array []}, \"approvers\": Object {\"added\": Array [], \"removed\": Array [], \"changed\": Array []}, \"other\": Array []}"
+    },
+    {
+      "group": "rollback",
+      "id": "R1",
+      "label": "rollback needs the current version (409 when stale) and refuses the live release",
+      "pass": true,
+      "observed": "(409, 409)"
+    },
+    {
+      "group": "rollback",
+      "id": "R2",
+      "label": "rollback puts release #1 back at once and is itself release #3",
+      "pass": true,
+      "observed": "(200, 404, String(\"reports leaked\"))"
+    },
+    {
+      "group": "rollback",
+      "id": "R3",
+      "label": "the viewer cannot roll back",
+      "pass": true,
+      "observed": "403"
+    },
+    {
+      "group": "signed",
+      "id": "B1",
+      "label": "a bundle not signed by the release key is refused",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"bundle_refused\\\",\\\"detail\\\":\\\"signature: does not verify with the release key\\\"}\""
+    },
+    {
+      "group": "signed",
+      "id": "B2",
+      "label": "a bundle whose gateway.json was changed after signing is refused",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"bundle_refused\\\",\\\"detail\\\":\\\"gateway.json: content does not match the signed hash\\\"}\""
+    },
+    {
+      "group": "signed",
+      "id": "B3",
+      "label": "a correctly signed bundle is applied and recorded with its version",
+      "pass": true,
+      "observed": "(200, 200)"
+    },
+    {
+      "group": "signed",
+      "id": "B4",
+      "label": "anti-rollback: an older or the same signed version is refused (an old bundle cannot be replayed)",
+      "pass": true,
+      "observed": "(409, 409)"
+    },
+    {
+      "group": "signed",
+      "id": "B5",
+      "label": "a file not listed in the signed manifest is refused",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"bundle_refused\\\",\\\"detail\\\":\\\"evil.sh: not listed in the signed manifest\\\"}\""
+    },
+    {
+      "group": "signed",
+      "id": "B6",
+      "label": "after a restart the history and the highest signed version are kept",
+      "pass": true,
+      "observed": "(Number(7), 409)"
+    },
+    {
+      "group": "signed",
+      "id": "B7",
+      "label": "with config_apply off: plain apply and rollback to an unsigned release are refused; a signed bundle goes",
+      "pass": true,
+      "observed": "(403, 403, 200)"
+    },
+    {
+      "group": "auto",
+      "id": "A1",
+      "label": "an apply with a watch window is watched",
+      "pass": true,
+      "observed": "Object {\"version\": String(\"385875e6e975ef5e7e5c8d3f\"), \"until\": Number(1796933491), \"requests\": Number(0), \"failures\": Number(0), \"back_to\": Number(1)}"
+    },
+    {
+      "group": "auto",
+      "id": "A2",
+      "label": "when half the requests fail (no route), the previous release is put back by itself",
+      "pass": true,
+      "observed": "(String(\"automatic rollback to #1: the new release broke traffic\"), 200)"
+    },
+    {
+      "group": "auto",
+      "id": "A3",
+      "label": "the automatic rollback is an administrator event (and in the audit log)",
+      "pass": true,
+      "observed": "Some(2)"
+    },
+    {
+      "group": "auto",
+      "id": "A4",
+      "label": "a healthy release under watch stays",
+      "pass": true,
+      "observed": "Object {\"version\": String(\"cc63df78e7a678a35a2e7f4c\"), \"until\": Number(1796933431), \"requests\": Number(25), \"failures\": Number(0), \"back_to\": Number(3)}"
+    },
+    {
+      "group": "auto",
+      "id": "A5",
+      "label": "watch_secs outside 10..3600 is refused",
+      "pass": true,
+      "observed": "400"
+    },
+    {
+      "group": "auto",
+      "id": "A6",
+      "label": "applying the live configuration again changes nothing and records no release",
+      "pass": true,
+      "observed": "(Bool(true), Some(4), Some(4))"
+    },
+    {
+      "group": "startup",
+      "id": "S1",
+      "label": "a release index that cannot be read stops the start (the anti-rollback version must not be lost)",
+      "pass": true,
+      "observed": "Some(\"/tmp/aineb-p15-11705-audit-p20/releases/index.json: key must be a string at line 1 column 2 (refusing to start without the release history)\")"
+    },
+    {
+      "group": "startup",
+      "id": "S2",
+      "label": "a malformed release key stops the start",
+      "pass": true,
+      "observed": "Some(\"management.release_pubkey: expected 64 hex chars\")"
+    }
+  ]
+}

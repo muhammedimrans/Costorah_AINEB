@@ -7,6 +7,8 @@ interface Overview {
   gateways: Array<{ name: string; status: number; body: any }>;
   idsvc: { status: number; body: any } | null;
   ra: Array<{ name: string; status: number; body: any }>;
+  attack?: { status: number; body: any } | null;
+  hosts?: Array<{ name: string; status: number; body: any }>;
 }
 
 function since(s: number) {
@@ -110,6 +112,35 @@ export default function Health({ me, onSignedOut }: { me: Me; onSignedOut: () =>
                 </>
               ) : (
                 <Row k="Problem">{r.body?.detail || r.body?.error}</Row>
+              )}
+            </Card>
+          ))}
+          {data.attack && (
+            <Card title="attack runner" state={data.attack.status !== 200 ? 'down' : data.attack.body.last && (!data.attack.body.last.control_ok || data.attack.body.last.alerts?.length) ? 'warn' : 'ok'}>
+              {data.attack.status === 200 ? (
+                <>
+                  <Row k="Target">{data.attack.body.target}</Row>
+                  <Row k="Schedule">{data.attack.body.interval_secs ? `every ${data.attack.body.interval_secs} s` : 'on demand'}</Row>
+                  <Row k="Last round" bad={!!data.attack.body.last && (!data.attack.body.last.control_ok || data.attack.body.last.alerts?.length > 0)}>
+                    {!data.attack.body.last ? 'none yet' : !data.attack.body.last.control_ok ? 'the normal request failed' : data.attack.body.last.alerts.length ? `${data.attack.body.last.alerts.length} alerts` : `all ${data.attack.body.last.denied} attacks refused`}
+                  </Row>
+                </>
+              ) : (
+                <Row k="Problem">{data.attack.body?.detail || data.attack.body?.error}</Row>
+              )}
+            </Card>
+          )}
+          {(data.hosts || []).map((h) => (
+            <Card key={h.name} title={`host ${h.name}`} state={h.status !== 200 ? 'down' : h.body.counts?.unconfined || h.body.counts?.bypass ? 'warn' : 'ok'}>
+              {h.status === 200 ? (
+                <>
+                  <Row k="Agents">{h.body.counts?.agents ?? 'not scanned yet'}</Row>
+                  <Row k="Not confined" bad={h.body.counts?.unconfined > 0}>{h.body.counts?.unconfined ?? '—'}</Row>
+                  <Row k="Around the gateway" bad={h.body.counts?.bypass > 0}>{h.body.counts?.bypass ?? '—'}</Row>
+                  <Row k="Scans">{h.body.interval_secs ? `every ${h.body.interval_secs} s` : 'on demand'}</Row>
+                </>
+              ) : (
+                <Row k="Problem">{h.body?.detail || h.body?.error}</Row>
               )}
             </Card>
           ))}

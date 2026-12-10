@@ -29,6 +29,9 @@ const ADMIN: Record<string, string> = {
   'grant.remove': 'Grant removed',
   'issuer.put': 'Identity provider saved',
   'issuer.remove': 'Identity provider removed',
+  'release.rollback': 'Rolled back',
+  'release.signed': 'Signed release applied',
+  'release.auto_rollback': 'Rolled back automatically',
 };
 export function decisionOf(d: string) {
   if (ADMIN[d]) return { label: ADMIN[d], tone: 'text-seal', bar: 'bg-seal' };

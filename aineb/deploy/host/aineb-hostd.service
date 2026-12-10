@@ -1,0 +1,45 @@
+# aineb-hostd: the host agent for confinement (phase 20). Install on each machine where people run AI agents:
+#   install -m 0755 aineb-hostd /usr/local/bin/
+#   install -d -m 0700 /etc/aineb-hostd /var/lib/aineb-hostd
+#   install -m 0600 hostd.example.json /etc/aineb-hostd/hostd.json      # then edit gateways / run_gateway
+#   head -c 32 /dev/urandom | xxd -p -c 64 > /etc/aineb-hostd/admin.token  && chmod 0600 /etc/aineb-hostd/admin.token
+#   install -m 0644 aineb-hostd.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now aineb-hostd
+# It listens on loopback by default. To let the console reach it from another machine, set "listen" to the host's
+# address, "allow_remote": true, and allow only the console's address in the host firewall.
+[Unit]
+Description=AINEB host agent for confinement
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/aineb-hostd /etc/aineb-hostd/hostd.json --token-file /etc/aineb-hostd/admin.token
+Restart=on-failure
+RestartSec=5
+# Root, but only with the capabilities the scan and the stop action need:
+#   CAP_SYS_PTRACE       read other users' /proc/<pid>/{exe,fd,ns}
+#   CAP_DAC_READ_SEARCH  read their /proc/<pid>/net
+#   CAP_KILL             the stop action (only used if allow_stop is true in hostd.json)
+User=root
+CapabilityBoundingSet=CAP_SYS_PTRACE CAP_DAC_READ_SEARCH CAP_KILL
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/aineb-hostd
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -628,10 +628,10 @@ export const SCENARIOS: Scenario[] = [
 ];
 
 export const STATUS_COLOR: Record<StepStatus, string> = {
-  ok: '#3ccfb4',
-  check: '#f0b04a',
-  deny: '#f2555a',
-  info: '#8fb4ff',
+  ok: '#5ed6b9',
+  check: '#f3b649',
+  deny: '#ff6159',
+  info: '#b3a2ff',
 };
 export const STATUS_LABEL: Record<StepStatus, string> = {
   ok: 'Allowed',

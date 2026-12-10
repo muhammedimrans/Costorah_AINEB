@@ -3,14 +3,16 @@
 
 @layer base {
   :root {
-    --font-sans: 'Archivo', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: 'Lexend Variable', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: #0b1424;
-    color: #f1f5f9;
+    background-color: #12101c;
+    color: #ece9f4;
+    font-size: 16px;
+    line-height: 1.6;
   }
 
   code, pre, .font-mono {
@@ -20,23 +22,80 @@
 }
 
 @theme {
-  --color-ink: #0f1a2b;
-  --color-ink-2: #15233a;
-  --color-line: #2a3a52;
-  --color-paper: #e6ecf5;
-  --color-quiet: #8a9ab2;
-  --color-tether: #3ccfb4;
-  --color-signal: #f0b04a;
-  --color-deny: #f2555a;
-  --color-note: #8fb4ff;
-  --font-display: 'Archivo', -apple-system, sans-serif;
+  /* Aubergine ink: the night shift at a checkpoint. Mint is the bond between a person and their agent, amber is
+     "being checked", stamp red is "refused", seal violet marks evidence and records. */
+  --color-ink: #1b1828;
+  --color-ink-2: #221e31;
+  --color-line: #3a344f;
+  --color-paper: #ece9f4;
+  --color-quiet: #a7a0bd;
+  --color-tether: #5ed6b9;
+  --color-signal: #f3b649;
+  --color-deny: #ff6159;
+  --color-note: #b3a2ff;
+  --color-seal: #b3a2ff;
+  --font-display: 'Bricolage Grotesque Variable', -apple-system, sans-serif;
+
+  --color-slate-50: #f5f3fa;
+  --color-slate-100: #ece9f4;
+  --color-slate-200: #d8d3e6;
+  --color-slate-300: #beb7d0;
+  --color-slate-400: #a7a0bd;
+  --color-slate-500: #857e9c;
+  --color-slate-600: #645d7b;
+  --color-slate-700: #463f5e;
+  --color-slate-800: #2e2940;
+  --color-slate-900: #1e1a2b;
+  --color-slate-950: #12101c;
+
+  --color-sky-50: #f3f0ff;
+  --color-sky-100: #e8e2ff;
+  --color-sky-200: #d9d0ff;
+  --color-sky-300: #cec3ff;
+  --color-sky-400: #b3a2ff;
+  --color-sky-500: #9682f5;
+  --color-sky-600: #7a64e0;
+  --color-sky-700: #5e4bb8;
+  --color-sky-800: #45388a;
+  --color-sky-900: #2f2760;
+  --color-sky-950: #1d1840;
+
+  --color-emerald-50: #e8fbf6;
+  --color-emerald-100: #c9f4e9;
+  --color-emerald-200: #a6eddc;
+  --color-emerald-300: #8de6d0;
+  --color-emerald-400: #5ed6b9;
+  --color-emerald-500: #3bbf9f;
+  --color-emerald-600: #2a9c82;
+  --color-emerald-700: #217a67;
+  --color-emerald-800: #1c5e50;
+  --color-emerald-900: #154a40;
+  --color-emerald-950: #0b2621;
+
+  --color-rose-50: #fff0ef;
+  --color-rose-100: #ffdcd9;
+  --color-rose-200: #ffbcb7;
+  --color-rose-300: #ff9a93;
+  --color-rose-400: #ff6159;
+  --color-rose-500: #f2453d;
+  --color-rose-600: #cc2f28;
+  --color-rose-700: #a8241f;
+  --color-rose-800: #8a1f1b;
+  --color-rose-900: #5e1513;
+  --color-rose-950: #330b0a;
+
+  --color-amber-300: #f8ce7e;
+  --color-amber-400: #f3b649;
+  --color-amber-500: #e09a23;
 }
 
-/* Headings in the explorer use Archivo's wide cut: technical, drawn-on-a-blueprint, not a default grotesk. */
+/* Headings: Bricolage Grotesque at display optical size, a little tight. */
 .font-display {
   font-family: var(--font-display);
-  font-stretch: 112%;
+  font-optical-sizing: auto;
+  letter-spacing: -0.015em;
 }
+h1, h2, h3 { font-family: var(--font-display); }
 
 /* The one orchestrated load moment: the logo ring draws itself, then the tether, then the node settles. */
 .logo-ring {
@@ -72,7 +131,20 @@
   to { opacity: 1; transform: none; }
 }
 
+/* A stamp lands: slightly too big, then pressed down onto the pass. */
+.stamp-in {
+  animation: stamp-in 420ms cubic-bezier(.2,1.4,.4,1) both;
+}
+@keyframes stamp-in {
+  0% { opacity: 0; transform: rotate(-11deg) scale(1.6); }
+  60% { opacity: 1; transform: rotate(-11deg) scale(0.94); }
+  100% { opacity: 1; transform: rotate(-11deg) scale(1); }
+}
+html { scroll-behavior: smooth; }
+
 @media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .stamp-in { animation: none !important; }
   .logo-ring, .logo-tether, .logo-node, .flow-trail, .step-enter {
     animation: none !important;
     stroke-dashoffset: 0;

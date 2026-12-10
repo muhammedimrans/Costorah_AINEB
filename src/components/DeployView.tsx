@@ -83,7 +83,7 @@ function Cmd({ text }: { text: string }) {
   const [done, setDone] = useState(false);
   return (
     <div className="relative">
-      <pre className="whitespace-pre-wrap break-all rounded-lg border border-line bg-[#0b1422] p-3 pr-11 text-[12.5px] leading-relaxed text-[#b8c6da]">{text}</pre>
+      <pre className="whitespace-pre-wrap break-all rounded-lg border border-line bg-[#12101c] p-3 pr-11 text-[12.5px] leading-relaxed text-[#c9c3da]">{text}</pre>
       <button
         type="button"
         aria-label={done ? 'Copied' : 'Copy commands'}
@@ -117,7 +117,7 @@ export const DeployView: React.FC = () => (
         <li key={s.title} className="relative">
           <span className="absolute -left-[37px] top-0 grid h-6 w-6 place-items-center rounded-full border border-tether/60 bg-ink text-[12px] font-semibold text-tether">{i + 1}</span>
           <h2 className="font-display text-lg font-semibold text-paper">{s.title}</h2>
-          <p className="mt-1 mb-2 text-[14px] leading-relaxed text-[#c9d4e3] max-w-2xl">{s.why}</p>
+          <p className="mt-1 mb-2 text-[14px] leading-relaxed text-[#d7d2e5] max-w-2xl">{s.why}</p>
           <Cmd text={s.cmd} />
           {s.note && <p className="mt-1.5 text-[12.5px] text-signal">{s.note}</p>}
         </li>
@@ -130,7 +130,7 @@ export const DeployView: React.FC = () => (
         {OPS.map((o) => (
           <div key={o.what} className="grid grid-cols-1 sm:grid-cols-[260px_1fr] gap-1 sm:gap-6 py-3">
             <dt className="text-[14px] font-medium text-paper">{o.what}</dt>
-            <dd className="text-[14px] text-[#c9d4e3]">{o.how}</dd>
+            <dd className="text-[14px] text-[#d7d2e5]">{o.how}</dd>
           </div>
         ))}
       </dl>
@@ -139,7 +139,7 @@ export const DeployView: React.FC = () => (
     <section className="max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-6">
       <div>
         <h2 className="font-display text-xl font-semibold text-paper">What this design gets right</h2>
-        <ul className="mt-3 space-y-2 text-[14px] text-[#c9d4e3] list-disc pl-4 marker:text-tether">
+        <ul className="mt-3 space-y-2 text-[14px] text-[#d7d2e5] list-disc pl-4 marker:text-tether">
           <li>Every request proves who sent it, for which human, to which gateway, once.</li>
           <li>Revocation reaches open connections, and a cut-off gateway refuses instead of guessing.</li>
           <li>Every failure path tested so far ends in a refusal or a 503, never a silent allow.</li>
@@ -148,7 +148,7 @@ export const DeployView: React.FC = () => (
       </div>
       <div>
         <h2 className="font-display text-xl font-semibold text-paper">What it costs, and what is not done</h2>
-        <ul className="mt-3 space-y-2 text-[14px] text-[#c9d4e3] list-disc pl-4 marker:text-signal">
+        <ul className="mt-3 space-y-2 text-[14px] text-[#d7d2e5] list-disc pl-4 marker:text-signal">
           <li>More moving parts: authority cluster, Redis, identity service, WAF sidecar.</li>
           <li>Agents must sign every request, so they need the client library or a sidecar.</li>
           <li>Keys in files; no HSM, no threshold signing on the authority yet.</li>

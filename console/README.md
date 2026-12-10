@@ -8,6 +8,7 @@ It is built only on the engine's management API ([aineb/docs/management-api.md](
 
 | Screen | What it is for |
 |---|---|
+| Overview | The start page: decisions over the last hour, 6 hours or day; gateways and the signed audit log; requests waiting for a person; request load; the busiest agents; the attack runner's last rounds; how many agents on people's machines are confined. |
 | Live | Every decision on every gateway as it happens: allowed, held, refused, blocked, sent to the decoy. Shows the last 15 minutes in one bar and what is waiting for a person. Filter, pause, open a decision, block its agent. |
 | Agents | Every agent seen: who it works for, its last request, what was decided, and its session state (clean, read outside content, quarantined). Block or unblock it, cancel it everywhere, clear its session. |
 | People | The people agents work for. Blocking or cancelling a person stops every agent acting for them. |
@@ -18,6 +19,10 @@ It is built only on the engine's management API ([aineb/docs/management-api.md](
 | Releases | Every configuration each gateway has run: what changed, who did it, how it differs from what runs now. Roll back to any of them, apply a signed `aineb-deploy` bundle, and see an automatic-rollback watch while it runs. |
 | Health | Each gateway (revocation link, replay protection, WAF, audit, blocks, approvals, config version), the identity service, the revocation authority, the attack runner and each host agent. |
 | Setup | The setup wizard, in order: (1) connect Entra ID, Okta or another OpenID Connect provider and test it with a real token; (2) map groups to agents, with a preview of who gains access; (3) key fingerprints, a check that every gateway trusts the identity service's key, and approver enrollment with proof of possession; (4) live dependency checks with fixes; (5) route templates; (6) watch-only rollout; (7) console sign-in with your organisation accounts. |
+
+## Look and feel
+
+A light theme by default (warm page, white panels, lime for what is selected or fine, near-black for the main action, orange for what needs a person) and a dark theme from the sun / moon button; the choice is kept in the browser. The menu groups pages into Monitor, Control and System and can be collapsed. ⌘K (Ctrl+K) searches pages, agents and people. Pages arrive with one short motion: the old page fades, the menu highlight glides to the new item, the title rises and the cards follow one after another. All of it is off when the system asks for reduced motion.
 
 ## Security
 

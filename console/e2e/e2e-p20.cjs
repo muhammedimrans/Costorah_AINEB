@@ -39,7 +39,7 @@ function bundle(dir, version, edit) {
     await p.goto('http://127.0.0.1:8080/');
     await p.fill('input[type=password]', fs.readFileSync(`${T}/secrets/${file}`, 'utf8').trim());
     await p.click('button:has-text("Sign in")');
-    await p.waitForSelector('text=Sign out');
+    await p.waitForSelector('[aria-label="Your account"]');
   };
 
   // a configuration change made through the management API, so there is history to roll back
@@ -141,14 +141,15 @@ function bundle(dir, version, edit) {
 
   // ---------------------------------------------------------------- health and the live feed
   await p.goto('http://127.0.0.1:8080/#/health');
-  await p.waitForSelector('text=attack runner');
-  check('HL1', 'health shows the attack runner and the host agent', (await p.isVisible('text=host dev-laptop-7')) && (await p.isVisible('text=/all \\d+ attacks refused/')));
+  await p.waitForSelector('text=Attack runner');
+  check('HL1', 'health shows the attack runner and the host agent', (await p.isVisible('h2:text-is("dev-laptop-7")')) && (await p.isVisible('text=/all \\d+ attacks refused/')));
   await p.goto('http://127.0.0.1:8080/#/live');
   await p.waitForSelector('text=Signed release applied', { timeout: 10000 }).catch(() => {});
   check('L1', 'the live feed shows the rollback and the signed release as administrator actions', (await p.isVisible('text=Signed release applied')) && (await p.locator('text=Rolled back').count()) > 0);
 
   // ---------------------------------------------------------------- read-only
-  await p.click('text=Sign out');
+  await p.click('[aria-label="Your account"]');
+  await p.click('[role=menu] >> text=Sign out');
   await signIn('console_viewer_password.txt');
   await p.goto('http://127.0.0.1:8080/#/releases');
   await p.waitForSelector('tr:has(button:text-is("#1"))');

@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { Agent, api, gw, Me } from '../api.ts';
 import { StopPanel } from '../actions.tsx';
 import { usePoll } from '../hooks.ts';
-import { ago, Button, DecisionBar, Drawer, Empty, inputCls, Mark, Problem, shortAgent, shortHuman, Title, useNow } from '../ui.tsx';
+import { Bot, Pause, Play } from 'lucide-react';
+import { ago, Avatar, Button, Card, Chips, DecisionBar, Drawer, Empty, IconDot, Mark, Problem, SearchBox, shortAgent, shortHuman, Stat, Status, Tabs, Tag, Title, useNow } from '../ui.tsx';
 
 /** One row per agent, merged across gateways. */
 export function mergeAgents(lists: Agent[][]): Agent[] {
@@ -33,9 +34,16 @@ export function sessionWords(s: Agent['session_state']): [string, string] {
   return ['Clean', 'text-tether'];
 }
 
-export default function Agents({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
+type Tab = 'fleet' | 'blocked' | 'attention';
+type Filt = 'all' | 'active' | 'idle' | 'restricted';
+const ACTIVE_SECS = 900;
+const REFUSED = ['deny', 'blocked', 'unauthenticated', 'sink', 'error'];
+
+export default function Agents({ me, onSignedOut, initialQuery = '' }: { me: Me; onSignedOut: () => void; initialQuery?: string }) {
   const now = useNow(10000);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(initialQuery);
+  const [tab, setTab] = useState<Tab>('fleet');
+  const [filt, setFilt] = useState<Filt>('all');
   const [sel, setSel] = useState<string | null>(null);
   const { data, error, reload } = usePoll(
     () => Promise.all(me.gateways.map((g) => api<{ agents: Agent[] }>('GET', gw(g, '/v1/agents')).then((r) => r.agents.map((a) => ({ ...a, gw: g }))))).then(mergeAgents),
@@ -43,60 +51,103 @@ export default function Agents({ me, onSignedOut }: { me: Me; onSignedOut: () =>
     5000,
     onSignedOut,
   );
-  const rows = useMemo(() => (data || []).filter((a) => !q || `${a.agent} ${a.human}`.toLowerCase().includes(q.toLowerCase())), [data, q]);
+  const all = data || [];
+  const tainted = (a: Agent) => a.session_state.mode !== 'open' || a.session_state.untrusted_seen;
+  const inTab = all.filter((a) => (tab === 'blocked' ? !!a.blocked : tab === 'attention' ? tainted(a) : true));
+  const active = (a: Agent) => now - a.last_seen <= ACTIVE_SECS;
+  const count = (f: Filt) => inTab.filter((a) => (f === 'active' ? active(a) : f === 'idle' ? !active(a) : f === 'restricted' ? tainted(a) : true)).length;
+  const rows = useMemo(
+    () => inTab.filter((a) => (filt === 'active' ? active(a) : filt === 'idle' ? !active(a) : filt === 'restricted' ? tainted(a) : true)).filter((a) => !q || `${a.agent} ${a.human}`.toLowerCase().includes(q.toLowerCase())),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [inTab.length, data, q, filt, tab, now],
+  );
   const cur = data?.find((a) => a.agent === sel) || null;
+  const live = all.filter(active).length;
+  const blocked = all.filter((a) => a.blocked).length;
 
   return (
     <>
-      <Title sub="Every agent the gateways have seen: who it works for, what it did, and the state of its session.">Agents</Title>
-      <div className="mb-4 max-w-sm">
-        <input className={inputCls} aria-label="Find an agent or person" placeholder="Find an agent or person" value={q} onChange={(e) => setQ(e.target.value)} />
+      <Title sub={`${live} active in the last 15 minutes, ${blocked} blocked, ${all.length} seen in all.`}>Agents</Title>
+      <Tabs
+        tabs={[
+          { id: 'fleet', label: 'Fleet', count: all.length },
+          { id: 'blocked', label: 'Blocked', count: blocked },
+          { id: 'attention', label: 'Restricted sessions', count: all.filter(tainted).length },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        <SearchBox value={q} onChange={setQ} placeholder="Find an agent or person" />
+        <Chips
+          label="Show"
+          items={[
+            { id: 'all', label: 'All', count: count('all') },
+            { id: 'active', label: 'Active', count: count('active') },
+            { id: 'idle', label: 'Idle', count: count('idle') },
+            { id: 'restricted', label: 'Restricted', count: count('restricted') },
+          ]}
+          value={filt}
+          onChange={setFilt}
+        />
       </div>
       <Problem error={error} />
       {data && rows.length === 0 ? (
-        <Empty title={q ? 'No agent matches' : 'No agent has made a request yet'}>Agents appear here after their first request through a gateway.</Empty>
+        <Empty title={q ? 'No agent matches' : tab === 'blocked' ? 'No agent is blocked' : 'No agent here yet'}>Agents appear here after their first request through a gateway.</Empty>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-line">
-          <table className="w-full min-w-[760px] text-sm">
-            <thead className="bg-ink-2 text-left text-quiet">
-              <tr>
-                <th className="px-4 py-2.5 font-normal">Agent</th>
-                <th className="px-4 py-2.5 font-normal">Works for</th>
-                <th className="px-4 py-2.5 font-normal">Last request</th>
-                <th className="w-48 px-4 py-2.5 font-normal">Requests</th>
-                <th className="px-4 py-2.5 font-normal">Session</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line/70">
-              {rows.map((a) => {
-                const [sw, st] = sessionWords(a.session_state);
-                return (
-                  <tr key={a.agent} className="cursor-pointer hover:bg-ink-2" onClick={() => setSel(a.agent)}>
-                    <td className="px-4 py-3">
-                      <button className="text-left" onClick={() => setSel(a.agent)}>
-                        <span className="font-medium">{shortAgent(a.agent)}</span>
-                        {a.blocked && <span className="ml-2 rounded bg-deny/15 px-1.5 py-0.5 text-xs text-deny">blocked</span>}
-                        <span className="mono block break-all text-xs text-dim">{a.agent}</span>
+        <ul className="stagger grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {rows.map((a) => {
+            const [sw] = sessionWords(a.session_state);
+            const refused = REFUSED.reduce((n, k) => n + (a.decisions[k] || 0), 0);
+            const ok = a.requests ? Math.round((100 * (a.decisions.allow || 0)) / a.requests) : 0;
+            const status = a.blocked ? (['bad', 'Blocked'] as const) : a.session_state.mode === 'quarantine' ? (['bad', 'Quarantined'] as const) : active(a) ? (['good', 'Active'] as const) : (['idle', 'Idle'] as const);
+            return (
+              <li key={a.agent}>
+                <Card className="flex h-full flex-col">
+                  <div className="flex items-start gap-4">
+                    <IconDot>
+                      <Bot size={22} />
+                    </IconDot>
+                    <div className="min-w-0 flex-1">
+                      <button onClick={() => setSel(a.agent)} className="block max-w-full truncate text-left font-display text-[1.25rem] font-medium hover:underline">
+                        {shortAgent(a.agent)}
                       </button>
-                    </td>
-                    <td className="px-4 py-3">{shortHuman(a.human)}</td>
-                    <td className="px-4 py-3">
-                      <Mark d={a.last_decision || 'allow'} />
-                      <span className="block text-xs text-dim">{ago(a.last_seen, now)}</span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="mono">{a.requests}</span>
-                      <div className="mt-1.5">
-                        <DecisionBar counts={a.decisions} />
-                      </div>
-                    </td>
-                    <td className={`px-4 py-3 ${st}`}>{sw}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                      <p className="mono truncate text-xs text-quiet" title={a.agent}>
+                        {a.agent}
+                      </p>
+                    </div>
+                    <Status tone={status[0]}>{status[1]}</Status>
+                  </div>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Tag soft>{a.authn}</Tag>
+                    {a.last_route && <Tag>{a.last_route}</Tag>}
+                    {tainted(a) && <Tag>{sw}</Tag>}
+                  </div>
+                  <div className="mt-5 grid grid-cols-3 gap-3">
+                    <Stat label="Requests" value={a.requests.toLocaleString()} />
+                    <Stat label="Refused" value={refused.toLocaleString()} tone={refused ? 'text-deny' : ''} />
+                    <Stat label="Allowed" value={`${ok}%`} />
+                  </div>
+                  <div className="mt-4">
+                    <DecisionBar counts={a.decisions} />
+                  </div>
+                  <div className="mt-auto flex items-center justify-between gap-3 pt-5">
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <Avatar name={a.human} size={34} />
+                      <span className="min-w-0">
+                        <span className="block truncate">{shortHuman(a.human)}</span>
+                        <span className="block text-xs text-quiet">{ago(a.last_seen, now)}</span>
+                      </span>
+                    </span>
+                    <Button onClick={() => setSel(a.agent)}>
+                      {me.role === 'admin' ? (a.blocked ? <><Play size={14} aria-hidden /> Unblock</> : <><Pause size={14} aria-hidden /> Block</>) : 'Details'}
+                    </Button>
+                  </div>
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
       )}
       <Drawer open={!!cur} onClose={() => setSel(null)} title={cur ? shortAgent(cur.agent) : ''}>
         {cur && <AgentDetail me={me} a={cur} onChange={reload} now={now} />}
@@ -143,7 +194,7 @@ function AgentDetail({ me, a, onChange, now }: { me: Me; a: Agent & { gws?: stri
         </dd>
       </dl>
       <section>
-        <h3 className="mb-2 font-display font-semibold">What the gateways decided</h3>
+        <h3 className="mb-2 font-display text-lg font-medium">What the gateways decided</h3>
         <DecisionBar counts={a.decisions} />
         <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
           {Object.entries(a.decisions)
@@ -157,7 +208,7 @@ function AgentDetail({ me, a, onChange, now }: { me: Me; a: Agent & { gws?: stri
         </ul>
       </section>
       <section className="space-y-2">
-        <h3 className="font-display font-semibold">Session</h3>
+        <h3 className="font-display text-lg font-medium">Session</h3>
         <p className={`text-sm ${st}`}>{sw}</p>
         <p className="text-sm text-quiet">
           {a.session_state.untrusted_seen

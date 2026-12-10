@@ -1,7 +1,8 @@
 import { ChangeEvent, useState } from 'react';
 import { api, gw, Me } from '../api.ts';
 import { usePoll } from '../hooks.ts';
-import { ago, Button, Drawer, Empty, Field, inputCls, Problem, Title, useNow } from '../ui.tsx';
+import { FileSignature, GitCommitHorizontal, History } from 'lucide-react';
+import { ago, Button, Card, CardHead, Drawer, Empty, Field, IconDot, inputCls, Problem, Title, useNow } from '../ui.tsx';
 
 export interface Release {
   seq: number;
@@ -93,7 +94,7 @@ function SignedUpload({ g, enabled, maxSigned, onDone }: { g: string; enabled: b
         Pick the files of a bundle made with <span className="mono">aineb-deploy</span>: <span className="mono">manifest.json</span>, <span className="mono">manifest.sig</span> and <span className="mono">gateway.json</span>. The gateway checks the signature and every file, and only takes a bundle newer than the last signed one
         {maxSigned > 0 ? ` (version ${maxSigned})` : ''}.
       </p>
-      <input key={pick} type="file" multiple aria-label="Bundle files" className="block text-sm text-quiet file:mr-3 file:rounded-md file:border file:border-line file:bg-ink-3 file:px-3 file:py-1.5 file:text-paper" onChange={(e: ChangeEvent<HTMLInputElement>) => setFiles(Array.from(e.target.files || []))} />
+      <input key={pick} type="file" multiple aria-label="Bundle files" className="block text-sm text-quiet file:mr-3 file:rounded-full file:border-0 file:bg-coal file:px-4 file:py-2 file:text-snow " onChange={(e: ChangeEvent<HTMLInputElement>) => setFiles(Array.from(e.target.files || []))} />
       {files.length > 0 && !ready && <p className="text-sm text-signal">Still missing: {['manifest.json', 'manifest.sig', 'gateway.json'].filter((n) => !names.includes(n)).join(', ')}.</p>}
       <Button kind="go" disabled={busy || !ready} onClick={send}>
         {busy ? 'Checking…' : 'Apply signed release'}
@@ -159,12 +160,12 @@ function Detail({ me, g, r, data, onClose, onDone }: { me: Me; g: string; r: Rel
         </div>
       </dl>
       <section className="mt-6">
-        <h3 className="font-display font-semibold">Compared with what runs now</h3>
+        <h3 className="font-display text-lg font-medium">Compared with what runs now</h3>
         {d.error ? <Problem error={d.error} /> : !d.data ? <p className="mt-1 text-sm text-quiet">Loading…</p> : live ? <p className="mt-1 text-sm text-quiet">This is what runs now.</p> : <p className="mt-1 text-sm">{diff || 'No difference in routes, policies, approvers or settings the gateway compares.'}</p>}
       </section>
       {me.role === 'admin' && !live && (
         <section className="mt-6 space-y-3 border-t border-line pt-5">
-          <h3 className="font-display font-semibold">Roll back to this release</h3>
+          <h3 className="font-display text-lg font-medium">Roll back to this release</h3>
           {allowed ? (
             <>
               <p className="text-sm text-quiet">The gateway checks it like any new configuration and switches without dropping connections. The rollback is itself a release, so you can go forward again.</p>
@@ -184,7 +185,7 @@ function Detail({ me, g, r, data, onClose, onDone }: { me: Me; g: string; r: Rel
       {d.data && (
         <details className="mt-6">
           <summary className="cursor-pointer text-sm text-quiet hover:text-paper">The configuration (secrets removed)</summary>
-          <pre className="mono mt-2 max-h-[50vh] overflow-auto rounded-md border border-line bg-ink p-3 text-xs">{JSON.stringify(d.data.config, null, 2)}</pre>
+          <pre className="mono mt-2 max-h-[50vh] overflow-auto rounded-2xl bg-ink-3 p-4 text-xs">{JSON.stringify(d.data.config, null, 2)}</pre>
         </details>
       )}
     </Drawer>
@@ -205,7 +206,7 @@ export default function ReleasesScreen({ me, onSignedOut }: { me: Me; onSignedOu
           me.gateways.length > 1 && (
             <label className="text-sm text-quiet">
               Gateway{' '}
-              <select className="ml-2 rounded-md border border-line bg-ink px-2 py-1.5 text-paper" value={g} onChange={(e) => setG(e.target.value)}>
+              <select className="ml-2 rounded-full bg-ink-2 px-4 py-2 text-paper ring-1 ring-line" value={g} onChange={(e) => setG(e.target.value)}>
                 {me.gateways.map((x) => (
                   <option key={x}>{x}</option>
                 ))}
@@ -218,34 +219,68 @@ export default function ReleasesScreen({ me, onSignedOut }: { me: Me; onSignedOu
       </Title>
       <Problem error={error} />
       {w && (
-        <p role="status" className="mb-5 rounded-md border border-signal/50 bg-signal/10 px-4 py-2.5 text-sm">
+        <p role="status" className="mb-5 rounded-2xl bg-orange/15 px-4 py-2.5 text-sm">
           Watching the newest release for {Math.max(0, Math.round(w.until - now))} more seconds: {w.failures} of {w.requests} requests failed. If half fail (after at least 20), the gateway goes back to #{w.back_to} by itself.
         </p>
       )}
+      {data && (
+        <section className="stagger mb-8 grid gap-4 md:grid-cols-3">
+          <Card tone="dark">
+            <div className="flex items-start justify-between">
+              <p className="text-snow/60">Live configuration</p>
+              <IconDot tone="lime" size={40}>
+                <GitCommitHorizontal size={18} />
+              </IconDot>
+            </div>
+            <p className="mono mt-3 text-[1.7rem] leading-tight font-medium">{short(data.current_version)}</p>
+            <p className="mt-1 text-sm text-snow/60">{data.releases[0] ? `${SOURCE[data.releases[0].source]?.[0] || data.releases[0].source} ${ago(data.releases[0].ts, now)}` : ''}</p>
+          </Card>
+          <Card>
+            <div className="flex items-start justify-between">
+              <p className="text-quiet">Releases kept</p>
+              <IconDot tone="light" size={40}>
+                <History size={18} />
+              </IconDot>
+            </div>
+            <p className="num mt-3 font-display text-[2.4rem] leading-none font-medium">{data.releases.length}</p>
+            <p className="mt-2 text-sm text-quiet">{data.apply_enabled ? 'changes through the API and signed bundles' : 'signed bundles only'}</p>
+          </Card>
+          <Card tone="lime">
+            <div className="flex items-start justify-between">
+              <p className="opacity-70">Signed releases</p>
+              <span className="grid h-10 w-10 place-items-center rounded-full bg-white/70">
+                <FileSignature size={18} />
+              </span>
+            </div>
+            <p className="num mt-3 font-display text-[2.4rem] leading-none font-medium">{data.max_signed_version ? `v${data.max_signed_version}` : 'none'}</p>
+            <p className="mt-2 text-sm opacity-70">{data.release_key ? 'newest bundle version applied' : 'no release key on this gateway'}</p>
+          </Card>
+        </section>
+      )}
       {data && data.releases.length === 0 && <Empty title="No releases yet">The gateway records a release when it starts and each time its configuration changes.</Empty>}
       {data && data.releases.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-line">
+        <div className="panel overflow-x-auto px-2">
           <table className="w-full text-left text-sm">
-            <thead className="bg-ink-2 text-quiet">
+            <thead className="text-quiet">
               <tr>
-                <th className="px-4 py-2.5 font-medium">Release</th>
-                <th className="px-4 py-2.5 font-medium">What happened</th>
-                <th className="px-4 py-2.5 font-medium">What changed</th>
-                <th className="px-4 py-2.5 font-medium">By</th>
-                <th className="px-4 py-2.5 font-medium">When</th>
+                <th className="px-4 py-3.5 font-normal">Release</th>
+                <th className="px-4 py-3.5 font-normal">What happened</th>
+                <th className="px-4 py-3.5 font-normal">What changed</th>
+                <th className="px-4 py-3.5 font-normal">By</th>
+                <th className="px-4 py-3.5 font-normal">When</th>
               </tr>
             </thead>
             <tbody>
               {data.releases.map((r) => {
                 const live = r.version === data.current_version;
                 return (
-                  <tr key={r.seq} className={`cursor-pointer border-t border-line/70 hover:bg-ink-3/50 ${live ? 'bg-tether/5' : ''}`} onClick={() => setOpen(r)}>
-                    <td className="px-4 py-2.5 whitespace-nowrap">
+                  <tr key={r.seq} className={`cursor-pointer border-t border-line/70 hover:bg-ink-3/50 ${live ? 'bg-lime-soft/40' : ''}`} onClick={() => setOpen(r)}>
+                    <td className="px-4 py-3.5 whitespace-nowrap">
                       <button className="font-medium underline-offset-4 hover:underline" onClick={() => setOpen(r)}>
                         #{r.seq}
                       </button>
                       <span className="mono ml-2 text-quiet">{short(r.version)}</span>
-                      {live && <span className="ml-2 rounded-full bg-tether px-2 py-0.5 text-xs font-semibold text-ink">live</span>}
+                      {live && <span className="ml-2 rounded-full bg-lime px-2.5 py-0.5 text-xs font-semibold text-coal">live</span>}
                     </td>
                     <td className={`px-4 py-2.5 ${SOURCE[r.source]?.[1] || ''}`}>
                       {SOURCE[r.source]?.[0] || r.source}
@@ -253,8 +288,8 @@ export default function ReleasesScreen({ me, onSignedOut }: { me: Me; onSignedOu
                       {r.note && <span className="block text-xs text-quiet">{r.note}</span>}
                     </td>
                     <td className="max-w-[40ch] px-4 py-2.5 text-quiet">{changeText(r.changes) || '—'}</td>
-                    <td className="px-4 py-2.5">{r.actor}</td>
-                    <td className="px-4 py-2.5 whitespace-nowrap text-quiet" title={new Date(r.ts * 1000).toLocaleString()}>
+                    <td className="px-4 py-3.5">{r.actor}</td>
+                    <td className="px-4 py-3.5 whitespace-nowrap text-quiet" title={new Date(r.ts * 1000).toLocaleString()}>
                       {ago(r.ts, now)}
                     </td>
                   </tr>
@@ -265,10 +300,10 @@ export default function ReleasesScreen({ me, onSignedOut }: { me: Me; onSignedOu
         </div>
       )}
       {data && me.role === 'admin' && (
-        <section className="mt-8 max-w-[68ch] space-y-3">
-          <h2 className="font-display text-xl font-semibold">Apply a signed release</h2>
+        <Card className="mt-6 max-w-[760px]">
+          <CardHead title="Apply a signed release" sub="A bundle made and signed offline with aineb-deploy" />
           <SignedUpload g={g} enabled={data.release_key} maxSigned={data.max_signed_version} onDone={reload} />
-        </section>
+        </Card>
       )}
       {open && data && <Detail me={me} g={g} r={open} data={data} onClose={() => setOpen(null)} onDone={reload} />}
     </>

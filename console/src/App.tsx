@@ -1,6 +1,8 @@
-import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { FormEvent, ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Activity, Bell, Bot, ChevronDown, ChevronLeft, ChevronRight, Crosshair, HeartPulse, History, Inbox, KeyRound, LayoutGrid, Laptop, LogOut, Moon, Search, Settings, ShieldCheck, Sun, Users, Wand2 } from 'lucide-react';
 import { api, ApiError, Ev, gw, Me, Pending, SignedOut } from './api.ts';
-import { Button, inputCls, Problem } from './ui.tsx';
+import { Avatar, Button, buttonCls, inputCls, Problem } from './ui.tsx';
+import Overview, { OverviewData } from './screens/Overview.tsx';
 import Live from './screens/Live.tsx';
 import Agents from './screens/Agents.tsx';
 import People from './screens/People.tsx';
@@ -12,29 +14,87 @@ import Releases from './screens/Releases.tsx';
 import Attacks from './screens/Attacks.tsx';
 import Hosts from './screens/Hosts.tsx';
 
-const SCREENS = [
-  { id: 'live', label: 'Live' },
-  { id: 'agents', label: 'Agents' },
-  { id: 'people', label: 'People' },
-  { id: 'approvals', label: 'Approvals' },
-  { id: 'grants', label: 'Grants' },
-  { id: 'hosts', label: 'Hosts' },
-  { id: 'attacks', label: 'Attacks' },
-  { id: 'releases', label: 'Releases' },
-  { id: 'health', label: 'Health' },
-  { id: 'setup', label: 'Setup' },
+const NAV = [
+  {
+    section: 'Monitor',
+    items: [
+      { id: 'overview', label: 'Overview', icon: LayoutGrid },
+      { id: 'live', label: 'Live', icon: Activity },
+      { id: 'agents', label: 'Agents', icon: Bot },
+      { id: 'people', label: 'People', icon: Users },
+      { id: 'hosts', label: 'Hosts', icon: Laptop },
+    ],
+  },
+  {
+    section: 'Control',
+    items: [
+      { id: 'approvals', label: 'Approvals', icon: Inbox },
+      { id: 'grants', label: 'Grants', icon: KeyRound },
+      { id: 'releases', label: 'Releases', icon: History },
+      { id: 'attacks', label: 'Attacks', icon: Crosshair },
+    ],
+  },
+  {
+    section: 'System',
+    items: [
+      { id: 'health', label: 'Health', icon: HeartPulse },
+      { id: 'setup', label: 'Setup', icon: Wand2 },
+    ],
+  },
 ] as const;
-type ScreenId = (typeof SCREENS)[number]['id'];
+export type ScreenId = (typeof NAV)[number]['items'][number]['id'];
+const SCREENS: ReadonlyArray<{ id: ScreenId; label: string; icon: (typeof NAV)[number]['items'][number]['icon'] }> = NAV.flatMap((s) => [...s.items]);
 
-function useHash(): [ScreenId, (s: ScreenId) => void] {
-  const read = () => (SCREENS.find((s) => `#/${s.id}` === window.location.hash)?.id || 'live') as ScreenId;
-  const [s, set] = useState<ScreenId>(read);
+function readHash(): { id: ScreenId; q: string } {
+  const m = /^#\/([a-z]+)(?:\?q=(.*))?$/.exec(window.location.hash);
+  const id = (SCREENS.find((s) => s.id === m?.[1])?.id || 'overview') as ScreenId;
+  return { id, q: m?.[2] ? decodeURIComponent(m[2]) : '' };
+}
+
+/** The screen in the address, and the one on show: when it changes, the old page fades out first. */
+function useScreen(): [ScreenId, ScreenId, boolean, string, (s: ScreenId, q?: string) => void] {
+  const [target, setTarget] = useState(readHash);
+  const [shown, setShown] = useState<ScreenId>(target.id);
+  const [leaving, setLeaving] = useState(false);
   useEffect(() => {
-    const f = () => set(read());
+    const f = () => setTarget(readHash());
     window.addEventListener('hashchange', f);
     return () => window.removeEventListener('hashchange', f);
   }, []);
-  return [s, (x) => (window.location.hash = `#/${x}`)];
+  useEffect(() => {
+    if (target.id === shown) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return setShown(target.id);
+    setLeaving(true);
+    const t = setTimeout(() => {
+      setShown(target.id);
+      setLeaving(false);
+      window.scrollTo({ top: 0 });
+    }, 140);
+    return () => clearTimeout(t);
+  }, [target.id, shown]);
+  const go = useCallback((x: ScreenId, q?: string) => {
+    window.location.hash = `#/${x}${q ? `?q=${encodeURIComponent(q)}` : ''}`;
+  }, []);
+  return [target.id, shown, leaving, target.q, go];
+}
+
+function useTheme(): ['light' | 'dark', () => void] {
+  const [t, setT] = useState<'light' | 'dark'>(() => {
+    try {
+      return (localStorage.getItem('aineb-theme') as 'light' | 'dark') || 'light';
+    } catch {
+      return 'light';
+    }
+  });
+  useEffect(() => {
+    document.documentElement.dataset.theme = t;
+    try {
+      localStorage.setItem('aineb-theme', t);
+    } catch {
+      /* storage not available */
+    }
+  }, [t]);
+  return [t, () => setT((x) => (x === 'light' ? 'dark' : 'light'))];
 }
 
 export type Conn = 'connecting' | 'live' | 'retrying';
@@ -95,6 +155,9 @@ function useFeed(gateways: string[] | undefined) {
   };
   return { events, conn, paused: pausedView, pause };
 }
+export type Feed = ReturnType<typeof useFeed>;
+
+// ------------------------------------------------------------------ sign-in
 
 const SSO_ERRORS: Record<string, string> = {
   no_role: 'Your account is not assigned to this console. Ask for the AINEB.Admin or AINEB.Viewer app role.',
@@ -104,6 +167,22 @@ const SSO_ERRORS: Record<string, string> = {
   provider: 'The identity provider could not be reached, or refused the sign-in.',
 };
 
+function Logo({ small }: { small?: boolean }) {
+  return (
+    <span className="flex items-center gap-3">
+      <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-coal">
+        <ShieldCheck size={22} className="text-lime" strokeWidth={2.2} />
+      </span>
+      {!small && (
+        <span className="leading-tight">
+          <span className="block font-display text-[1.45rem] font-semibold tracking-[-0.02em]">AINEB</span>
+          <span className="block text-xs text-quiet">Costorah agent gateway</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
 function Login({ onDone }: { onDone: () => void }) {
   const [pw, setPw] = useState('');
   const [err, setErr] = useState<unknown>(null);
@@ -111,6 +190,7 @@ function Login({ onDone }: { onDone: () => void }) {
   const [opts, setOpts] = useState<{ sso: boolean; password: string } | null>(null);
   const [showPw, setShowPw] = useState(false);
   const ssoErr = new URLSearchParams(window.location.search).get('sso_error');
+  useTheme();
   useEffect(() => {
     api<{ sso: boolean; password: string }>('GET', '/api/auth/options').then(setOpts, () => setOpts({ sso: false, password: 'always' }));
   }, []);
@@ -130,49 +210,300 @@ function Login({ onDone }: { onDone: () => void }) {
   };
   const pwVisible = opts && (opts.password === 'always' || (opts.password === 'emergency' && showPw));
   return (
-    <main className="grid min-h-screen place-items-center px-6">
-      <div className="w-full max-w-sm">
-        <p className="font-mono text-sm text-tether">Costorah AINEB</p>
-        <h1 className="mt-1 font-display text-3xl font-semibold">Sign in to the console</h1>
-        <p className="mt-2 text-quiet">See what every agent is doing, and stop or approve what it asks for.</p>
-        {ssoErr && (
-          <p role="alert" className="mt-5 rounded-md border border-deny/40 bg-deny/10 px-3 py-2 text-sm text-[#ffbcb7]">
-            {SSO_ERRORS[ssoErr] || 'The sign-in did not work. Try again.'}
-          </p>
-        )}
-        {opts?.sso && (
-          <a href="/api/sso/start" className="mt-6 flex w-full items-center justify-center rounded-md bg-tether px-4 py-2.5 font-semibold text-ink hover:bg-[#8de6d0]">
-            Sign in with your organisation account
-          </a>
-        )}
-        {opts?.password === 'emergency' && !showPw && (
-          <button className="mt-4 text-sm text-quiet underline underline-offset-4 hover:text-paper" onClick={() => setShowPw(true)}>
-            Emergency access with the console password
-          </button>
-        )}
-        {pwVisible && (
-          <form onSubmit={submit} className="mt-6 space-y-4">
-            {opts?.password === 'emergency' && <p className="text-sm text-signal">For when sign-in with your organisation account is not working. Every use is logged.</p>}
-            <label className="block">
-              <span className="mb-1 block text-sm text-quiet">Console password</span>
-              <input className={inputCls} type="password" autoComplete="current-password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} />
-            </label>
-            <Problem error={err} />
-            <Button kind={opts?.sso ? 'plain' : 'go'} type="submit" disabled={busy || !pw}>
-              {busy ? 'Signing in…' : 'Sign in'}
-            </Button>
-          </form>
-        )}
+    <main className="grid min-h-screen place-items-center p-4 md:p-8">
+      <div className="page grid w-full max-w-[1080px] gap-4 md:grid-cols-[1fr_1.05fr]">
+        <section className="panel flex flex-col justify-between p-8 md:p-11">
+          <Logo />
+          <div className="mt-12">
+            <h1 className="font-display text-[2.7rem] leading-[1.04] font-medium tracking-[-0.03em]">
+              <span className="title-mask">
+                <span>Sign in to the console</span>
+              </span>
+            </h1>
+            <p className="mt-3 max-w-[42ch] text-[1.05rem] text-quiet">See what every agent is doing, and stop or approve what it asks for.</p>
+            {ssoErr && (
+              <p role="alert" className="mt-6 rounded-2xl bg-deny/10 px-4 py-3 text-sm text-deny">
+                {SSO_ERRORS[ssoErr] || 'The sign-in did not work. Try again.'}
+              </p>
+            )}
+            {opts?.sso && (
+              <a href="/api/sso/start" className={`${buttonCls('go', 'lg')} mt-8 w-full py-3.5!`}>
+                <KeyRound size={18} aria-hidden />
+                Sign in with your organisation account
+              </a>
+            )}
+            {opts?.sso && <p className="mt-3 text-center text-sm text-dim">Microsoft Entra ID, Okta or another OpenID Connect provider</p>}
+            {opts?.password === 'emergency' && !showPw && (
+              <div className="mt-6 text-center">
+                <button className="text-sm text-quiet underline underline-offset-4 hover:text-paper" onClick={() => setShowPw(true)}>
+                  Emergency access with the console password
+                </button>
+              </div>
+            )}
+            {pwVisible && (
+              <form onSubmit={submit} className="mt-8 space-y-4">
+                {opts?.password === 'emergency' && <p className="rounded-2xl bg-orange/15 px-4 py-3 text-sm text-signal">For when sign-in with your organisation account is not working. Every use is logged.</p>}
+                <label className="block">
+                  <span className="mb-1.5 block text-sm text-quiet">Console password</span>
+                  <input className={`${inputCls} py-3!`} type="password" autoComplete="current-password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} />
+                </label>
+                <Problem error={err} />
+                <Button kind={opts?.sso ? 'plain' : 'go'} type="submit" size="lg" disabled={busy || !pw}>
+                  {busy ? 'Signing in…' : 'Sign in'}
+                </Button>
+              </form>
+            )}
+          </div>
+          <p className="mt-12 text-sm text-dim">Read-only and administrator access come from your app role or group.</p>
+        </section>
+        <section className="panel-glow relative hidden overflow-hidden p-11 md:flex md:flex-col md:justify-end" aria-hidden>
+          <div className="absolute top-10 right-10 left-10 flex flex-col gap-3">
+            {[
+              ['Allowed', 'research-bot for priya', 'GET /files/q3-report'],
+              ['Held for approval', 'ledger-agent for sam', 'POST /pay'],
+              ['Refused', 'unknown key', 'GET /files/payroll'],
+            ].map(([d, who, req], i) => (
+              <div key={d} className="flex items-center justify-between gap-4 rounded-2xl bg-white/55 px-5 py-3.5 backdrop-blur-sm" style={{ marginLeft: i * 28 }}>
+                <span>
+                  <span className="block font-medium">{who}</span>
+                  <span className="mono text-sm opacity-70">{req}</span>
+                </span>
+                <span className={`rounded-full px-3 py-1 text-sm font-medium ${i === 0 ? 'bg-coal text-lime' : i === 1 ? 'bg-white text-coal' : 'bg-coal text-white'}`}>{d}</span>
+              </div>
+            ))}
+          </div>
+          <p className="font-display text-[2rem] leading-[1.1] font-medium tracking-[-0.02em]">Every agent request, tied to the person it acts for.</p>
+          <p className="mt-3 max-w-[40ch] opacity-75">Checked on every call, held when a person must decide, stopped everywhere in a heartbeat.</p>
+        </section>
       </div>
     </main>
+  );
+}
+
+// ------------------------------------------------------------------ the shell
+
+function Sidebar({ screen, collapsed, setCollapsed, badges, me, feed, overview }: { screen: ScreenId; collapsed: boolean; setCollapsed: (c: boolean) => void; badges: Partial<Record<ScreenId, number>>; me: Me; feed: Feed; overview: OverviewData | null }) {
+  const list = useRef<HTMLDivElement>(null);
+  const [pill, setPill] = useState<{ top: number; h: number } | null>(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      const a = list.current?.querySelector<HTMLElement>(`[data-nav="${screen}"]`);
+      if (a && list.current) setPill({ top: a.getBoundingClientRect().top - list.current.getBoundingClientRect().top + list.current.scrollTop, h: a.offsetHeight });
+    };
+    place();
+    const t = setTimeout(place, 280); // after the width transition when the menu is collapsed or expanded
+    window.addEventListener('resize', place);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('resize', place);
+    };
+  }, [screen, collapsed]);
+  const live = Object.values(feed.conn).filter((c) => c === 'live').length;
+  const n = me.gateways.length;
+  const last = overview?.attack?.status === 200 ? overview.attack.body.last : null;
+  return (
+    <nav aria-label="Console" className={`panel sticky top-3 m-3 mr-0 hidden h-[calc(100vh-1.5rem)] shrink-0 flex-col p-4 lg:flex ${collapsed ? 'w-[88px]' : 'w-[272px]'}`} style={{ transition: 'width 260ms cubic-bezier(.3,.7,.2,1)' }}>
+      <div className="flex items-center justify-between gap-2 px-1 pt-1">
+        <Logo small={collapsed} />
+        {!collapsed && (
+          <button aria-label="Collapse the menu" onClick={() => setCollapsed(true)} className="grid h-9 w-9 place-items-center rounded-full text-quiet hover:bg-ink-3 hover:text-paper">
+            <ChevronLeft size={18} />
+          </button>
+        )}
+      </div>
+      {collapsed && (
+        <button aria-label="Expand the menu" onClick={() => setCollapsed(false)} className="mx-auto mt-3 grid h-9 w-9 place-items-center rounded-full text-quiet hover:bg-ink-3 hover:text-paper">
+          <ChevronRight size={18} />
+        </button>
+      )}
+      {!collapsed && (
+        <a href="#/health" className="mt-5 flex items-center gap-3 rounded-2xl bg-ink-3/80 px-3 py-2.5 hover:bg-ink-3">
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-coal text-xs font-semibold text-snow">{(me.gateways[0] || 'GW').slice(0, 2).toUpperCase()}</span>
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block truncate font-medium">{me.gateways[0]}</span>
+            <span className="block truncate text-sm text-quiet">
+              {n} gateway{n === 1 ? '' : 's'}
+              {me.idsvc ? ', identity service' : ''}
+            </span>
+          </span>
+          <ChevronRight size={16} className="text-quiet" />
+        </a>
+      )}
+      <div ref={list} className="relative mt-4 flex-1 overflow-y-auto pr-0.5">
+        {pill && <span aria-hidden className="nav-pill absolute top-0 right-0 left-0 rounded-full bg-lime" style={{ transform: `translateY(${pill.top}px)`, height: pill.h }} />}
+        {NAV.map((s) => (
+          <div key={s.section} className="relative">
+            {!collapsed ? <p className="mt-3 mb-1 px-4 text-[0.7rem] font-medium tracking-[0.14em] text-dim uppercase">{s.section}</p> : <div className="my-3 border-t border-line" />}
+            <ul>
+              {s.items.map((it) => {
+                const on = it.id === screen;
+                const b = badges[it.id];
+                const Icon = it.icon;
+                return (
+                  <li key={it.id}>
+                    <a
+                      href={`#/${it.id}`}
+                      data-nav={it.id}
+                      aria-current={on ? 'page' : undefined}
+                      title={collapsed ? it.label : undefined}
+                      className={`relative flex items-center gap-3.5 rounded-full py-[7px] text-[0.98rem] transition-colors duration-300 ${collapsed ? 'justify-center px-0' : 'px-4'} ${on ? 'text-coal' : 'text-paper/80 hover:text-paper'}`}
+                    >
+                      <Icon size={19} strokeWidth={on ? 2.2 : 1.8} aria-hidden />
+                      {collapsed ? <span className="sr-only">{it.label}</span> : <span className="flex-1">{it.label}</span>}
+                      {!!b && <span className={`grid h-[22px] min-w-[22px] place-items-center rounded-full px-1.5 text-[0.72rem] font-semibold ${collapsed ? 'absolute top-0.5 right-3' : ''} ${on ? 'bg-coal text-snow' : 'bg-orange text-white'}`}>{b}</span>}
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
+      {!collapsed && (
+        <a href="#/health" className="panel-dark mt-3 block p-4 hover:brightness-110">
+          <span className="flex items-center justify-between text-sm text-snow/60">
+            <span>Gateways</span>
+            <span>{live === n ? 'all live' : 'reconnecting'}</span>
+          </span>
+          <span className="num mt-1 block font-display text-[1.7rem] font-medium">
+            {live} of {n} live
+          </span>
+          <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-white/15">
+            <span className="block h-full rounded-full bg-lime" style={{ width: `${n ? (100 * live) / n : 0}%`, transition: 'width 500ms' }} />
+          </span>
+          <span className="mt-2 block text-sm text-snow/60">{last ? (last.control_ok && !last.alerts.length ? `Last attack round: all ${last.denied} refused` : 'Last attack round needs a look') : 'Every request checked'}</span>
+        </a>
+      )}
+    </nav>
+  );
+}
+
+function Palette({ open, onClose, go, feed }: { open: boolean; onClose: () => void; go: (s: ScreenId, q?: string) => void; feed: Feed }) {
+  const [q, setQ] = useState('');
+  const [i, setI] = useState(0);
+  const items = useMemo(() => {
+    const ql = q.trim().toLowerCase();
+    const pages = SCREENS.filter((s) => !ql || s.label.toLowerCase().includes(ql)).map((s) => ({ key: `p-${s.id}`, label: s.label, hint: 'Page', run: () => go(s.id) }));
+    const seen = new Map<string, { label: string; hint: string; run: () => void; key: string }>();
+    if (ql)
+      for (const e of feed.events) {
+        if (e.kind !== 'request') continue;
+        for (const [v, kind] of [
+          [e.agent, 'Agent'],
+          [e.human, 'Person'],
+        ] as const)
+          if (v && v.toLowerCase().includes(ql) && !seen.has(v)) seen.set(v, { key: `${kind}-${v}`, label: v, hint: kind, run: () => go(kind === 'Agent' ? 'agents' : 'people', v) });
+        if (seen.size > 8) break;
+      }
+    return [...pages, ...seen.values()].slice(0, 12);
+  }, [q, feed.events, go]);
+  useEffect(() => {
+    if (open) {
+      setQ('');
+      setI(0);
+    }
+  }, [open]);
+  if (!open) return null;
+  const pick = (n: number) => {
+    items[n]?.run();
+    onClose();
+  };
+  return (
+    <div className="fade-in fixed inset-0 z-50 flex items-start justify-center bg-coal/25 p-4 pt-[12vh] backdrop-blur-[2px]" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label="Search" className="sheet panel w-full max-w-[620px] overflow-hidden shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <label className="flex items-center gap-3 border-b border-line px-5 py-4">
+          <Search size={19} className="text-quiet" aria-hidden />
+          <input
+            autoFocus
+            aria-label="Search pages, agents and people"
+            className="w-full bg-transparent text-lg placeholder:text-dim focus:outline-none"
+            placeholder="Search pages, agents and people"
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setI(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') setI((x) => Math.min(items.length - 1, x + 1));
+              else if (e.key === 'ArrowUp') setI((x) => Math.max(0, x - 1));
+              else if (e.key === 'Enter') pick(i);
+              else if (e.key === 'Escape') onClose();
+            }}
+          />
+        </label>
+        <ul className="max-h-[50vh] overflow-y-auto p-2">
+          {items.length === 0 && <li className="px-4 py-6 text-center text-quiet">Nothing matches.</li>}
+          {items.map((x, n) => (
+            <li key={x.key}>
+              <button onMouseEnter={() => setI(n)} onClick={() => pick(n)} className={`flex w-full items-center justify-between gap-4 rounded-xl px-4 py-2.5 text-left ${n === i ? 'bg-ink-3' : ''}`}>
+                <span className={x.hint === 'Page' ? '' : 'mono text-sm break-all'}>{x.label}</span>
+                <span className="text-sm text-dim">{x.hint}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function IconButton({ label, onClick, children, dot }: { label: string; onClick: () => void; children: ReactNode; dot?: boolean }) {
+  return (
+    <button aria-label={label} title={label} onClick={onClick} className="panel relative grid h-12 w-12 place-items-center rounded-full! text-paper transition hover:-translate-y-px">
+      {children}
+      {dot && <span aria-hidden className="absolute top-2.5 right-3 h-2 w-2 rounded-full bg-orange ring-2 ring-ink-2" />}
+    </button>
+  );
+}
+
+function UserMenu({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const f = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', f);
+    window.addEventListener('keydown', k);
+    return () => {
+      document.removeEventListener('mousedown', f);
+      window.removeEventListener('keydown', k);
+    };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative">
+      <button aria-haspopup="menu" aria-expanded={open} aria-label="Your account" onClick={() => setOpen(!open)} className="panel flex h-12 items-center gap-2.5 rounded-full! py-1.5 pr-4 pl-1.5 hover:-translate-y-px">
+        <Avatar name={me.user} size={38} />
+        <span className="hidden max-w-[12rem] truncate font-medium sm:block">{me.user.split('@')[0]}</span>
+        <ChevronDown size={16} className="text-quiet" />
+      </button>
+      {open && (
+        <div role="menu" className="sheet panel absolute right-0 z-30 mt-2 w-72 p-2 shadow-xl">
+          <div className="px-3 py-2.5">
+            <p className="font-medium break-all">{me.user}</p>
+            <p className="text-sm text-quiet">
+              {me.role === 'admin' ? 'administrator' : 'read-only'}, signed in with {me.via === 'sso' ? 'your organisation account' : 'a console password'}
+            </p>
+          </div>
+          <button role="menuitem" onClick={onSignOut} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left hover:bg-ink-3">
+            <LogOut size={17} aria-hidden />
+            Sign out
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
 export default function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [signedOut, setSignedOut] = useState(false);
-  const [screen, go] = useHash();
+  const [target, screen, leaving, query, go] = useScreen();
+  const [theme, toggleTheme] = useTheme();
   const [pending, setPending] = useState<Pending[]>([]);
+  const [overview, setOverview] = useState<OverviewData | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  const [palette, setPalette] = useState(false);
   const load = useCallback(() => {
     api<Me>('GET', '/api/me')
       .then((m) => {
@@ -183,10 +514,10 @@ export default function App() {
   }, []);
   useEffect(load, [load]);
   const feed = useFeed(me?.gateways);
-  // the approvals badge: pending entries on every gateway
+  // pending approvals on every gateway (the badge and the alert), and the overview of every service
   useEffect(() => {
     if (!me) return;
-    const tick = () =>
+    const tick = () => {
       Promise.all(
         me.gateways.map((g) =>
           api<{ approvals: Pending[] }>('GET', gw(g, '/v1/approvals?status=pending'))
@@ -196,71 +527,100 @@ export default function App() {
       )
         .then((rs) => setPending(rs.flat().sort((a, b) => b.created - a.created)))
         .catch((e) => e instanceof SignedOut && setSignedOut(true));
+      api<OverviewData>('GET', '/api/overview').then(setOverview, (e) => e instanceof SignedOut && setSignedOut(true));
+    };
     tick();
     const t = setInterval(tick, 5000);
     return () => clearInterval(t);
   }, [me]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPalette((p) => !p);
+      }
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
   const onSignedOut = useCallback(() => setSignedOut(true), []);
+  const signOut = () => api('POST', '/api/logout').finally(() => setSignedOut(true));
 
   if (signedOut) return <Login onDone={load} />;
   if (!me) return <main className="grid min-h-screen place-items-center text-quiet">Loading…</main>;
-  const live = Object.values(feed.conn).filter((c) => c === 'live').length;
+  const unconfined = (overview?.hosts || []).reduce((n, h) => n + (h.status === 200 ? h.body.counts?.unconfined || 0 : 0), 0);
+  const notLive = me.gateways.filter((g) => feed.conn[g] && feed.conn[g] !== 'live');
+  const badges: Partial<Record<ScreenId, number>> = { approvals: pending.length, hosts: unconfined };
+  const alert = pending.length
+    ? { text: `${pending.length} waiting for you`, to: 'approvals' as ScreenId }
+    : notLive.length && Object.keys(feed.conn).length === me.gateways.length
+      ? { text: `${notLive.length} gateway${notLive.length === 1 ? '' : 's'} reconnecting`, to: 'health' as ScreenId }
+      : null;
 
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[210px_1fr]">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded focus:bg-ink-2 focus:px-3 focus:py-2">
+    <div className="flex min-h-screen">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-full focus:bg-coal focus:px-4 focus:py-2 focus:text-snow">
         Skip to content
       </a>
-      <nav aria-label="Console" className="border-b border-line bg-ink-2 md:sticky md:top-0 md:h-screen md:border-r md:border-b-0">
-        <div className="flex items-center justify-between gap-3 px-5 py-4 md:block">
-          <div>
-            <p className="font-display text-lg font-semibold leading-tight">AINEB</p>
-            <p className="text-xs text-quiet">console</p>
+      <Sidebar screen={target} collapsed={collapsed} setCollapsed={setCollapsed} badges={badges} me={me} feed={feed} overview={overview} />
+      <div className="min-w-0 flex-1 px-4 pb-12 md:px-7">
+        <header className="sticky top-0 z-20 -mx-4 flex items-center gap-3 bg-ink/85 px-4 py-3 backdrop-blur-md md:-mx-7 md:px-7">
+          <button onClick={() => setPalette(true)} className="panel flex h-12 max-w-[560px] flex-1 items-center gap-3 rounded-full! px-5 text-left text-quiet hover:text-paper">
+            <Search size={18} aria-hidden />
+            <span className="flex-1 truncate">Search agents, people and pages…</span>
+            <kbd className="hidden rounded-lg bg-ink-3 px-2 py-0.5 text-xs text-quiet sm:block">⌘K</kbd>
+          </button>
+          <div className="ml-auto flex items-center gap-2.5">
+            {alert && (
+              <button onClick={() => go(alert.to)} className="flex h-12 items-center gap-2.5 rounded-full bg-orange px-5 font-medium text-white shadow-[0_8px_24px_-12px_var(--color-orange)] hover:brightness-105">
+                <span aria-hidden className="grid h-5 w-5 place-items-center rounded-full bg-white/90">
+                  <span className="h-2 w-2 rounded-full bg-orange" />
+                </span>
+                <span className="hidden sm:inline">{alert.text}</span>
+              </button>
+            )}
+            <IconButton label="Approvals" onClick={() => go('approvals')} dot={pending.length > 0}>
+              <Bell size={19} aria-hidden />
+            </IconButton>
+            <IconButton label={theme === 'light' ? 'Dark theme' : 'Light theme'} onClick={toggleTheme}>
+              {theme === 'light' ? <Sun size={19} aria-hidden /> : <Moon size={19} aria-hidden />}
+            </IconButton>
+            <IconButton label="Setup" onClick={() => go('setup')}>
+              <Settings size={19} aria-hidden />
+            </IconButton>
+            <UserMenu me={me} onSignOut={signOut} />
           </div>
-          <p className="text-xs text-quiet md:mt-4" aria-live="polite">
-            <span className={`mr-1.5 inline-block h-2 w-2 rounded-full ${live === me.gateways.length ? 'bg-tether' : 'bg-signal'}`} aria-hidden />
-            {live} of {me.gateways.length} gateway{me.gateways.length === 1 ? '' : 's'} live
-          </p>
-        </div>
-        <ul className="flex gap-1 overflow-x-auto px-3 pb-3 md:block md:space-y-0.5 md:px-3">
+        </header>
+        {/* small screens: the menu as a scrolling row */}
+        <nav aria-label="Console (small screens)" className="-mx-1 mb-2 flex gap-1 overflow-x-auto pb-2 lg:hidden">
           {SCREENS.map((s) => (
-            <li key={s.id}>
-              <a
-                href={`#/${s.id}`}
-                aria-current={screen === s.id ? 'page' : undefined}
-                className={`flex items-center justify-between gap-3 whitespace-nowrap rounded-md px-3 py-2 text-[0.95rem] ${screen === s.id ? 'bg-ink-3 text-paper' : 'text-quiet hover:bg-ink-3/60 hover:text-paper'}`}
-              >
-                {s.label}
-                {s.id === 'approvals' && pending.length > 0 && <span className="rounded-full bg-signal px-2 text-xs font-semibold text-ink">{pending.length}</span>}
-              </a>
-            </li>
+            <a key={s.id} href={`#/${s.id}`} aria-current={target === s.id ? 'page' : undefined} className={`rounded-full px-4 py-2 text-sm whitespace-nowrap ${target === s.id ? 'bg-lime text-coal' : 'text-quiet'}`}>
+              {s.label}
+            </a>
           ))}
-        </ul>
-        <div className="hidden px-5 py-4 text-sm text-quiet md:absolute md:bottom-0 md:block">
-          <p className="break-all text-paper">{me.user}</p>
-          <p>{me.role === 'admin' ? 'administrator' : 'read-only'}</p>
-          <Button kind="quiet" onClick={() => api('POST', '/api/logout').finally(() => setSignedOut(true))}>
-            Sign out
-          </Button>
-        </div>
-      </nav>
-      <main id="main" className="min-w-0 px-5 py-7 md:px-10">
-        {me.emergency && (
-          <p role="status" className="mb-6 rounded-md border border-signal/50 bg-signal/10 px-4 py-2.5 text-sm">
-            You are signed in with the emergency password. This is logged. Use your organisation account when it works again.
-          </p>
-        )}
-        {screen === 'live' && <Live me={me} feed={feed} go={go} waiting={pending} />}
-        {screen === 'agents' && <Agents me={me} onSignedOut={onSignedOut} />}
-        {screen === 'people' && <People me={me} onSignedOut={onSignedOut} />}
-        {screen === 'approvals' && <Approvals me={me} onSignedOut={onSignedOut} />}
-        {screen === 'grants' && <Grants me={me} onSignedOut={onSignedOut} />}
-        {screen === 'hosts' && <Hosts me={me} onSignedOut={onSignedOut} />}
-        {screen === 'attacks' && <Attacks me={me} onSignedOut={onSignedOut} />}
-        {screen === 'releases' && <Releases me={me} onSignedOut={onSignedOut} />}
-        {screen === 'health' && <Health me={me} onSignedOut={onSignedOut} />}
-        {screen === 'setup' && <Setup me={me} onSignedOut={onSignedOut} />}
-      </main>
+        </nav>
+        <main id="main" className={`mt-4 transition ${leaving ? 'leaving' : ''}`}>
+          {me.emergency && (
+            <p role="status" className="mb-6 rounded-2xl bg-orange/15 px-5 py-3 text-sm text-signal">
+              You are signed in with the emergency password. This is logged. Use your organisation account when it works again.
+            </p>
+          )}
+          <div key={screen} className="page">
+            {screen === 'overview' && <Overview me={me} feed={feed} waiting={pending} overview={overview} go={go} />}
+            {screen === 'live' && <Live me={me} feed={feed} go={go} waiting={pending} />}
+            {screen === 'agents' && <Agents me={me} onSignedOut={onSignedOut} initialQuery={query} />}
+            {screen === 'people' && <People me={me} onSignedOut={onSignedOut} initialQuery={query} />}
+            {screen === 'hosts' && <Hosts me={me} onSignedOut={onSignedOut} />}
+            {screen === 'approvals' && <Approvals me={me} onSignedOut={onSignedOut} />}
+            {screen === 'grants' && <Grants me={me} onSignedOut={onSignedOut} />}
+            {screen === 'releases' && <Releases me={me} onSignedOut={onSignedOut} />}
+            {screen === 'attacks' && <Attacks me={me} onSignedOut={onSignedOut} />}
+            {screen === 'health' && <Health me={me} onSignedOut={onSignedOut} />}
+            {screen === 'setup' && <Setup me={me} onSignedOut={onSignedOut} />}
+          </div>
+        </main>
+      </div>
+      <Palette open={palette} onClose={() => setPalette(false)} go={go} feed={feed} />
     </div>
   );
 }

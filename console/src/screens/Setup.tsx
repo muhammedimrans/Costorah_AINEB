@@ -14,14 +14,16 @@ interface State {
 
 function Step({ n, title, done, children, why }: { n: number; title: string; done: boolean | null; why: string; children: ReactNode }) {
   return (
-    <section className="grid gap-x-6 border-t border-line py-8 md:grid-cols-[3rem_1fr]">
-      <div className={`mb-3 grid h-10 w-10 place-items-center rounded-full border font-display text-lg font-semibold ${done ? 'border-tether bg-tether/15 text-tether' : 'border-line text-quiet'}`} aria-hidden>
+    <section className="panel mb-4 grid gap-x-6 p-7 md:grid-cols-[3.25rem_1fr]">
+      <div className={`mb-3 grid h-12 w-12 place-items-center rounded-full font-display text-xl font-medium ${done ? 'bg-lime text-coal' : 'bg-coal text-snow'}`} aria-hidden>
         {n}
       </div>
       <div className="min-w-0">
-        <h2 className="font-display text-xl font-semibold">
+        <h2 className="flex flex-wrap items-center gap-3 font-display text-[1.6rem] font-medium tracking-[-0.01em]">
           {title}
-          {done !== null && <span className={`ml-3 align-middle text-sm font-normal ${done ? 'text-tether' : 'text-signal'}`}>{done ? 'done' : 'to do'}</span>}
+          {done !== null && (
+            <span className={`rounded-full px-2.5 py-0.5 text-sm font-normal ${done ? 'bg-lime-soft text-tether' : 'bg-orange/15 text-signal'}`}>{done ? 'done' : 'to do'}</span>
+          )}
         </h2>
         <p className="mt-1 mb-5 max-w-[72ch] text-quiet">{why}</p>
         {children}
@@ -31,7 +33,7 @@ function Step({ n, title, done, children, why }: { n: number; title: string; don
 }
 
 function Result({ ok, children }: { ok: boolean; children: ReactNode }) {
-  return <div role="status" className={`mt-4 rounded-md border p-4 text-sm ${ok ? 'border-tether/50 bg-tether/5' : 'border-deny/50 bg-deny/5'}`}>{children}</div>;
+  return <div role="status" className={`mt-4 rounded-2xl p-4 text-sm ${ok ? 'bg-lime-soft/70' : 'bg-deny/10'}`}>{children}</div>;
 }
 
 export default function Setup({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
@@ -134,7 +136,7 @@ function Provider({ st, admin, onDone }: { st: State; admin: boolean; onDone: ()
         <div className="max-w-3xl space-y-4">
           <div role="radiogroup" aria-label="Provider" className="flex flex-wrap gap-2">
             {(Object.keys(PRESETS) as Array<keyof typeof PRESETS>).map((k) => (
-              <button key={k} role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={`rounded-full border px-3 py-1 text-sm ${kind === k ? 'border-seal bg-seal/15' : 'border-line text-quiet'}`}>
+              <button key={k} role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={`rounded-full px-4 py-1.5 text-sm transition ${kind === k ? 'bg-coal text-snow' : 'text-quiet ring-1 ring-line hover:text-paper'}`}>
                 {PRESETS[k].label}
               </button>
             ))}
@@ -362,7 +364,7 @@ function Keys({ st, admin, onDone }: { st: State; admin: boolean; onDone: () => 
           ))}
         </ul>
       )}
-      <h3 className="mt-7 mb-2 font-display font-semibold">Approvers</h3>
+      <h3 className="mt-7 mb-2 font-display text-lg font-medium">Approvers</h3>
       {approvers.length === 0 ? (
         <p className="text-sm text-signal">Nobody can approve held payments yet.</p>
       ) : (
@@ -392,7 +394,7 @@ function Keys({ st, admin, onDone }: { st: State; admin: boolean; onDone: () => 
           {ch && (
             <>
               <p className="text-sm text-quiet">On the approver's own device (their key never leaves it):</p>
-              <pre className="mono overflow-x-auto rounded-md border border-line bg-ink p-3 text-xs whitespace-pre-wrap break-all">{`aineb-tool keygen approver.key      # once; keep this file only on that device\naineb-tool enroll --sk approver.key --challenge ${ch}`}</pre>
+              <pre className="mono overflow-x-auto rounded-2xl bg-ink-3 p-4 text-xs whitespace-pre-wrap break-all">{`aineb-tool keygen approver.key      # once; keep this file only on that device\naineb-tool enroll --sk approver.key --challenge ${ch}`}</pre>
               <Field label="Paste the line it printed" hint="Two values: the public key and the signature over this challenge. Valid for 10 minutes, once.">
                 <input className={`${inputCls} mono text-xs`} value={resp} onChange={(e) => setResp(e.target.value)} />
               </Field>
@@ -439,7 +441,7 @@ function Checks({ st, onDone }: { st: State; onDone: () => void }) {
             {!g.checks ? (
               <p className="text-deny">Not answering: {g.error?.detail || g.error?.error}</p>
             ) : (
-              <ul className="divide-y divide-line/70 rounded-lg border border-line text-sm">
+              <ul className="panel divide-y divide-line/60 overflow-hidden text-sm">
                 {g.checks.checks.map((c: any) => (
                   <li key={c.id} className="px-4 py-2.5">
                     <span className={`font-medium ${LEVEL[c.level]}`}>{LEVEL_WORD[c.level]}</span> <span className="text-quiet">{c.id.replace('_', ' ')}</span>
@@ -476,7 +478,7 @@ function Routes({ st, admin, onDone }: { st: State; admin: boolean; onDone: () =
   const effectWords: Record<string, string> = { read: 'reads', write_reversible: 'changes', write_irreversible: 'cannot be undone', money: 'moves money' };
   return (
     <Step n={5} title="Add the destinations agents may reach" done={routes.length > 0} why="Everything not on this list is refused. Each template sets what the destination does, which decides when a person must approve.">
-      <ul className="mb-5 divide-y divide-line/70 rounded-lg border border-line text-sm">
+      <ul className="mb-5 panel divide-y divide-line/60 overflow-hidden text-sm">
         {routes.map((r) => (
           <li key={r.prefix} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
             <span>
@@ -572,7 +574,7 @@ function SignIn({ me, st }: { me: Me; st: State }) {
               Set <span className="mono">CONSOLE_OIDC</span> for the console and restart it:
             </li>
           </ol>
-          <pre className="mono overflow-x-auto rounded-md border border-line bg-ink p-3 text-xs">{env}</pre>
+          <pre className="mono overflow-x-auto rounded-2xl bg-ink-3 p-4 text-xs">{env}</pre>
           <p className="text-quiet">
             With CONSOLE_OIDC set, the password becomes emergency-only (CONSOLE_PASSWORD_MODE=emergency). Keep it somewhere safe: it is how you get in when the provider is down or misconfigured.
           </p>

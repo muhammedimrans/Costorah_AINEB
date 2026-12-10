@@ -51,7 +51,7 @@ export function StopPanel({ me, kind, subject, blocked, onChange, noun }: { me: 
         </section>
       ) : (
         <section className="space-y-3">
-          <h3 className="font-display font-semibold">Block {noun}</h3>
+          <h3 className="font-display text-lg font-medium">Block {noun}</h3>
           <p className="text-sm text-quiet">Its next request is refused on every gateway. You can undo this.</p>
           <Field label="Reason (kept in the audit log)">
             <input className={inputCls} value={reason} maxLength={256} onChange={(e) => setReason(e.target.value)} placeholder="Incident 42: unexpected payments" />
@@ -72,7 +72,7 @@ export function StopPanel({ me, kind, subject, blocked, onChange, noun }: { me: 
       )}
       {me.ra && (
         <section className="space-y-3 border-t border-line pt-5">
-          <h3 className="font-display font-semibold">Cancel {noun} everywhere</h3>
+          <h3 className="font-display text-lg font-medium">Cancel {noun} everywhere</h3>
           <p className="text-sm text-quiet">The revocation authority signs a cancellation that every gateway applies within a heartbeat, and open connections are closed. This cannot be undone: the {noun} needs new credentials.</p>
           <Field label={`Type ${word} to confirm`}>
             <input className={inputCls} value={confirm} onChange={(e) => setConfirm(e.target.value)} />

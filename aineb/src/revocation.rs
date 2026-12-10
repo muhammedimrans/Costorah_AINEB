@@ -443,6 +443,10 @@ impl Gw {
     pub fn is_fenced(&self) -> bool {
         self.st.fenced.load(SeqCst)
     }
+    /// Milliseconds since the last valid heartbeat from the authority.
+    pub fn heartbeat_age_ms(&self) -> u64 {
+        now_ns().saturating_sub(self.st.last_beat_ns.load(SeqCst)) / 1_000_000
+    }
     pub fn fenced_at_ns(&self) -> u64 {
         self.st.fenced_at_ns.load(SeqCst)
     }

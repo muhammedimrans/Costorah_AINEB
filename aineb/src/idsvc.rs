@@ -389,11 +389,32 @@ struct Human {
     algs: Vec<Alg>,
     keys: KeySource,
 }
+impl Human {
+    fn new(cfg: HumanIssuerCfg) -> Result<Human, String> {
+        if cfg.name.is_empty() || cfg.name.contains(':') {
+            return Err(format!("human issuer name '{}' must be non-empty, without ':'", cfg.name));
+        }
+        Ok(Human { algs: parse_algs(&cfg.algs)?, keys: KeySource::new(cfg.keys.clone(), KeySetKind::Oidc)?, cfg })
+    }
+}
+
+/// What a verified person token says, for the setup wizard's "test with a real token" step.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct TokenFacts {
+    pub issuer: String,
+    pub subject: String,
+    pub exp: u64,
+    pub groups: Vec<String>,
+    pub groups_overage: bool,
+    pub claims: serde_json::Map<String, Value>,
+}
 
 pub struct Core {
     cfg: IdSvcConfig,
     sk: SigningKey,
     humans: Vec<Human>,
+    /// phase 19: issuers added through the admin API (issuers file), with their groups claim
+    managed_humans: std::sync::RwLock<Vec<(Arc<Human>, Option<String>)>>,
     spiffe: KeySource,
     nonces: Mutex<HashMap<[u8; 16], u64>>,
     pub issued: AtomicU64,
@@ -482,7 +503,7 @@ impl Core {
             None => None,
         };
         let grants = crate::idmgmt::GrantStore::new(cfg.grants.iter().map(grant_of).collect(), None, &cfg.spiffe.trust_domain, names.clone(), HashSet::new())?;
-        Ok(Core { cfg, sk, humans, spiffe, nonces: Mutex::new(HashMap::new()), issued: AtomicU64::new(0), refused: AtomicU64::new(0), audit: Mutex::new(audit), ext: IdSvcExt::default(), biscuit_root: None, idjag_key: None, ssf: None, grants, mgmt: None })
+        Ok(Core { cfg, sk, humans, managed_humans: std::sync::RwLock::new(Vec::new()), spiffe, nonces: Mutex::new(HashMap::new()), issued: AtomicU64::new(0), refused: AtomicU64::new(0), audit: Mutex::new(audit), ext: IdSvcExt::default(), biscuit_root: None, idjag_key: None, ssf: None, grants, mgmt: None })
     }
 
     /// Phase 14 options. Validates and loads keys; call before serving.
@@ -533,7 +554,29 @@ impl Core {
                 return Err(format!("management.groups_claims.{iss}: empty claim name"));
             }
         }
-        let gi: HashSet<String> = m.groups_claims.keys().cloned().collect();
+        let mut gi: HashSet<String> = m.groups_claims.keys().cloned().collect();
+        let mut names = names;
+        // phase 19: issuers added through the admin API
+        if let Some(f) = &m.issuers_file {
+            match std::fs::read(f) {
+                Ok(b) => {
+                    let v: Vec<crate::idmgmt::ManagedIssuer> = serde_json::from_slice(&b).map_err(|e| format!("{f}: {e}"))?;
+                    let mut list = Vec::new();
+                    for mi in v {
+                        if !names.insert(mi.cfg.name.clone()) || self.humans.iter().any(|h| h.cfg.issuer == mi.cfg.issuer) {
+                            return Err(format!("{f}: issuer {} clashes with another issuer", mi.cfg.name));
+                        }
+                        if mi.groups_claim.is_some() {
+                            gi.insert(mi.cfg.name.clone());
+                        }
+                        list.push((Arc::new(Human::new(mi.cfg).map_err(|e| format!("{f}: {e}"))?), mi.groups_claim));
+                    }
+                    *self.managed_humans.write().unwrap() = list;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(format!("{f}: {e}")),
+            }
+        }
         self.grants = crate::idmgmt::GrantStore::new(self.cfg.grants.iter().map(grant_of).collect(), m.grants_file.as_ref().map(std::path::PathBuf::from), &self.cfg.spiffe.trust_domain, names, gi)?;
         self.mgmt = Some(crate::idmgmt::IdMgmt::new(m)?);
         Ok(self)
@@ -552,19 +595,33 @@ impl Core {
         for x in &self.humans {
             h.insert(x.cfg.name.clone(), x.keys.status(t));
         }
-        json!({"human_issuers": h, "spiffe": self.spiffe.status(t), "issued": self.issued.load(SeqCst), "refused": self.refused.load(SeqCst)})
+        for (x, _) in self.managed_humans.read().unwrap().iter() {
+            h.insert(x.cfg.name.clone(), x.keys.status(t));
+        }
+        json!({"human_issuers": h, "spiffe": self.spiffe.status(t), "issued": self.issued.load(SeqCst), "refused": self.refused.load(SeqCst),
+               "signing_key": {"kid": self.cfg.kid, "pubkey": hex(self.sk.verifying_key().as_bytes())}, "iss": self.cfg.iss, "aud": self.cfg.aud})
     }
 
-    pub fn human_key_source(&self, name: &str) -> Option<&KeySource> {
-        self.humans.iter().find(|h| h.cfg.name == name).map(|h| &h.keys)
+    /// Every issuer (config file and managed) as the admin API shows it.
+    pub fn issuers(&self) -> Vec<Value> {
+        let t = now();
+        let mut v: Vec<Value> = self.humans.iter().map(|h| json!({"source": "config", "config": h.cfg, "groups_claim": self.mgmt.as_ref().and_then(|m| m.cfg.groups_claims.get(&h.cfg.name)), "keys": h.keys.status(t)})).collect();
+        for (h, g) in self.managed_humans.read().unwrap().iter() {
+            v.push(json!({"source": "managed", "config": h.cfg, "groups_claim": g, "keys": h.keys.status(t)}));
+        }
+        v
     }
 
-    /// Verify the human's delegated access token. Returns (issuer name, subject, exp, groups, groups overage).
-    fn verify_human(&self, tok: &str, now: u64) -> Result<(String, String, u64, Vec<String>, bool), Refusal> {
-        let (iss, kid) = jose::peek_unverified(tok).map_err(|e| Refusal::Grant(format!("subject_token: {e}")))?;
-        let iss = iss.ok_or(Refusal::Grant("subject_token: no iss".into()))?;
-        let h = self.humans.iter().find(|h| h.cfg.issuer == iss).ok_or(Refusal::Grant("subject_token: unknown issuer".into()))?;
-        let keys = h.keys.keys_for(kid.as_deref(), now).map_err(|_| Refusal::Unavailable("issuer keys unavailable"))?;
+    fn groups_claim_of(&self, name: &str) -> Option<String> {
+        if let Some(c) = self.mgmt.as_ref().and_then(|m| m.cfg.groups_claims.get(name)) {
+            return Some(c.clone());
+        }
+        self.managed_humans.read().unwrap().iter().find(|(h, _)| h.cfg.name == name).and_then(|(_, g)| g.clone())
+    }
+
+    /// Verify a person's token against ONE issuer (shared by token exchange and the wizard's test).
+    fn check_person_token(h: &Human, tok: &str, kid: Option<&str>, now: u64, groups_claim: Option<&str>) -> Result<TokenFacts, Refusal> {
+        let keys = h.keys.keys_for(kid, now).map_err(|_| Refusal::Unavailable("issuer keys unavailable"))?;
         let pol = Policy { issuer: Some(&h.cfg.issuer), audience: &h.cfg.audience, single_audience: false, algs: &h.algs, leeway_secs: h.cfg.leeway_secs, max_lifetime_secs: h.cfg.max_lifetime_secs };
         let v = jose::verify(tok, &keys, &pol, now).map_err(|e| Refusal::Grant(format!("subject_token: {e}")))?;
         if !jose::has_scope(&v.claims, &h.cfg.required_scope) {
@@ -577,9 +634,106 @@ impl Core {
         }
         let sub = v.claims.get(&h.cfg.subject_claim).and_then(|x| x.as_str()).filter(|s| valid_subject(s)).ok_or(Refusal::Grant("subject_token: no user subject (app-only token?)".into()))?;
         // phase 18: group membership only from the verified token; with an overage the list is not used at all
-        let claim = self.mgmt.as_ref().and_then(|m| m.cfg.groups_claims.get(&h.cfg.name)).map(|s| s.as_str());
-        let (groups, overage) = crate::idmgmt::token_groups(&Value::Object(v.claims.clone()), claim);
-        Ok((h.cfg.name.clone(), sub.to_string(), v.exp, if overage { Vec::new() } else { groups }, overage))
+        let (groups, overage) = crate::idmgmt::token_groups(&Value::Object(v.claims.clone()), groups_claim);
+        Ok(TokenFacts { issuer: h.cfg.name.clone(), subject: sub.to_string(), exp: v.exp, groups: if overage { Vec::new() } else { groups }, groups_overage: overage, claims: v.claims })
+    }
+
+    /// Phase 19 (setup wizard): load an issuer's keys and, with a sample token, verify it exactly as an exchange
+    /// would. Nothing is stored. Errors name the failing check.
+    pub fn check_issuer(&self, cfg: HumanIssuerCfg, groups_claim: Option<String>, token: Option<&str>, now: u64) -> Result<Value, String> {
+        let h = Human::new(cfg)?;
+        let st = {
+            let _ = h.keys.keys_for(None, now);
+            h.keys.status(now)
+        };
+        if st["keys"].as_u64().unwrap_or(0) == 0 {
+            return Err(format!("no signing keys could be loaded ({})", if h.cfg.keys.url.is_some() { "check the keys URL and that this service can reach it" } else { "check the keys file" }));
+        }
+        let Some(tok) = token.filter(|t| !t.is_empty()) else { return Ok(json!({"keys": st})) };
+        let (iss, kid) = jose::peek_unverified(tok).map_err(|e| format!("not a JWT: {e}"))?;
+        if iss.as_deref() != Some(h.cfg.issuer.as_str()) {
+            return Err(format!("the token's issuer is {} but this issuer is {}", iss.unwrap_or_default(), h.cfg.issuer));
+        }
+        let f = Self::check_person_token(&h, tok, kid.as_deref(), now, groups_claim.as_deref()).map_err(|e| match e {
+            Refusal::Grant(m) => m,
+            Refusal::Unavailable(m) | Refusal::Denied(m) | Refusal::Request(m) | Refusal::Target(m) => m.to_string(),
+        })?;
+        let pick = |k: &str| f.claims.get(k).cloned().unwrap_or(Value::Null);
+        Ok(json!({"keys": st, "token": {"person": format!("{}:{}", f.issuer, f.subject), "subject": f.subject, "name": pick("name"), "username": pick("preferred_username"),
+            "tenant": pick("tid"), "scope": pick("scp"), "roles": pick("roles"), "expires": f.exp, "groups": f.groups.iter().take(50).collect::<Vec<_>>(), "groups_count": f.groups.len(), "groups_overage": f.groups_overage}}))
+    }
+
+    /// Phase 19: add or replace a managed issuer (written to the issuers file first), usable at once.
+    pub fn put_issuer(&self, cfg: HumanIssuerCfg, groups_claim: Option<String>) -> Result<Value, String> {
+        let m = self.mgmt.as_ref().ok_or("no management section")?;
+        if self.humans.iter().any(|h| h.cfg.name == cfg.name) {
+            return Err(format!("issuer {} comes from the config file; change it there", cfg.name));
+        }
+        if self.humans.iter().any(|h| h.cfg.issuer == cfg.issuer) {
+            return Err(format!("the config file already has an issuer for {}", cfg.issuer));
+        }
+        if groups_claim.as_deref() == Some("") {
+            return Err("groups_claim: empty".into());
+        }
+        let h = Arc::new(Human::new(cfg.clone())?);
+        let _w = m.issuers_write.lock().unwrap();
+        let mut next: Vec<(Arc<Human>, Option<String>)> = self.managed_humans.read().unwrap().clone();
+        if next.iter().any(|(x, _)| x.cfg.issuer == cfg.issuer && x.cfg.name != cfg.name) {
+            return Err(format!("another managed issuer already uses {}", cfg.issuer));
+        }
+        next.retain(|(x, _)| x.cfg.name != cfg.name);
+        next.push((h, groups_claim.clone()));
+        if let Some(f) = &m.cfg.issuers_file {
+            let v: Vec<crate::idmgmt::ManagedIssuer> = next.iter().map(|(x, g)| crate::idmgmt::ManagedIssuer { cfg: x.cfg.clone(), groups_claim: g.clone() }).collect();
+            crate::mgmt::atomic_write(std::path::Path::new(f), &serde_json::to_vec_pretty(&v).unwrap())?;
+        }
+        *self.managed_humans.write().unwrap() = next;
+        self.grants.set_issuer(&cfg.name, groups_claim.is_some());
+        Ok(json!({"issuer": cfg, "groups_claim": groups_claim, "persisted": m.cfg.issuers_file.is_some()}))
+    }
+
+    /// Phase 19: remove a managed issuer. Refused while any grant names it.
+    pub fn delete_issuer(&self, name: &str) -> Result<bool, String> {
+        let m = self.mgmt.as_ref().ok_or("no management section")?;
+        if self.humans.iter().any(|h| h.cfg.name == name) {
+            return Err(format!("issuer {name} comes from the config file; change it there"));
+        }
+        if self.grants.list().iter().any(|g| g.issuer == name) {
+            return Err(format!("grants still name issuer {name}; remove them first"));
+        }
+        let _w = m.issuers_write.lock().unwrap();
+        let mut next = self.managed_humans.read().unwrap().clone();
+        let before = next.len();
+        next.retain(|(x, _)| x.cfg.name != name);
+        if next.len() == before {
+            return Ok(false);
+        }
+        if let Some(f) = &m.cfg.issuers_file {
+            let v: Vec<crate::idmgmt::ManagedIssuer> = next.iter().map(|(x, g)| crate::idmgmt::ManagedIssuer { cfg: x.cfg.clone(), groups_claim: g.clone() }).collect();
+            crate::mgmt::atomic_write(std::path::Path::new(f), &serde_json::to_vec_pretty(&v).unwrap())?;
+        }
+        *self.managed_humans.write().unwrap() = next;
+        self.grants.remove_issuer(name);
+        Ok(true)
+    }
+
+    pub fn human_key_source(&self, name: &str) -> Option<&KeySource> {
+        self.humans.iter().find(|h| h.cfg.name == name).map(|h| &h.keys)
+    }
+
+    /// Verify the human's delegated access token. Returns (issuer name, subject, exp, groups, groups overage).
+    fn verify_human(&self, tok: &str, now: u64) -> Result<(String, String, u64, Vec<String>, bool), Refusal> {
+        let (iss, kid) = jose::peek_unverified(tok).map_err(|e| Refusal::Grant(format!("subject_token: {e}")))?;
+        let iss = iss.ok_or(Refusal::Grant("subject_token: no iss".into()))?;
+        let f = match self.humans.iter().find(|h| h.cfg.issuer == iss) {
+            Some(h) => Self::check_person_token(h, tok, kid.as_deref(), now, self.groups_claim_of(&h.cfg.name).as_deref())?,
+            None => {
+                let m = self.managed_humans.read().unwrap().iter().find(|(h, _)| h.cfg.issuer == iss).cloned();
+                let (h, g) = m.ok_or(Refusal::Grant("subject_token: unknown issuer".into()))?;
+                Self::check_person_token(&h, tok, kid.as_deref(), now, g.as_deref())?
+            }
+        };
+        Ok((f.issuer, f.subject, f.exp, f.groups, f.groups_overage))
     }
 
     /// Verify the agent's JWT-SVID. Returns (spiffe id, exp).
@@ -1090,6 +1244,57 @@ pub fn admin_route(core: &Core, req: &Request, role: &str) -> (u16, Value) {
                 crate::idmgmt::Pick::One(g) => (200, json!({"decision": "grant", "grant": g})),
                 crate::idmgmt::Pick::Ambiguous(gs) => (200, json!({"decision": "ambiguous", "detail": "refused: equally specific grants give different rights", "candidates": gs})),
                 crate::idmgmt::Pick::None => (200, json!({"decision": "none", "detail": "refused: no grant for this person (or their groups) and agent"})),
+            }
+        }
+        // ---- phase 19: identity providers (setup wizard)
+        ("GET", ["issuers"]) => (200, json!({"issuers": core.issuers()})),
+        ("POST", ["issuers", "check"]) => {
+            let cfg: HumanIssuerCfg = match serde_json::from_value(body["issuer"].clone()) {
+                Ok(c) => c,
+                Err(e) => return (400, json!({"error": "invalid_issuer", "detail": e.to_string()})),
+            };
+            let gc = body["groups_claim"].as_str().filter(|s| !s.is_empty()).map(String::from);
+            match core.check_issuer(cfg, gc, body["token"].as_str(), t) {
+                Ok(v) => (200, json!({"ok": true, "result": v})),
+                Err(e) => (200, json!({"ok": false, "detail": e})),
+            }
+        }
+        ("PUT", ["issuers", name]) => {
+            let cfg: HumanIssuerCfg = match serde_json::from_value(body["issuer"].clone()) {
+                Ok(c) => c,
+                Err(e) => return (400, json!({"error": "invalid_issuer", "detail": e.to_string()})),
+            };
+            if cfg.name != *name {
+                return (400, json!({"error": "invalid_issuer", "detail": "the issuer's name must match the URL"}));
+            }
+            let gc = body["groups_claim"].as_str().filter(|s| !s.is_empty()).map(String::from);
+            match core.put_issuer(cfg, gc) {
+                Ok(v) => {
+                    m.events.publish(crate::mgmt::Event { ts: t, kind: "admin".into(), decision: "issuer.put".into(), agent: name.to_string(), actor: role.into(), ..Default::default() });
+                    core.audit(json!({"ts": t, "result": "issuer.put", "issuer": v}));
+                    (200, v)
+                }
+                Err(e) => (409, json!({"error": "issuer_refused", "detail": e})),
+            }
+        }
+        ("DELETE", ["issuers", name]) => match core.delete_issuer(name) {
+            Ok(true) => {
+                m.events.publish(crate::mgmt::Event { ts: t, kind: "admin".into(), decision: "issuer.remove".into(), agent: name.to_string(), actor: role.into(), ..Default::default() });
+                core.audit(json!({"ts": t, "result": "issuer.remove", "issuer": name}));
+                (200, json!({"removed": name}))
+            }
+            Ok(false) => (404, json!({"error": "not_found"})),
+            Err(e) => (409, json!({"error": "issuer_refused", "detail": e})),
+        },
+        ("POST", ["grants", "preview"]) => {
+            let g: crate::idmgmt::Grant = match serde_json::from_value(body.get("grant").cloned().unwrap_or(body.clone())) {
+                Ok(g) => g,
+                Err(e) => return (400, json!({"error": "invalid_grant_spec", "detail": e.to_string()})),
+            };
+            let people: Vec<crate::idmgmt::Person> = m.people.lock().unwrap().values().cloned().collect();
+            match core.grants.preview(&g, &people) {
+                Ok(ch) => (200, json!({"valid": true, "people_seen": people.len(), "changes": ch})),
+                Err(e) => (400, json!({"error": "invalid_grant_spec", "detail": e})),
             }
         }
         ("GET", ["people"]) => {

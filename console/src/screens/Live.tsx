@@ -7,6 +7,7 @@ const FILTERS: Array<{ id: string; label: string; match: (e: Ev) => boolean }> =
   { id: 'all', label: 'Everything', match: () => true },
   { id: 'refused', label: 'Refused and blocked', match: (e) => ['deny', 'blocked', 'unauthenticated', 'sink', 'error'].includes(e.decision) },
   { id: 'held', label: 'Held for approval', match: (e) => e.decision === 'approval_required' },
+  { id: 'watch', label: 'Would be refused (watch-only)', match: (e) => e.decision.startsWith('would_') },
   { id: 'admin', label: 'Administrator actions', match: (e) => e.kind === 'admin' },
 ];
 

@@ -30,6 +30,10 @@ export const gw = (name: string, p: string) => `/api/gw/${encodeURIComponent(nam
 
 export interface Me {
   role: 'admin' | 'viewer';
+  user: string;
+  via: 'password' | 'sso';
+  emergency: boolean;
+  sso: boolean;
   gateways: string[];
   idsvc: boolean;
   ra: boolean;

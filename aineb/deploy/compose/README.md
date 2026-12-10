@@ -42,6 +42,10 @@ docker compose exec gateway cat /secrets/gateway/admin_token.txt
 docker compose exec gateway cat /secrets/ra_admin.txt
 ```
 
+## The console
+
+`./trial.sh up` also starts the web console on http://127.0.0.1:8080. Run `./trial.sh console` for the administrator and read-only passwords. Run the tour (`./trial.sh try`) with the console open on Live, and watch each decision arrive. See [console/README.md](../../../console/README.md). `AINEB_NO_CONSOLE=1 ./trial.sh up` leaves it out.
+
 ## Manage it while it runs
 
 The gateway's management API is on `127.0.0.1:8444` under `/v1` ([docs/management-api.md](../../docs/management-api.md)). It covers live events, blocks, the approvals inbox, agents and people, health, and configuration changes without a restart. Use the admin token for changes and the viewer token for reading:

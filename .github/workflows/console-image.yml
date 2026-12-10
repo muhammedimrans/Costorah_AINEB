@@ -1,0 +1,135 @@
+# Builds, checks and publishes the AINEB console image: ghcr.io/muhammedimrans/aineb-console (console/Dockerfile).
+#
+# Runs on a push to main that touches console/, on a tag console-vX.Y.Z, or by hand. Pull requests do not trigger
+# it. Nothing is published unless the type check, the server's security tests and the build pass, and the console
+# works against the Compose trial (engine images from ghcr.io, published by aineb-image.yml).
+name: console-image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'console/**'
+      - '.github/workflows/console-image.yml'
+    tags: ['console-v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: console-image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io/muhammedimrans
+
+jobs:
+  check:
+    name: Type check, server tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: console
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: console/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  image:
+    name: Build, try and publish
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build the console image (local)
+        uses: docker/build-push-action@v6
+        with:
+          context: console
+          tags: aineb-console:ci
+          load: true
+          cache-from: type=gha,scope=aineb-console
+          cache-to: type=gha,scope=aineb-console,mode=max
+
+      - name: Console against the Compose trial
+        working-directory: aineb/deploy/compose
+        env:
+          AINEB_CONSOLE_IMAGE: aineb-console:ci
+        run: |
+          ./trial.sh up
+          ./trial.sh try
+          PW=$(docker compose exec -T gateway cat /secrets/console_password.txt)
+          J=/tmp/jar
+          curl -fsS -c $J -H 'content-type: application/json' -H 'x-aineb-console: 1' -d "{\"password\":\"$PW\"}" http://127.0.0.1:8080/api/login
+          curl -fsS -b $J http://127.0.0.1:8080/api/overview | tee /tmp/overview.json
+          grep -q '"status":"ok"' /tmp/overview.json
+          curl -fsS -b $J 'http://127.0.0.1:8080/api/gw/gw-trial/v1/events?decision=approval_required' | grep -q approval_required
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/overview)" = 401
+
+      - name: Trial logs (on failure)
+        if: failure()
+        working-directory: aineb/deploy/compose
+        env:
+          AINEB_CONSOLE_IMAGE: aineb-console:ci
+        run: docker compose logs --no-color --tail 200
+
+      - name: Remove trial
+        if: always()
+        working-directory: aineb/deploy/compose
+        env:
+          AINEB_CONSOLE_IMAGE: aineb-console:ci
+        run: ./trial.sh reset || true
+
+      - name: Tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/aineb-console
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,format=long
+            type=match,pattern=console-v(\d+\.\d+\.\d+),group=1
+
+      - name: Publish
+        id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: console
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=aineb-console
+
+      - uses: sigstore/cosign-installer@v3
+      - name: Sign
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "$REGISTRY/aineb-console@$DIGEST"
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ env.REGISTRY }}/aineb-console
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true

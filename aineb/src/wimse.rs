@@ -15,7 +15,7 @@
 use crate::jose::{b64url, parse_strict_object};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
 use ed25519_dalek::{Signature, VerifyingKey};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -23,14 +23,14 @@ use std::collections::BTreeMap;
 fn d_wpt() -> u64 {
     60
 }
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Subject {
     /// agent name AINEB uses for this workload (policy, audit, revocation)
     pub agent: String,
     /// the human accountable for this workload
     pub human: String,
 }
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct WimseCfg {
     pub issuer: String,
     pub trust_domain: String,

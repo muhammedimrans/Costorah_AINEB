@@ -20,10 +20,10 @@ use crate::server::{build_tls, TlsCfg};
 use crate::{issue, Claims, MAX_TTL_SECS};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine as _};
 use ed25519_dalek::{Signature, SigningKey, VerifyingKey};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::SeqCst};
@@ -46,7 +46,7 @@ fn now() -> u64 {
 
 // ------------------------------------------------------------------ configuration
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct KeySourceCfg {
     /// a file holding a JWKS / SPIFFE bundle, re-read when it changes
     #[serde(default)]
@@ -85,7 +85,7 @@ fn d120() -> u64 {
     120
 }
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct HumanIssuerCfg {
     /// short name used as the prefix of the human id in issued tokens: "<name>:<subject>"
     pub name: String,
@@ -106,7 +106,7 @@ pub struct HumanIssuerCfg {
     pub max_lifetime_secs: u64,
 }
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct SpiffeCfg {
     pub trust_domain: String,
     pub audience: String,
@@ -117,7 +117,7 @@ pub struct SpiffeCfg {
     pub max_lifetime_secs: u64,
 }
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct GrantCfg {
     /// issuer name (HumanIssuerCfg.name)
     pub issuer: String,
@@ -134,7 +134,7 @@ pub struct GrantCfg {
     pub risk: u8,
 }
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct IdSvcConfig {
     /// this service's name: the `iss` of issued tokens, and part of what the caller's PoP signs
     pub iss: String,
@@ -156,7 +156,7 @@ pub struct IdSvcConfig {
 }
 
 /// Phase 14 options, read from an optional `phase14` section of the same config file (IdSvcConfig itself is unchanged).
-#[derive(Deserialize, Clone, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct IdSvcExt {
     /// RFC 8707: resource indicators the service may put in `aud` (a token for one resource fails at another)
     #[serde(default)]
@@ -170,7 +170,7 @@ pub struct IdSvcExt {
     #[serde(default)]
     pub idjag: Option<IdJagCfg>,
 }
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct IdJagCfg {
     /// PKCS#8 DER file of the P-256 key that signs ID-JAGs (ES256)
     pub key_file: String,
@@ -184,7 +184,7 @@ fn d_idjag_ttl() -> u64 {
     300
 }
 /// Phase 15 options, read from an optional `lifecycle` section of the same config file.
-#[derive(Deserialize, Clone, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct IdSvcLifecycle {
     /// Shared Signals receiver: IdP account and session events suspend humans and revoke their live credentials
     #[serde(default)]
@@ -403,6 +403,23 @@ pub struct Core {
     biscuit_root: Option<biscuit_auth::KeyPair>,
     idjag_key: Option<aws_lc_rs::signature::EcdsaKeyPair>,
     pub ssf: Option<Arc<crate::ssf::Ssf>>,
+    // phase 18: grants (config + managed, by person or group), the admin API's state
+    pub grants: crate::idmgmt::GrantStore,
+    pub mgmt: Option<crate::idmgmt::IdMgmt>,
+}
+
+/// What one exchange got as far as verifying (for people and events).
+#[derive(Default)]
+struct ExCtx {
+    human: String,
+    agent: String,
+    groups: Vec<String>,
+    overage: bool,
+    grant: String,
+}
+
+fn grant_of(g: &GrantCfg) -> crate::idmgmt::Grant {
+    crate::idmgmt::Grant { issuer: g.issuer.clone(), subject: g.subject.clone(), agent: g.agent.clone(), tenant: g.tenant.clone(), policy_class: g.policy_class, net_class: g.net_class, risk: g.risk, ..Default::default() }
 }
 
 fn parse_algs(v: &[String]) -> Result<Vec<Alg>, String> {
@@ -464,7 +481,8 @@ impl Core {
             Some(f) => Some(std::fs::OpenOptions::new().create(true).append(true).open(f).map_err(|e| format!("{f}: {e}"))?),
             None => None,
         };
-        Ok(Core { cfg, sk, humans, spiffe, nonces: Mutex::new(HashMap::new()), issued: AtomicU64::new(0), refused: AtomicU64::new(0), audit: Mutex::new(audit), ext: IdSvcExt::default(), biscuit_root: None, idjag_key: None, ssf: None })
+        let grants = crate::idmgmt::GrantStore::new(cfg.grants.iter().map(grant_of).collect(), None, &cfg.spiffe.trust_domain, names.clone(), HashSet::new())?;
+        Ok(Core { cfg, sk, humans, spiffe, nonces: Mutex::new(HashMap::new()), issued: AtomicU64::new(0), refused: AtomicU64::new(0), audit: Mutex::new(audit), ext: IdSvcExt::default(), biscuit_root: None, idjag_key: None, ssf: None, grants, mgmt: None })
     }
 
     /// Phase 14 options. Validates and loads keys; call before serving.
@@ -504,6 +522,23 @@ impl Core {
         Ok(self)
     }
 
+    /// Phase 18: group grants, the grants file and the admin API's state (call before serving).
+    pub fn with_mgmt(mut self, m: crate::idmgmt::IdSvcMgmtCfg) -> Result<Core, String> {
+        let names: HashSet<String> = self.humans.iter().map(|h| h.cfg.name.clone()).collect();
+        for (iss, claim) in &m.groups_claims {
+            if !names.contains(iss) {
+                return Err(format!("management.groups_claims: unknown issuer {iss}"));
+            }
+            if claim.is_empty() {
+                return Err(format!("management.groups_claims.{iss}: empty claim name"));
+            }
+        }
+        let gi: HashSet<String> = m.groups_claims.keys().cloned().collect();
+        self.grants = crate::idmgmt::GrantStore::new(self.cfg.grants.iter().map(grant_of).collect(), m.grants_file.as_ref().map(std::path::PathBuf::from), &self.cfg.spiffe.trust_domain, names, gi)?;
+        self.mgmt = Some(crate::idmgmt::IdMgmt::new(m)?);
+        Ok(self)
+    }
+
     pub fn idjag_jwks(&self) -> Option<Value> {
         use aws_lc_rs::signature::KeyPair;
         let (k, j) = (self.idjag_key.as_ref()?, self.ext.idjag.as_ref()?);
@@ -524,8 +559,8 @@ impl Core {
         self.humans.iter().find(|h| h.cfg.name == name).map(|h| &h.keys)
     }
 
-    /// Verify the human's delegated access token. Returns (issuer name, subject, exp).
-    fn verify_human(&self, tok: &str, now: u64) -> Result<(String, String, u64), Refusal> {
+    /// Verify the human's delegated access token. Returns (issuer name, subject, exp, groups, groups overage).
+    fn verify_human(&self, tok: &str, now: u64) -> Result<(String, String, u64, Vec<String>, bool), Refusal> {
         let (iss, kid) = jose::peek_unverified(tok).map_err(|e| Refusal::Grant(format!("subject_token: {e}")))?;
         let iss = iss.ok_or(Refusal::Grant("subject_token: no iss".into()))?;
         let h = self.humans.iter().find(|h| h.cfg.issuer == iss).ok_or(Refusal::Grant("subject_token: unknown issuer".into()))?;
@@ -541,7 +576,10 @@ impl Core {
             }
         }
         let sub = v.claims.get(&h.cfg.subject_claim).and_then(|x| x.as_str()).filter(|s| valid_subject(s)).ok_or(Refusal::Grant("subject_token: no user subject (app-only token?)".into()))?;
-        Ok((h.cfg.name.clone(), sub.to_string(), v.exp))
+        // phase 18: group membership only from the verified token; with an overage the list is not used at all
+        let claim = self.mgmt.as_ref().and_then(|m| m.cfg.groups_claims.get(&h.cfg.name)).map(|s| s.as_str());
+        let (groups, overage) = crate::idmgmt::token_groups(&Value::Object(v.claims.clone()), claim);
+        Ok((h.cfg.name.clone(), sub.to_string(), v.exp, if overage { Vec::new() } else { groups }, overage))
     }
 
     /// Verify the agent's JWT-SVID. Returns (spiffe id, exp).
@@ -575,7 +613,8 @@ impl Core {
 
     /// Run one token exchange. `form` are the decoded form parameters (each name at most once).
     pub fn exchange(&self, form: &HashMap<String, String>, now: u64) -> Result<Issued, Refusal> {
-        let mut r = self.exchange_inner(form, now);
+        let mut ctx = ExCtx::default();
+        let mut r = self.exchange_inner(form, now, &mut ctx);
         // phase 15: every credential is recorded so an IdP event can revoke it early; the record is refused (and the
         // credential withheld) if the human was suspended while it was being issued
         if let (Ok(i), Some(s)) = (&r, &self.ssf) {
@@ -592,17 +631,24 @@ impl Core {
         match &r {
             Ok(i) => {
                 self.issued.fetch_add(1, SeqCst);
-                self.audit(json!({"ts": now, "result": "issued", "human": i.claims.human, "agent": i.claims.agent, "jti": hex(&i.claims.jti), "exp": i.claims.exp}));
+                self.audit(json!({"ts": now, "result": "issued", "human": i.claims.human, "agent": i.claims.agent, "jti": hex(&i.claims.jti), "exp": i.claims.exp, "grant": ctx.grant}));
             }
             Err(e) => {
                 self.refused.fetch_add(1, SeqCst);
-                self.audit(json!({"ts": now, "result": "refused", "reason": format!("{e:?}")}));
+                self.audit(json!({"ts": now, "result": "refused", "reason": format!("{e:?}"), "human": ctx.human, "agent": ctx.agent}));
             }
+        }
+        if let Some(m) = &self.mgmt {
+            let reason = match &r {
+                Ok(_) => "issued".to_string(),
+                Err(e) => format!("{e:?}"),
+            };
+            m.record(now, &ctx.human, &ctx.agent, &ctx.groups, ctx.overage, r.is_ok(), &reason, &ctx.grant);
         }
         r
     }
 
-    fn exchange_inner(&self, form: &HashMap<String, String>, now: u64) -> Result<Issued, Refusal> {
+    fn exchange_inner(&self, form: &HashMap<String, String>, now: u64, ctx: &mut ExCtx) -> Result<Issued, Refusal> {
         let get = |k: &'static str| form.get(k).map(|s| s.as_str()).filter(|s| !s.is_empty()).ok_or(Refusal::Request(k));
         if get("grant_type")? != GRANT_TYPE {
             return Err(Refusal::Request("grant_type"));
@@ -631,8 +677,11 @@ impl Core {
         let msg = exchange_pop_input(&self.cfg.iss, subject_token, actor_token, &cnf, ts, &nonce);
         vk.verify_strict(&msg, &Signature::from_bytes(&pop)).map_err(|_| Refusal::Grant("pop: bad signature".into()))?;
 
-        let (issuer, subject, human_exp) = self.verify_human(subject_token, now)?;
+        let (issuer, subject, human_exp, groups, overage) = self.verify_human(subject_token, now)?;
+        ctx.human = format!("{issuer}:{subject}");
+        (ctx.groups, ctx.overage) = (groups.clone(), overage);
         let (agent, agent_exp) = self.verify_agent(actor_token, now)?;
+        ctx.agent = agent.clone();
         // nonce only after everything verified, so junk requests cannot fill the cache
         if !self.check_nonce(nonce, now) {
             return Err(Refusal::Grant("pop: nonce replayed".into()));
@@ -640,12 +689,17 @@ impl Core {
         if self.ssf.as_ref().is_some_and(|s| s.is_suspended(&format!("{issuer}:{subject}"))) {
             return Err(Refusal::Denied("human suspended by the identity provider"));
         }
-        let g = self
-            .cfg
-            .grants
-            .iter()
-            .find(|g| g.issuer == issuer && g.subject == subject && g.agent == agent)
-            .ok_or(Refusal::Denied("no grant for this human and agent"))?;
+        // phase 18: the person's own grant, or a group grant, most specific first; ambiguous grants refuse
+        let g = match self.grants.select(&issuer, &subject, &groups, &agent) {
+            crate::idmgmt::Pick::One(g) => g,
+            crate::idmgmt::Pick::Ambiguous(gs) => {
+                ctx.grant = gs.iter().map(|g| g.id.as_str()).collect::<Vec<_>>().join(",");
+                return Err(Refusal::Denied("ambiguous grants: several equally specific grants give different rights"));
+            }
+            crate::idmgmt::Pick::None if overage => return Err(Refusal::Denied("no grant for this human and agent (the token left out the person's groups: groups overage)")),
+            crate::idmgmt::Pick::None => return Err(Refusal::Denied("no grant for this human and agent")),
+        };
+        ctx.grant = g.id.clone();
         // never outlive the human's delegation or the agent's SVID
         let exp = (now + self.cfg.token_ttl_secs).min(human_exp).min(agent_exp);
         if exp < now + MIN_ISSUED_SECS {
@@ -770,6 +824,8 @@ pub fn form_encode(pairs: &[(&str, &str)]) -> String {
 
 pub struct IdSvc {
     pub addr: SocketAddr,
+    /// phase 18: the admin API, when management.admin_listen is set
+    pub admin_addr: Option<SocketAddr>,
     pub core: Arc<Core>,
     stop: Arc<AtomicBool>,
 }
@@ -782,14 +838,49 @@ impl IdSvc {
         Self::start_full(cfg, sk, ext, IdSvcLifecycle::default())
     }
     pub fn start_full(cfg: IdSvcConfig, sk: SigningKey, ext: IdSvcExt, lc: IdSvcLifecycle) -> Result<IdSvc, String> {
+        Self::start_managed(cfg, sk, ext, lc, None)
+    }
+    /// Phase 18: with a `management` section (group grants, grants file, admin API).
+    pub fn start_managed(cfg: IdSvcConfig, sk: SigningKey, ext: IdSvcExt, lc: IdSvcLifecycle, m: Option<crate::idmgmt::IdSvcMgmtCfg>) -> Result<IdSvc, String> {
         let tls = match &cfg.tls {
             Some(t) => Some(build_tls(t)?),
             None => None,
         };
         let l = TcpListener::bind(&cfg.listen).map_err(|e| format!("listen: {e}"))?;
         let addr = l.local_addr().unwrap();
-        let core = Arc::new(Core::new(cfg, sk)?.with_ext(ext)?.with_lifecycle(lc)?);
+        let mut core = Core::new(cfg, sk)?.with_ext(ext)?.with_lifecycle(lc)?;
+        if let Some(m) = m {
+            core = core.with_mgmt(m)?;
+        }
+        let core = Arc::new(core);
         let stop = Arc::new(AtomicBool::new(false));
+        let admin_addr = match core.mgmt.as_ref().and_then(|m| m.cfg.admin_listen.clone()) {
+            Some(a) => {
+                let al = TcpListener::bind(&a).map_err(|e| format!("management.admin_listen: {e}"))?;
+                let aa = al.local_addr().unwrap();
+                let (c3, s3) = (core.clone(), stop.clone());
+                let n = Arc::new(AtomicUsize::new(0));
+                thread::spawn(move || {
+                    for s in al.incoming() {
+                        if s3.load(SeqCst) {
+                            break;
+                        }
+                        let Ok(s) = s else { continue };
+                        if n.load(SeqCst) >= 64 {
+                            continue;
+                        }
+                        n.fetch_add(1, SeqCst);
+                        let (c, n2, st) = (c3.clone(), n.clone(), s3.clone());
+                        thread::spawn(move || {
+                            admin_serve(&c, s, &st);
+                            n2.fetch_sub(1, SeqCst);
+                        });
+                    }
+                });
+                Some(aa)
+            }
+            None => None,
+        };
         let (c2, s2) = (core.clone(), stop.clone());
         let active = Arc::new(AtomicUsize::new(0));
         thread::spawn(move || {
@@ -809,10 +900,16 @@ impl IdSvc {
                 });
             }
         });
-        Ok(IdSvc { addr, core, stop })
+        Ok(IdSvc { addr, admin_addr, core, stop })
     }
     pub fn stop(&self) {
         self.stop.store(true, SeqCst);
+        if let Some(m) = &self.core.mgmt {
+            m.events.wake_all();
+        }
+        if let Some(a) = self.admin_addr {
+            let _ = TcpStream::connect(a);
+        }
         if let Some(s) = &self.core.ssf {
             s.stop();
         }
@@ -887,6 +984,125 @@ pub fn route(core: &Core, req: &Request) -> (u16, Value) {
                 Err(Refusal::Unavailable(r)) => (503, json!({"error": "temporarily_unavailable", "error_description": r})),
                 Err(Refusal::Target(r)) => (400, json!({"error": "invalid_target", "error_description": r})),
             }
+        }
+        _ => (404, json!({"error": "not_found"})),
+    }
+}
+
+// ------------------------------------------------------------------ phase 18: admin API
+
+fn ct_eq(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    let mut d = (a.len() ^ b.len()) as u8;
+    for i in 0..a.len().min(b.len()) {
+        d |= a[i] ^ b[i];
+    }
+    d == 0
+}
+
+fn admin_serve(core: &Core, s: TcpStream, stop: &AtomicBool) {
+    let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
+    let _ = s.set_write_timeout(Some(Duration::from_secs(10)));
+    let Ok(rd) = s.try_clone() else { return };
+    let mut w = s;
+    let lim = Limits { max_request_line: 4096, max_header_bytes: 16384, max_headers: 64, max_body: 256 * 1024 };
+    let Ok(req) = read_request(&mut BufReader::new(rd), &lim) else {
+        let _ = respond(&mut w, 400, json!({"error": "bad_request"}));
+        return;
+    };
+    let m = core.mgmt.as_ref().unwrap();
+    let bearer = req.single_header("authorization").and_then(|v| v.strip_prefix("Bearer "));
+    let role = match bearer {
+        Some(t) if m.admin_token.as_ref().is_some_and(|a| ct_eq(t, a)) => "admin",
+        Some(t) if m.viewer_token.as_ref().is_some_and(|v| ct_eq(t, v)) => "viewer",
+        _ => {
+            let _ = respond(&mut w, 401, json!({"error": "unauthorized"}));
+            return;
+        }
+    };
+    if req.method == "GET" && req.path() == "/v1/events/stream" {
+        let Some(_slot) = crate::mgmt::Slot::take(&m.streams, 8) else {
+            let _ = respond(&mut w, 429, json!({"error": "too_many_streams"}));
+            return;
+        };
+        let q = admin_query(&req);
+        let cursor = req.single_header("last-event-id").and_then(|s| s.trim().parse().ok()).or_else(|| q.get("since").and_then(|s| s.parse().ok())).unwrap_or_else(|| m.events.last_seq());
+        crate::mgmt::serve_sse(&m.events, &mut w, cursor, &crate::idmgmt::IdMgmt::filter(&q), stop);
+        return;
+    }
+    let (st, body) = admin_route(core, &req, role);
+    let _ = respond(&mut w, st, body);
+}
+
+fn admin_query(req: &Request) -> HashMap<String, String> {
+    req.target.split_once('?').and_then(|(_, q)| parse_form(q.as_bytes()).ok()).unwrap_or_default()
+}
+
+/// The identity service's management API (admin port, bearer token). Reads for both roles, changes for admin only.
+pub fn admin_route(core: &Core, req: &Request, role: &str) -> (u16, Value) {
+    let m = core.mgmt.as_ref().unwrap();
+    if req.method != "GET" && role != "admin" {
+        return (403, json!({"error": "forbidden", "detail": "the viewer token is read-only"}));
+    }
+    let t = now();
+    let body: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+    let path = req.path().to_string();
+    let seg: Vec<&str> = path.trim_start_matches("/v1/").split('/').collect();
+    match (req.method.as_str(), seg.as_slice()) {
+        ("GET", ["health"]) => {
+            let mut s = core.status();
+            s["grants"] = json!({"total": core.grants.list().len(), "version": core.grants.version(), "persisted": core.grants.persisted()});
+            s["people_seen"] = json!(m.people.lock().unwrap().len());
+            s["events_last_seq"] = json!(m.events.last_seq());
+            s["suspended"] = json!(core.ssf.as_ref().map(|x| x.status()["suspended"].clone()));
+            (200, s)
+        }
+        ("GET", ["grants"]) => (200, json!({"version": core.grants.version(), "persisted": core.grants.persisted(), "groups_claims": m.cfg.groups_claims, "grants": core.grants.list()})),
+        ("POST", ["grants"]) => {
+            let g: crate::idmgmt::Grant = match serde_json::from_value(body.get("grant").cloned().unwrap_or(body.clone())) {
+                Ok(g) => g,
+                Err(e) => return (400, json!({"error": "invalid_grant_spec", "detail": e.to_string()})),
+            };
+            match core.grants.add(g, role, t) {
+                Ok(g) => {
+                    m.events.publish(crate::mgmt::Event { ts: t, kind: "admin".into(), decision: "grant.add".into(), grant: g.id.clone(), human: if g.subject.is_empty() { format!("group:{}", g.group) } else { format!("{}:{}", g.issuer, g.subject) }, agent: g.agent.clone(), actor: role.into(), ..Default::default() });
+                    core.audit(json!({"ts": t, "result": "grant.add", "grant": g}));
+                    (201, json!({"grant": g, "persisted": core.grants.persisted()}))
+                }
+                Err(e) if e.starts_with("duplicate") => (409, json!({"error": "duplicate", "detail": e})),
+                Err(e) => (400, json!({"error": "invalid_grant_spec", "detail": e})),
+            }
+        }
+        ("DELETE", ["grants", id]) => match core.grants.remove(id) {
+            Ok(Some(g)) => {
+                m.events.publish(crate::mgmt::Event { ts: t, kind: "admin".into(), decision: "grant.remove".into(), grant: g.id.clone(), agent: g.agent.clone(), actor: role.into(), ..Default::default() });
+                core.audit(json!({"ts": t, "result": "grant.remove", "grant": g}));
+                (200, json!({"removed": g}))
+            }
+            Ok(None) => (404, json!({"error": "not_found"})),
+            Err(e) => (409, json!({"error": "read_only", "detail": e})),
+        },
+        ("POST", ["grants", "explain"]) | ("GET", ["grants", "explain"]) => {
+            // which grant an exchange by this person, with these groups, for this agent would use (nothing is issued)
+            let (iss, sub, agent) = (body["issuer"].as_str().unwrap_or(""), body["subject"].as_str().unwrap_or(""), body["agent"].as_str().unwrap_or(""));
+            let groups: Vec<String> = body["groups"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+            match core.grants.select(iss, sub, &groups, agent) {
+                crate::idmgmt::Pick::One(g) => (200, json!({"decision": "grant", "grant": g})),
+                crate::idmgmt::Pick::Ambiguous(gs) => (200, json!({"decision": "ambiguous", "detail": "refused: equally specific grants give different rights", "candidates": gs})),
+                crate::idmgmt::Pick::None => (200, json!({"decision": "none", "detail": "refused: no grant for this person (or their groups) and agent"})),
+            }
+        }
+        ("GET", ["people"]) => {
+            let p: Vec<crate::idmgmt::Person> = m.people.lock().unwrap().values().cloned().collect();
+            let susp = core.ssf.as_ref().map(|x| x.status()["suspended"].clone()).unwrap_or(Value::Null);
+            (200, json!({"people": p, "suspended": susp}))
+        }
+        ("GET", ["events"]) => {
+            let q = admin_query(req);
+            let since = q.get("since").and_then(|s| s.parse().ok()).unwrap_or(0);
+            let limit = q.get("limit").and_then(|s| s.parse().ok()).unwrap_or(500usize).clamp(1, 5000);
+            let pg = m.events.since(since, limit, &crate::idmgmt::IdMgmt::filter(&q));
+            (200, json!({"events": pg.events, "cursor": pg.cursor, "gap": pg.gap, "last_seq": m.events.last_seq()}))
         }
         _ => (404, json!({"error": "not_found"})),
     }

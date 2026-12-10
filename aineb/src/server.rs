@@ -13,30 +13,30 @@ use crate::taint::{Approval, Decision, Effect};
 use crate::{extract_token, Deny, Gateway, MemStore, NonceStore, Presented};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine as _};
 use ed25519_dalek::{SigningKey, VerifyingKey};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{BufReader, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::SeqCst};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 // ------------------------------------------------------------------ configuration
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct ServiceKey {
     pub kid: u8,
     pub pubkey: String, // hex, 32 bytes
 }
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct ApproverCfg {
     pub name: String,
     pub pubkey: String,
 }
-#[derive(Deserialize, Clone, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct RevCfg {
     /// single authority (ignored when `ra_addrs` is set)
     #[serde(default)]
@@ -47,7 +47,7 @@ pub struct RevCfg {
     pub ra_pubkey: String,
     pub stale_ms: u64,
 }
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Route {
     pub prefix: String,
     #[serde(default)]
@@ -72,7 +72,7 @@ fn d_waf_mode() -> String {
     "monitor".into()
 }
 /// The Coraza + OWASP CRS sidecar (`waf/aineb-waf`), asked once per authenticated request.
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct WafCfg {
     pub addr: String,
     #[serde(default = "d_waf_timeout")]
@@ -85,7 +85,7 @@ pub struct WafCfg {
 // builds routes keep working). Every phase 14 section is optional; without them the gateway behaves as in phase 13.
 
 /// Per-route phase 14 settings, matched to a route by its exact `prefix`.
-#[derive(Deserialize, Clone, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct RoutePolicy {
     pub prefix: String,
     /// the route carries MCP JSON-RPC: per-tool rules, tool pinning, session binding
@@ -114,7 +114,7 @@ pub struct RoutePolicy {
 fn d_off() -> String {
     "off".into()
 }
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct DlpCfg {
     #[serde(default = "d_off")]
     pub default_mode: String,
@@ -130,7 +130,7 @@ fn d_txn_ttl() -> u64 {
 fn d_txn_aud() -> String {
     "upstream".into()
 }
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct TxnCfg {
     /// 64 hex chars: Ed25519 seed of the transaction-token key (separate from the audit key)
     pub key_file: String,
@@ -143,7 +143,7 @@ pub struct TxnCfg {
     #[serde(default)]
     pub legacy_headers: bool,
 }
-#[derive(Deserialize, Clone, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct McpGlobalCfg {
     /// where tool pins are kept across restarts (strongly recommended)
     #[serde(default)]
@@ -158,7 +158,7 @@ pub struct McpGlobalCfg {
 fn d_depth() -> usize {
     2
 }
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct DelegationCfg {
     /// hex Ed25519 public key of the Biscuit root (held by the identity service)
     pub root_pubkey: String,
@@ -166,7 +166,7 @@ pub struct DelegationCfg {
     pub max_depth: usize,
 }
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(default)]
 pub struct Lim {
     pub max_body: usize,
@@ -196,7 +196,7 @@ impl Default for Lim {
         }
     }
 }
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(default)]
 pub struct NonceCfg {
     pub kind: String, // "memory" (single process only) | "redis" (shared by all replicas of a group)
@@ -214,7 +214,7 @@ impl Default for NonceCfg {
 fn default_kx() -> String {
     "hybrid_preferred".into()
 }
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct TlsCfg {
     pub cert_file: String,
     pub key_file: String,
@@ -233,7 +233,7 @@ impl Default for TlsCfg {
 fn d50() -> usize {
     50
 }
-#[derive(Deserialize, Clone, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct Config {
     pub gw_id: String,
     pub iss: String,
@@ -297,6 +297,10 @@ pub struct Config {
     /// a trained injection classifier (in-process, pinned model) or a classifier sidecar, on inspected responses
     #[serde(default)]
     pub classifier: Option<crate::clf::ClfCfg>,
+    // ---- phase 18 (optional)
+    /// management API: event stream, blocks, approvals inbox, configuration apply
+    #[serde(default)]
+    pub management: crate::mgmt::MgmtCfg,
 }
 
 pub struct Secrets {
@@ -428,7 +432,11 @@ struct Up {
 }
 
 struct St {
+    /// the configuration the gateway started with. Fields that hot-reload are read from `live`, never from here.
     cfg: Config,
+    /// phase 18: the hot-reloadable part of the configuration (routes, route policies, approvers, ...)
+    live: RwLock<Arc<Live>>,
+    mgmt: Mgmt,
     lim: Limits,
     gw: Gateway,
     rev: Option<RevGw>,
@@ -445,7 +453,6 @@ struct St {
     tls: Option<Arc<rustls::ServerConfig>>,
     waf: Option<SocketAddr>,
     // phase 14
-    policies: HashMap<String, RoutePolicy>,
     txn: Option<crate::txn::Minter>,
     pins: Option<crate::mcp::PinStore>,
     mcp_sessions: crate::mcp::Sessions,
@@ -472,6 +479,199 @@ struct Seen {
     last: u64,
     requests: u64,
     peers: std::collections::BTreeSet<String>,
+    // phase 18
+    decisions: std::collections::BTreeMap<String, u64>,
+    last_decision: String,
+    last_route: String,
+    session: [u8; 32],
+}
+
+/// Phase 18: the part of the configuration that can change while the gateway runs (`POST /v1/config/apply`).
+/// Requests take one snapshot at their start, so a request never mixes two configurations.
+struct Live {
+    config: Config,
+    version: String,
+    policies: HashMap<String, RoutePolicy>,
+}
+impl Live {
+    fn waf_mode<'a>(&'a self, r: &'a Route) -> &'a str {
+        waf_mode(&self.config, r)
+    }
+}
+
+/// Phase 18 management state (see mgmt.rs).
+struct Mgmt {
+    events: crate::mgmt::EventBus,
+    blocks: crate::mgmt::Blocks,
+    inbox: crate::mgmt::Inbox,
+    viewer_token: RwLock<Option<String>>,
+    config_path: RwLock<Option<String>>,
+    streams: AtomicUsize,
+    started: u64,
+    apply: Mutex<()>,
+}
+
+/// What one request was, for its event: filled in along the pipeline (one thread serves one connection).
+#[derive(Default)]
+struct EvCtx {
+    public: bool,
+    agent: String,
+    human: String,
+    route: String,
+    decision: String,
+    reason: String,
+    approval_id: Option<String>,
+}
+thread_local! {
+    static EV: std::cell::RefCell<EvCtx> = std::cell::RefCell::new(EvCtx::default());
+}
+fn ev(f: impl FnOnce(&mut EvCtx)) {
+    EV.with(|c| f(&mut c.borrow_mut()));
+}
+
+pub const REDACTED: &str = "<redacted>";
+/// Top-level configuration fields that `POST /v1/config/apply` may change without a restart. Inside `limits` only
+/// `per_agent_rps`, inside `waf` only `default_mode`.
+pub const RELOADABLE: &[&str] = &["routes", "route_policies", "approvers", "verbose_errors", "dlp", "limits.per_agent_rps", "waf.default_mode"];
+
+/// The configuration as the API shows it: secrets replaced.
+fn redacted(c: &Config) -> Value {
+    let mut v = serde_json::to_value(c).unwrap();
+    if v["nonce_store"]["password"].is_string() {
+        v["nonce_store"]["password"] = json!(REDACTED);
+    }
+    v
+}
+pub fn config_version(c: &Config) -> String {
+    use sha2::{Digest, Sha256};
+    hex(&Sha256::digest(redacted(c).to_string().as_bytes())[..12])
+}
+
+/// Everything a configuration's policy part turns into, checked without touching the network or any port.
+struct Derived {
+    approvers: HashMap<String, VerifyingKey>,
+    policies: HashMap<String, RoutePolicy>,
+    alt_aud: Vec<String>,
+}
+
+/// Validate the policy part of a configuration (routes, route policies, approvers, DLP, tiers). Shared by start and
+/// by configuration apply, so both refuse exactly the same things.
+fn validate_policy(cfg: &Config) -> Result<Derived, String> {
+    for r in &cfg.routes {
+        parse_effect(&r.effect).ok_or(format!("route {}: unknown effect {}", r.prefix, r.effect))?;
+        let mode = waf_mode(cfg, r);
+        if !matches!(mode, "off" | "monitor" | "enforce") {
+            return Err(format!("route {}: unknown waf mode {mode}", r.prefix));
+        }
+        // a route that asks for a WAF with no WAF configured would silently go uninspected: refuse to start
+        if mode != "off" && cfg.waf.is_none() {
+            return Err(format!("route {}: waf mode {mode} but no waf section configured", r.prefix));
+        }
+    }
+    let mut approvers = HashMap::new();
+    for a in &cfg.approvers {
+        approvers.insert(a.name.clone(), VerifyingKey::from_bytes(&unhex32(&a.pubkey)?).map_err(|e| format!("approver {}: {e}", a.name))?);
+    }
+    let mut policies = HashMap::new();
+    let mut alt_aud = Vec::new();
+    for p in &cfg.route_policies {
+        if !cfg.routes.iter().any(|r| r.prefix == p.prefix) {
+            return Err(format!("route_policies: no route with prefix {}", p.prefix));
+        }
+        if policies.insert(p.prefix.clone(), p.clone()).is_some() {
+            return Err(format!("route_policies: prefix {} listed twice", p.prefix));
+        }
+        if let Some(m) = p.dlp.as_deref() {
+            if !matches!(m, "off" | "monitor" | "redact" | "block") {
+                return Err(format!("route {}: unknown dlp mode {m}", p.prefix));
+            }
+        }
+        if let Some(mc) = &p.mcp {
+            if !matches!(mc.pin_mode.as_str(), "tofu" | "strict") {
+                return Err(format!("route {}: mcp.pin_mode must be tofu or strict", p.prefix));
+            }
+            for t in &mc.tools {
+                if let Some(e) = &t.effect {
+                    parse_effect(e).ok_or(format!("route {}: tool {}: unknown effect {e}", p.prefix, t.name))?;
+                }
+                for (k, a) in &t.args {
+                    if let Some(pat) = &a.pattern {
+                        regex::Regex::new(pat).map_err(|e| format!("route {}: tool {} arg {k}: {e}", p.prefix, t.name))?;
+                    }
+                }
+            }
+        }
+        if let Some(a) = p.audience.clone().or_else(|| p.mcp.as_ref().and_then(|m| m.resource.clone())) {
+            if a != cfg.aud && !alt_aud.contains(&a) {
+                alt_aud.push(a);
+            }
+        }
+        if p.pdp == Some(true) && cfg.pdp.is_none() {
+            return Err(format!("route {}: pdp requested but no pdp section configured", p.prefix));
+        }
+    }
+    if let Some(d) = &cfg.dlp {
+        if !matches!(d.default_mode.as_str(), "off" | "monitor" | "redact" | "block") {
+            return Err(format!("dlp.default_mode: unknown mode {}", d.default_mode));
+        }
+    }
+    for p in &cfg.route_policies {
+        if let Some(t) = p.allow_tiers.iter().find(|t| *t != "dpop" && *t != "bearer") {
+            return Err(format!("route_policies {}: unknown tier {t}", p.prefix));
+        }
+    }
+    Ok(Derived { approvers, policies, alt_aud })
+}
+
+/// Which restart-only fields differ between two configurations (empty: the change can be applied live).
+fn restart_fields(old: &Config, new: &Config, old_d: &[String], new_d: &[String]) -> Vec<String> {
+    let strip = |c: &Config| {
+        let mut v = serde_json::to_value(c).unwrap();
+        let m = v.as_object_mut().unwrap();
+        for k in ["routes", "route_policies", "approvers", "verbose_errors", "dlp"] {
+            m.remove(k);
+        }
+        if let Some(l) = m.get_mut("limits").and_then(|l| l.as_object_mut()) {
+            l.remove("per_agent_rps");
+        }
+        if let Some(w) = m.get_mut("waf").and_then(|w| w.as_object_mut()) {
+            w.remove("default_mode");
+        }
+        v
+    };
+    let (a, b) = (strip(old), strip(new));
+    let mut out = Vec::new();
+    for (k, va) in a.as_object().unwrap() {
+        let vb = &b[k];
+        if va != vb {
+            match (va.as_object(), vb.as_object()) {
+                (Some(x), Some(y)) => {
+                    let mut keys: Vec<&String> = x.keys().chain(y.keys()).collect();
+                    keys.sort();
+                    keys.dedup();
+                    for f in keys {
+                        if x.get(f) != y.get(f) {
+                            out.push(format!("{k}.{f}"));
+                        }
+                    }
+                }
+                _ => out.push(k.clone()),
+            }
+        }
+    }
+    // a route policy's audience is checked while the token is verified, before any route is known: new audiences
+    // (and MCP routes on a gateway that had none, which need the pin store) take a restart
+    let (mut x, mut y) = (old_d.to_vec(), new_d.to_vec());
+    x.sort();
+    y.sort();
+    if x != y {
+        out.push("route_policies (audiences)".into());
+    }
+    let mcp = |c: &Config| c.route_policies.iter().any(|p| p.mcp.is_some());
+    if !mcp(old) && mcp(new) {
+        out.push("route_policies (first MCP route)".into());
+    }
+    out
 }
 
 pub struct Server {
@@ -570,17 +770,7 @@ impl Server {
         if cfg.revocation.is_none() && !cfg.allow_no_revocation {
             return Err("revocation is not configured; set allow_no_revocation=true to run without it (NOT recommended)".into());
         }
-        for r in &cfg.routes {
-            parse_effect(&r.effect).ok_or(format!("route {}: unknown effect {}", r.prefix, r.effect))?;
-            let mode = waf_mode(&cfg, r);
-            if !matches!(mode, "off" | "monitor" | "enforce") {
-                return Err(format!("route {}: unknown waf mode {mode}", r.prefix));
-            }
-            // a route that asks for a WAF with no WAF configured would silently go uninspected: refuse to start
-            if mode != "off" && cfg.waf.is_none() {
-                return Err(format!("route {}: waf mode {mode} but no waf section configured", r.prefix));
-            }
-        }
+        let Derived { approvers, policies, alt_aud } = validate_policy(&cfg)?;
         let waf = match &cfg.waf {
             Some(w) => {
                 let a: SocketAddr = w.addr.parse().map_err(|e| format!("waf.addr: {e}"))?;
@@ -596,10 +786,6 @@ impl Server {
             let vk = VerifyingKey::from_bytes(&unhex32(&k.pubkey)?).map_err(|e| format!("service key {}: {e}", k.kid))?;
             keys.push((k.kid, vk));
         }
-        let mut approvers = HashMap::new();
-        for a in &cfg.approvers {
-            approvers.insert(a.name.clone(), VerifyingKey::from_bytes(&unhex32(&a.pubkey)?).map_err(|e| format!("approver {}: {e}", a.name))?);
-        }
         let admin_sa: SocketAddr = cfg.admin_listen.parse().map_err(|e| format!("admin_listen: {e}"))?;
         if !admin_sa.ip().is_loopback() && !cfg.allow_remote_admin {
             return Err("admin_listen is not a loopback address; set allow_remote_admin=true only behind a firewall".into());
@@ -613,50 +799,7 @@ impl Server {
             Some(t) => Some(build_tls(t)?),
             None => None,
         };
-        // ---- phase 14 sections: validate everything before binding any port
-        let mut policies = HashMap::new();
-        let mut alt_aud = Vec::new();
-        for p in &cfg.route_policies {
-            if !cfg.routes.iter().any(|r| r.prefix == p.prefix) {
-                return Err(format!("route_policies: no route with prefix {}", p.prefix));
-            }
-            if policies.insert(p.prefix.clone(), p.clone()).is_some() {
-                return Err(format!("route_policies: prefix {} listed twice", p.prefix));
-            }
-            if let Some(m) = p.dlp.as_deref() {
-                if !matches!(m, "off" | "monitor" | "redact" | "block") {
-                    return Err(format!("route {}: unknown dlp mode {m}", p.prefix));
-                }
-            }
-            if let Some(mc) = &p.mcp {
-                if !matches!(mc.pin_mode.as_str(), "tofu" | "strict") {
-                    return Err(format!("route {}: mcp.pin_mode must be tofu or strict", p.prefix));
-                }
-                for t in &mc.tools {
-                    if let Some(e) = &t.effect {
-                        parse_effect(e).ok_or(format!("route {}: tool {}: unknown effect {e}", p.prefix, t.name))?;
-                    }
-                    for (k, a) in &t.args {
-                        if let Some(pat) = &a.pattern {
-                            regex::Regex::new(pat).map_err(|e| format!("route {}: tool {} arg {k}: {e}", p.prefix, t.name))?;
-                        }
-                    }
-                }
-            }
-            if let Some(a) = p.audience.clone().or_else(|| p.mcp.as_ref().and_then(|m| m.resource.clone())) {
-                if a != cfg.aud && !alt_aud.contains(&a) {
-                    alt_aud.push(a);
-                }
-            }
-            if p.pdp == Some(true) && cfg.pdp.is_none() {
-                return Err(format!("route {}: pdp requested but no pdp section configured", p.prefix));
-            }
-        }
-        if let Some(d) = &cfg.dlp {
-            if !matches!(d.default_mode.as_str(), "off" | "monitor" | "redact" | "block") {
-                return Err(format!("dlp.default_mode: unknown mode {}", d.default_mode));
-            }
-        }
+        // ---- phase 14 sections: validated above (validate_policy); build the rest before binding any port
         let txn = match &cfg.txn {
             Some(t) => {
                 let seed = unhex32(&std::fs::read_to_string(&t.key_file).map_err(|e| format!("txn.key_file: {e}"))?)?;
@@ -718,11 +861,19 @@ impl Server {
             Some(c) => Some(crate::clf::Clf::new(c).map_err(|e| format!("classifier: {e}"))?),
             None => None,
         };
-        for p in &cfg.route_policies {
-            if let Some(t) = p.allow_tiers.iter().find(|t| *t != "dpop" && *t != "bearer") {
-                return Err(format!("route_policies {}: unknown tier {t}", p.prefix));
-            }
-        }
+        // ---- phase 18: management state. A blocks file that cannot be read stops the start (fail closed).
+        let state_dir = if cfg.management.state_dir.is_empty() { cfg.audit_dir.clone() } else { cfg.management.state_dir.clone() };
+        std::fs::create_dir_all(&state_dir).map_err(|e| format!("management.state_dir: {e}"))?;
+        let mgmt = Mgmt {
+            events: crate::mgmt::EventBus::new(cfg.management.event_buffer),
+            blocks: crate::mgmt::Blocks::open(Some(std::path::Path::new(&state_dir).join("blocks.json")))?,
+            inbox: crate::mgmt::Inbox::new(cfg.management.max_pending),
+            viewer_token: RwLock::new(None),
+            config_path: RwLock::new(None),
+            streams: AtomicUsize::new(0),
+            started: unix_now(),
+            apply: Mutex::new(()),
+        };
         let audit_sk = SigningKey::from_bytes(&sec.audit_sk);
         let receipt_sk = audit_sk.clone();
         let audit_vk = audit_sk.verifying_key();
@@ -735,7 +886,10 @@ impl Server {
         let al = TcpListener::bind(&cfg.admin_listen).map_err(|e| format!("admin_listen: {e}"))?;
         let (addr, admin_addr) = (l.local_addr().unwrap(), al.local_addr().unwrap());
         let lim = Limits { max_request_line: 8192, max_header_bytes: cfg.limits.max_header_bytes, max_headers: 64, max_body: cfg.limits.max_body };
+        let live = Live { version: config_version(&cfg), config: cfg.clone(), policies };
         let st = Arc::new(St {
+            live: RwLock::new(Arc::new(live)),
+            mgmt,
             lim,
             gw,
             rev,
@@ -751,7 +905,6 @@ impl Server {
             m: Metrics::default(),
             tls,
             waf,
-            policies,
             txn,
             pins,
             mcp_sessions: crate::mcp::Sessions::default(),
@@ -818,6 +971,7 @@ impl Server {
     }
     pub fn stop(&self) {
         self.st.stop.store(true, SeqCst);
+        self.st.mgmt.events.wake_all();
         if let Some(r) = &self.st.rev {
             r.stop();
         }
@@ -989,12 +1143,17 @@ impl St {
     fn auth_fail(&self, peer: &SocketAddr, req: &Request, code: &str) -> Resp {
         self.m.auth_fail.fetch_add(1, SeqCst);
         self.audit_unauth(peer, req.target.as_bytes(), &format!("deny:{code}"));
-        let v = if self.cfg.verbose_errors { json!({"error":"unauthorized","code":code}) } else { json!({"error":"unauthorized"}) };
+        ev(|e| {
+            if e.reason.is_empty() {
+                e.reason = code.to_string();
+            }
+        });
+        let v = if self.live().config.verbose_errors { json!({"error":"unauthorized","code":code}) } else { json!({"error":"unauthorized"}) };
         jr(401, v)
     }
 
     fn rate_ok(&self, agent: &str, now: u64) -> bool {
-        let lim = self.cfg.limits.per_agent_rps;
+        let lim = self.live().config.limits.per_agent_rps;
         if lim == 0 {
             return true;
         }
@@ -1012,8 +1171,10 @@ impl St {
 
     // ---------------------------------------------------------------- the request pipeline
     fn handle(&self, req: &Request, peer: &SocketAddr, bound: &mut Option<Bound>, stream: &TcpStream) -> Resp {
+        ev(|e| *e = EvCtx::default());
         let mut r = self.handle_inner(req, peer, bound, stream);
         self.persist_audit(false);
+        self.publish_request(req, peer, &r);
         if self.cfg.receipts {
             let decision = match r.status {
                 200..=299 => "allow",
@@ -1035,15 +1196,67 @@ impl St {
         r
     }
 
-    fn policy(&self, prefix: &str) -> Option<&RoutePolicy> {
-        self.policies.get(prefix)
+    /// Phase 18: one event per request (not for the public documents), and the agent's decision counters.
+    fn publish_request(&self, req: &Request, peer: &SocketAddr, r: &Resp) {
+        let ctx = EV.with(|c| std::mem::take(&mut *c.borrow_mut()));
+        if ctx.public {
+            return;
+        }
+        let err = if r.status >= 400 { serde_json::from_slice::<Value>(&r.body).ok().and_then(|v| v["error"].as_str().map(String::from)) } else { None };
+        let decision = if !ctx.decision.is_empty() {
+            ctx.decision
+        } else {
+            match (r.status, err.as_deref()) {
+                (200..=399, _) => "allow".into(),
+                (401, _) => "unauthenticated".into(),
+                (403, Some("approval_required")) => "approval_required".into(),
+                (429, _) => "rate_limited".into(),
+                (500..=599, _) => "error".into(),
+                _ => "deny".into(),
+            }
+        };
+        let reason = if !ctx.reason.is_empty() { ctx.reason } else { err.unwrap_or_else(|| "allowed".into()) };
+        if !ctx.agent.is_empty() {
+            if let Some(s) = self.seen.lock().unwrap().get_mut(&ctx.agent) {
+                if s.decisions.len() < 32 || s.decisions.contains_key(&decision) {
+                    *s.decisions.entry(decision.clone()).or_insert(0) += 1;
+                }
+                s.last_decision = decision.clone();
+                s.last_route = ctx.route.clone();
+            }
+        }
+        // the path only: a query string can carry what DLP exists to stop
+        let path: String = req.path().chars().take(512).collect();
+        self.mgmt.events.publish(crate::mgmt::Event {
+            ts: unix_now(),
+            kind: "request".into(),
+            decision,
+            reason: reason.chars().take(200).collect(),
+            status: r.status,
+            agent: ctx.agent,
+            human: ctx.human,
+            method: req.method.chars().take(16).collect(),
+            path,
+            route: ctx.route,
+            peer: peer.ip().to_string(),
+            approval_id: ctx.approval_id,
+            ..Default::default()
+        });
+    }
+
+    fn live(&self) -> Arc<Live> {
+        self.live.read().unwrap().clone()
+    }
+    fn policy(&self, prefix: &str) -> Option<RoutePolicy> {
+        self.live().policies.get(prefix).cloned()
     }
 
     /// 401 with an RFC 9728 pointer when the path belongs to an MCP route.
     fn auth_fail_p14(&self, peer: &SocketAddr, req: &Request, code: &str) -> Resp {
         let mut r = self.auth_fail(peer, req, code);
-        if let Some(route) = self.cfg.routes.iter().find(|r| route_matches(&r.prefix, req.path())) {
-            if self.policy(&route.prefix).map(|p| p.mcp.is_some()).unwrap_or(false) {
+        let live = self.live();
+        if let Some(route) = live.config.routes.iter().find(|r| route_matches(&r.prefix, req.path())) {
+            if live.policies.get(&route.prefix).map(|p| p.mcp.is_some()).unwrap_or(false) {
                 let base = self.cfg.mcp.as_ref().map(|m| m.public_base.clone()).unwrap_or_default();
                 r.headers.push(("www-authenticate".into(), format!("Bearer resource_metadata=\"{base}/.well-known/oauth-protected-resource{}\"", route.prefix)));
             }
@@ -1232,6 +1445,7 @@ impl St {
         let now = unix_now();
 
         if let Some(r) = self.public_doc(req) {
+            ev(|e| e.public = true);
             return r;
         }
 
@@ -1253,13 +1467,47 @@ impl St {
         if !safe_hdr(&id.agent) || !safe_hdr(&id.human) {
             return self.auth_fail_p14(peer, req, "UnsafeIdentity");
         }
+        ev(|e| {
+            e.agent = id.agent.clone();
+            e.human = id.human.clone();
+        });
+        // phase 18: an administrator's block, for every agent of a delegation chain, each credential, and the human
+        if !self.mgmt.blocks.is_empty() {
+            let mut hit: Option<&str> = None;
+            for (a, jti) in &id.regs {
+                if self.mgmt.blocks.check("agent", a, now).is_some() {
+                    hit = Some("BlockedAgent");
+                } else if self.mgmt.blocks.check("credential", &hex(jti), now).is_some() {
+                    hit = Some("BlockedCredential");
+                }
+            }
+            if hit.is_none() && self.mgmt.blocks.check("human", &id.human, now).is_some() {
+                hit = Some("BlockedHuman");
+            }
+            if let Some(code) = hit {
+                ev(|e| e.decision = "blocked".into());
+                return self.auth_fail_p14(peer, req, code);
+            }
+        }
         let sess = id.cnf;
         {
             let mut seen = self.seen.lock().unwrap();
             if seen.len() < 100_000 || seen.contains_key(&id.agent) {
-                let e = seen.entry(id.agent.clone()).or_insert_with(|| Seen { human: id.human.clone(), kind: id.kind, first: now, last: now, requests: 0, peers: Default::default() });
+                let e = seen.entry(id.agent.clone()).or_insert_with(|| Seen {
+                    human: id.human.clone(),
+                    kind: id.kind,
+                    first: now,
+                    last: now,
+                    requests: 0,
+                    peers: Default::default(),
+                    decisions: Default::default(),
+                    last_decision: String::new(),
+                    last_route: String::new(),
+                    session: sess,
+                });
                 e.last = now;
                 e.requests += 1;
+                e.session = sess;
                 e.human = id.human.clone();
                 if e.peers.len() < 16 {
                     e.peers.insert(peer.ip().to_string());
@@ -1319,13 +1567,15 @@ impl St {
         }
 
         // 5. route (default deny)
-        let Some(route) = self.cfg.routes.iter().find(|r| route_matches(&r.prefix, req.path()) && (r.methods.is_empty() || r.methods.iter().any(|m| *m == req.method))) else {
+        let live = self.live();
+        let Some(route) = live.config.routes.iter().find(|r| route_matches(&r.prefix, req.path()) && (r.methods.is_empty() || r.methods.iter().any(|m| *m == req.method))) else {
             self.m.no_route.fetch_add(1, SeqCst);
             self.engine.audit.lock().unwrap().append(now, &hex(&sess[..4]), "route", "deny:no_route", req.target.as_bytes());
             return jr(404, json!({"error":"no_route"}));
         };
+        ev(|e| e.route = route.prefix.clone());
         let mut effect = parse_effect(&route.effect).unwrap();
-        let pol = self.policy(&route.prefix).cloned().unwrap_or_default();
+        let pol = live.policies.get(&route.prefix).cloned().unwrap_or_default();
         let audit = |action: &str, what: String| {
             self.engine.audit.lock().unwrap().append(now, &hex(&sess[..4]), action, &what, req.target.as_bytes());
         };
@@ -1359,7 +1609,7 @@ impl St {
 
         // 5b. WAF (Coraza + OWASP CRS) on authenticated requests only. enforce: block, and fail closed if the WAF
         //     cannot answer. monitor: record what it would block, never block.
-        let mode = waf_mode(&self.cfg, route);
+        let mode = live.waf_mode(route);
         if mode != "off" {
             let verdict = self.waf_check(req, peer);
             match (mode, verdict) {
@@ -1490,12 +1740,12 @@ impl St {
 
         // 5f. outbound data-loss prevention on the URL and body
         let mut body_out = req.body.clone();
-        let mut dlp_mode = pol.dlp.clone().or_else(|| self.cfg.dlp.as_ref().map(|d| d.default_mode.clone())).unwrap_or_else(|| "off".into());
+        let mut dlp_mode = pol.dlp.clone().or_else(|| live.config.dlp.as_ref().map(|d| d.default_mode.clone())).unwrap_or_else(|| "off".into());
         if id.kind.starts_with("platform-") && (dlp_mode == "off" || dlp_mode == "monitor") {
             dlp_mode = "block".into(); // platform agents: at least block
         }
         if dlp_mode != "off" {
-            let entropy = self.cfg.dlp.as_ref().map(|d| d.entropy).unwrap_or(false);
+            let entropy = live.config.dlp.as_ref().map(|d| d.entropy).unwrap_or(false);
             let text = String::from_utf8_lossy(&req.body).into_owned();
             let in_url: Vec<crate::dlp::Hit> = crate::dlp::scan_secrets(&req.target, false).into_iter().filter(|h| h.severity == crate::dlp::Severity::High).collect();
             let in_body = crate::dlp::scan_secrets(&text, entropy);
@@ -1549,21 +1799,90 @@ impl St {
         // 7. policy engine: canary scan, taint rules, step-up approval, honeypot sink. The action is the request as
         //    the agent signed it (approvals bind to that), not the redacted body.
         let action = Action { method: req.method.clone(), path: req.target.clone(), body: req.body.clone(), effect };
+        // phase 18: an approver's decision from the inbox, for exactly this action, session and taint state. A stored
+        // approval is the approver's own signature and goes through the same check (and single-use nonce) as one the
+        // agent attaches; a denial refuses before the engine runs.
+        let ah = action_hash(&action);
+        let epoch = self.engine.session_snapshot(&sess).taint_epoch;
+        let mut inbox_used: Option<String> = None;
+        let approval = match approval {
+            Some(a) => Some(a),
+            None => {
+                if let Some(id) = self.mgmt.inbox.denied_for(&sess, &ah, epoch) {
+                    self.m.deny.fetch_add(1, SeqCst);
+                    audit("stepup", format!("denied_in_inbox:{id}"));
+                    ev(|e| e.approval_id = Some(id.clone()));
+                    return jr(403, json!({"error":"approval_denied","approval_id":id}));
+                }
+                match self.mgmt.inbox.approved_for(&sess, &ah, epoch, now) {
+                    Some((id, a)) => {
+                        inbox_used = Some(id);
+                        Some(a)
+                    }
+                    None => None,
+                }
+            }
+        };
         let out = self.engine.authorize_with(sess, &action, approval.as_ref(), now, force_approval);
+        if let Some(id) = &inbox_used {
+            let ok = out.decision == Decision::Allow && out.forwarded;
+            self.mgmt.inbox.finish(id, ok, &out.reason);
+            ev(|e| e.approval_id = Some(id.clone()));
+        }
         match out.decision {
-            Decision::Allow if out.forwarded => {}
+            Decision::Allow if out.forwarded => {
+                ev(|e| e.reason = out.reason.clone());
+            }
             Decision::Sink => {
                 self.m.sink.fetch_add(1, SeqCst);
+                ev(|e| {
+                    e.decision = "sink".into();
+                    e.reason = "quarantined".into();
+                });
                 return Resp { status: 200, headers: vec![("content-type".into(), "application/json".into())], body: out.response, close: false };
             }
             Decision::StepUp => {
                 self.m.stepup.fetch_add(1, SeqCst);
                 let snap = self.engine.session_snapshot(&sess);
-                let mut v = json!({"error":"approval_required","reason":out.reason,"action_hash":hex(&action_hash(&action)),"session":hex(&sess),"taint_epoch":snap.taint_epoch});
+                let mut v = json!({"error":"approval_required","reason":out.reason,"action_hash":hex(&ah),"session":hex(&sess),"taint_epoch":snap.taint_epoch});
                 // what the approver is shown comes from the gateway's own parse of the call, never from agent text
+                let (mut tool_name, mut tool_args) = (None, None);
                 if let Some(crate::mcp::Call::Tool { name, args, .. }) = &mcp_call {
                     v["tool"] = json!(name);
                     v["arguments"] = args.clone();
+                    tool_name = Some(name.clone());
+                    tool_args = Some(args.clone());
+                }
+                // phase 18: put it in the approvals inbox (one entry per action, session and taint state)
+                {
+                    use sha2::{Digest, Sha256};
+                    let p = crate::mgmt::Pending {
+                        id: String::new(),
+                        created: now,
+                        expires: now + self.cfg.management.approval_ttl_secs,
+                        status: String::new(),
+                        agent: id.agent.clone(),
+                        human: id.human.clone(),
+                        method: req.method.clone(),
+                        path: req.target.clone(),
+                        route: route.prefix.clone(),
+                        effect: route.effect.clone(),
+                        tool: tool_name,
+                        arguments: tool_args,
+                        body_preview: String::from_utf8_lossy(&req.body[..req.body.len().min(2048)]).into_owned(),
+                        body_len: req.body.len(),
+                        body_sha256: hex(&Sha256::digest(&req.body)),
+                        session: hex(&sess),
+                        action_hash: hex(&ah),
+                        taint_epoch: snap.taint_epoch,
+                        decided_by: None,
+                        decided_at: None,
+                        note: None,
+                    };
+                    if let Some(aid) = self.mgmt.inbox.record(p, sess, ah, now) {
+                        v["approval_id"] = json!(aid);
+                        ev(|e| e.approval_id = Some(aid));
+                    }
                 }
                 return jr(403, v);
             }
@@ -1622,7 +1941,7 @@ impl St {
         let labels = up.labels.to_ascii_lowercase();
         let mut untrusted = route.response_untrusted || labels.contains("untrusted");
         let mut sensitive = route.response_sensitive || labels.contains("sensitive");
-        let inspect = id.kind.starts_with("platform-") || pol.inspect_response.unwrap_or(pol.mcp.is_some() || self.cfg.dlp.as_ref().map(|d| d.inspect_responses).unwrap_or(false));
+        let inspect = id.kind.starts_with("platform-") || pol.inspect_response.unwrap_or(pol.mcp.is_some() || live.config.dlp.as_ref().map(|d| d.inspect_responses).unwrap_or(false));
         let mut extra_headers: Vec<(String, String)> = Vec::new();
         if inspect && !body.is_empty() {
             let text = crate::mcp::result_text(&body);
@@ -1817,6 +2136,21 @@ impl St {
         Ok(Up { status, ctype, labels, body, mcp_sid })
     }
 
+    fn metrics_json(&self) -> Value {
+        let m = &self.m;
+        json!({"requests":m.requests.load(SeqCst),"auth_fail":m.auth_fail.load(SeqCst),"allowed":m.allowed.load(SeqCst),
+                        "stepup":m.stepup.load(SeqCst),"sink":m.sink.load(SeqCst),"deny":m.deny.load(SeqCst),"upstream_err":m.upstream_err.load(SeqCst),
+                        "bad_request":m.bad_request.load(SeqCst),"rate_limited":m.rate_limited.load(SeqCst),"fenced":m.fenced.load(SeqCst),
+                        "conns_rejected":m.conns_rejected.load(SeqCst),"no_route":m.no_route.load(SeqCst),
+                        "unauth_audit_dropped":m.unauth_audit_dropped.load(SeqCst),"store_unavailable":m.store_unavailable.load(SeqCst),"tls_hybrid_handshakes":m.tls_hybrid.load(SeqCst),"tls_classical_handshakes":m.tls_classical.load(SeqCst),"tls_handshake_failures":m.tls_failures.load(SeqCst),"open_connections":self.nconns.load(SeqCst),
+                        "waf_inspected":m.waf_inspected.load(SeqCst),"waf_blocked":m.waf_blocked.load(SeqCst),"waf_would_block":m.waf_would_block.load(SeqCst),"waf_errors":m.waf_errors.load(SeqCst),
+                        "mcp_denied":m.mcp_denied.load(SeqCst),"mcp_tools_hidden":m.mcp_tools_hidden.load(SeqCst),"mcp_pin_changes":m.mcp_pin_changes.load(SeqCst),
+                        "dlp_blocked":m.dlp_blocked.load(SeqCst),"dlp_redacted":m.dlp_redacted.load(SeqCst),"dlp_monitored":m.dlp_monitored.load(SeqCst),"injection_flagged":m.injection_flagged.load(SeqCst),
+                        "pdp_denied":m.pdp_denied.load(SeqCst),"pdp_errors":m.pdp_errors.load(SeqCst),"delegated_requests":m.delegated_requests.load(SeqCst),"wimse_requests":m.wimse_requests.load(SeqCst),
+                        "txn_minted":m.txn_minted.load(SeqCst),"anchors_ok":m.anchors_ok.load(SeqCst),"anchor_errors":m.anchor_errors.load(SeqCst),
+                        "platform_requests":m.platform_requests.load(SeqCst),"platform_denied":m.platform_denied.load(SeqCst),"clf_flagged":m.clf_flagged.load(SeqCst),"clf_unavailable":m.clf_unavailable.load(SeqCst)})
+    }
+
     // ---------------------------------------------------------------- admin (separate port, bearer token)
     fn handle_admin(&self, stream: TcpStream) {
         let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
@@ -1827,7 +2161,25 @@ impl St {
             let _ = write_response(&mut w, 400, &[], b"{\"error\":\"bad_request\"}", false);
             return;
         };
-        let ok = req.single_header("authorization").and_then(|v| v.strip_prefix("Bearer ")).map(|t| ct_eq(t, &self.admin_token)).unwrap_or(false);
+        let bearer = req.single_header("authorization").and_then(|v| v.strip_prefix("Bearer "));
+        let ok = bearer.map(|t| ct_eq(t, &self.admin_token)).unwrap_or(false);
+        // phase 18: the /v1 management API. The admin token may do everything; an optional viewer token only reads.
+        if req.path().starts_with("/v1/") {
+            let viewer = self.mgmt.viewer_token.read().unwrap().clone();
+            let role = match (bearer, viewer) {
+                _ if ok => Some("admin"),
+                (Some(t), Some(v)) if ct_eq(t, &v) => Some("viewer"),
+                _ => None,
+            };
+            let resp = match role {
+                None => jr(401, json!({"error":"unauthorized"})),
+                Some(_) if req.method == "GET" && req.path() == "/v1/events/stream" => return self.stream_events(&req, w),
+                Some(role) => self.handle_v1(&req, role),
+            };
+            let _ = write_response(&mut w, resp.status, &resp.headers, &resp.body, false);
+            let _ = w.shutdown(Shutdown::Both);
+            return;
+        }
         let resp = if !ok {
             jr(401, json!({"error":"unauthorized"}))
         } else {
@@ -1836,20 +2188,7 @@ impl St {
                     let fenced = self.rev.as_ref().map(|r| r.is_fenced()).unwrap_or(false);
                     jr(if fenced { 503 } else { 200 }, json!({"status": if fenced {"fenced"} else {"ok"}}))
                 }
-                ("GET", "/metrics") => {
-                    let m = &self.m;
-                    jr(200, json!({"requests":m.requests.load(SeqCst),"auth_fail":m.auth_fail.load(SeqCst),"allowed":m.allowed.load(SeqCst),
-                        "stepup":m.stepup.load(SeqCst),"sink":m.sink.load(SeqCst),"deny":m.deny.load(SeqCst),"upstream_err":m.upstream_err.load(SeqCst),
-                        "bad_request":m.bad_request.load(SeqCst),"rate_limited":m.rate_limited.load(SeqCst),"fenced":m.fenced.load(SeqCst),
-                        "conns_rejected":m.conns_rejected.load(SeqCst),"no_route":m.no_route.load(SeqCst),
-                        "unauth_audit_dropped":m.unauth_audit_dropped.load(SeqCst),"store_unavailable":m.store_unavailable.load(SeqCst),"tls_hybrid_handshakes":m.tls_hybrid.load(SeqCst),"tls_classical_handshakes":m.tls_classical.load(SeqCst),"tls_handshake_failures":m.tls_failures.load(SeqCst),"open_connections":self.nconns.load(SeqCst),
-                        "waf_inspected":m.waf_inspected.load(SeqCst),"waf_blocked":m.waf_blocked.load(SeqCst),"waf_would_block":m.waf_would_block.load(SeqCst),"waf_errors":m.waf_errors.load(SeqCst),
-                        "mcp_denied":m.mcp_denied.load(SeqCst),"mcp_tools_hidden":m.mcp_tools_hidden.load(SeqCst),"mcp_pin_changes":m.mcp_pin_changes.load(SeqCst),
-                        "dlp_blocked":m.dlp_blocked.load(SeqCst),"dlp_redacted":m.dlp_redacted.load(SeqCst),"dlp_monitored":m.dlp_monitored.load(SeqCst),"injection_flagged":m.injection_flagged.load(SeqCst),
-                        "pdp_denied":m.pdp_denied.load(SeqCst),"pdp_errors":m.pdp_errors.load(SeqCst),"delegated_requests":m.delegated_requests.load(SeqCst),"wimse_requests":m.wimse_requests.load(SeqCst),
-                        "txn_minted":m.txn_minted.load(SeqCst),"anchors_ok":m.anchors_ok.load(SeqCst),"anchor_errors":m.anchor_errors.load(SeqCst),
-                        "platform_requests":m.platform_requests.load(SeqCst),"platform_denied":m.platform_denied.load(SeqCst),"clf_flagged":m.clf_flagged.load(SeqCst),"clf_unavailable":m.clf_unavailable.load(SeqCst)}))
-                }
+                ("GET", "/metrics") => jr(200, self.metrics_json()),
                 ("GET", "/mcp/pins") => jr(200, self.pins.as_ref().map(|p| p.snapshot()).unwrap_or(json!({}))),
                 ("POST", "/mcp/pins/approve") => {
                     // an operator approves the NEW definition hash of a changed tool (shown in the audit log / pins view)
@@ -1885,5 +2224,345 @@ impl St {
         };
         let _ = write_response(&mut w, resp.status, &resp.headers, &resp.body, false);
         let _ = w.shutdown(Shutdown::Both);
+    }
+}
+
+// ==================================================================== phase 18: management API (/v1 on the admin port)
+
+fn query(req: &Request) -> HashMap<String, String> {
+    req.target.split_once('?').and_then(|(_, q)| crate::idsvc::parse_form(q.as_bytes()).ok()).unwrap_or_default()
+}
+fn mode_name(m: crate::taint::Mode) -> &'static str {
+    match m {
+        crate::taint::Mode::Open => "open",
+        crate::taint::Mode::Narrow => "narrow",
+        crate::taint::Mode::Quarantine => "quarantine",
+        crate::taint::Mode::Closed => "closed",
+    }
+}
+fn bad(status: u16, error: &str, detail: impl Into<String>) -> Resp {
+    jr(status, json!({"error": error, "detail": detail.into()}))
+}
+
+/// What a configuration change does to the hot-reloadable fields, for the operator to read before applying.
+fn config_changes(old: &Config, new: &Config) -> Value {
+    fn by_key<T: Serialize>(items: &[T], key: impl Fn(&T) -> String) -> std::collections::BTreeMap<String, Value> {
+        items.iter().map(|i| (key(i), serde_json::to_value(i).unwrap())).collect()
+    }
+    fn diff(a: &std::collections::BTreeMap<String, Value>, b: &std::collections::BTreeMap<String, Value>) -> Value {
+        let added: Vec<&String> = b.keys().filter(|k| !a.contains_key(*k)).collect();
+        let removed: Vec<&String> = a.keys().filter(|k| !b.contains_key(*k)).collect();
+        let changed: Vec<&String> = a.keys().filter(|k| b.get(*k).is_some_and(|v| v != &a[*k])).collect();
+        json!({"added": added, "removed": removed, "changed": changed})
+    }
+    let mut other = Vec::new();
+    if old.verbose_errors != new.verbose_errors {
+        other.push("verbose_errors");
+    }
+    if serde_json::to_value(&old.dlp).unwrap() != serde_json::to_value(&new.dlp).unwrap() {
+        other.push("dlp");
+    }
+    if old.limits.per_agent_rps != new.limits.per_agent_rps {
+        other.push("limits.per_agent_rps");
+    }
+    if old.waf.as_ref().map(|w| &w.default_mode) != new.waf.as_ref().map(|w| &w.default_mode) {
+        other.push("waf.default_mode");
+    }
+    json!({
+        "routes": diff(&by_key(&old.routes, |r| r.prefix.clone()), &by_key(&new.routes, |r| r.prefix.clone())),
+        "route_policies": diff(&by_key(&old.route_policies, |r| r.prefix.clone()), &by_key(&new.route_policies, |r| r.prefix.clone())),
+        "approvers": diff(&by_key(&old.approvers, |a| a.name.clone()), &by_key(&new.approvers, |a| a.name.clone())),
+        "other": other,
+    })
+}
+
+impl Secrets {
+    /// Phase 18: the optional read-only token for the management API (`viewer_token.txt` in the secrets directory).
+    pub fn viewer_token_from_dir(dir: &str) -> Option<String> {
+        std::fs::read_to_string(format!("{dir}/viewer_token.txt")).ok().map(|s| s.trim().to_string()).filter(|s| s.len() >= 16)
+    }
+}
+
+impl Server {
+    /// Where `POST /v1/config/apply` writes the applied configuration (atomically, keeping `<path>.prev`).
+    /// Without it, applied changes last until the process stops.
+    pub fn set_config_path(&self, path: &str) {
+        *self.st.mgmt.config_path.write().unwrap() = Some(path.to_string());
+    }
+    /// A read-only token for the management API (dashboards). At least 16 characters.
+    pub fn set_viewer_token(&self, token: Option<String>) {
+        *self.st.mgmt.viewer_token.write().unwrap() = token.filter(|t| t.len() >= 16 && !ct_eq(t, &self.st.admin_token));
+    }
+}
+
+impl St {
+    /// Record an administrator action in the signed audit log and on the event stream.
+    fn admin_event(&self, role: &str, action: &str, subject: &str, reason: &str) {
+        let now = unix_now();
+        self.engine.audit.lock().unwrap().append(now, &format!("operator:{role}"), &format!("mgmt.{action}"), subject, reason.as_bytes());
+        self.persist_audit(false);
+        self.mgmt.events.publish(crate::mgmt::Event {
+            ts: now,
+            kind: "admin".into(),
+            decision: action.into(),
+            reason: reason.chars().take(200).collect(),
+            agent: subject.chars().take(512).collect(),
+            actor: role.into(),
+            ..Default::default()
+        });
+    }
+
+    fn handle_v1(&self, req: &Request, role: &str) -> Resp {
+        let now = unix_now();
+        let path = req.path().to_string();
+        if req.method != "GET" && role != "admin" {
+            return bad(403, "forbidden", "the viewer token is read-only");
+        }
+        let body = || serde_json::from_slice::<Value>(&req.body).unwrap_or(Value::Null);
+        let seg: Vec<&str> = path.trim_start_matches("/v1/").split('/').collect();
+        match (req.method.as_str(), seg.as_slice()) {
+            ("GET", ["health"]) => self.v1_health(now),
+            ("GET", ["metrics"]) => jr(200, self.metrics_json()),
+            ("GET", ["events"]) => {
+                let q = query(req);
+                let since = q.get("since").and_then(|s| s.parse().ok()).unwrap_or(0);
+                let limit = q.get("limit").and_then(|s| s.parse().ok()).unwrap_or(500usize).clamp(1, 5000);
+                let p = self.mgmt.events.since(since, limit, &crate::mgmt::Filter::from_query(&q));
+                jr(200, json!({"events": p.events, "cursor": p.cursor, "gap": p.gap, "last_seq": self.mgmt.events.last_seq()}))
+            }
+            ("GET", ["agents"]) => jr(200, json!({"gw_id": self.cfg.gw_id, "agents": self.v1_agents(now)})),
+            ("GET", ["people"]) => self.v1_people(now),
+            ("GET", ["blocks"]) => jr(200, json!({"scope": "this gateway", "gw_id": self.cfg.gw_id, "blocks": self.mgmt.blocks.list(now)})),
+            ("POST", ["blocks"]) => self.v1_block(&body(), role, now),
+            ("DELETE", ["blocks"]) => {
+                let q = query(req);
+                let (Some(k), Some(sub)) = (q.get("kind"), q.get("subject")) else { return bad(400, "invalid_request", "kind and subject are required") };
+                match self.mgmt.blocks.remove(k, sub, now) {
+                    Ok(Some(b)) => {
+                        self.admin_event(role, "block.remove", &format!("{k}:{sub}"), "");
+                        jr(200, json!({"removed": b}))
+                    }
+                    Ok(None) => bad(404, "not_found", "no such block"),
+                    Err(e) => bad(500, "persist_failed", e),
+                }
+            }
+            ("GET", ["approvals"]) => {
+                let q = query(req);
+                let st = q.get("status").map(|s| s.as_str());
+                jr(200, json!({"approvals": self.mgmt.inbox.list(st, now), "approvers": self.engine.approver_names()}))
+            }
+            ("GET", ["approvals", id]) => match self.mgmt.inbox.get(id, now) {
+                Some(p) => jr(200, serde_json::to_value(p).unwrap()),
+                None => bad(404, "not_found", "no such approval"),
+            },
+            ("POST", ["approvals", id, "approve"]) => self.v1_approve(id, &body(), role, now),
+            ("POST", ["approvals", id, "deny"]) => {
+                let note = body()["reason"].as_str().unwrap_or("").to_string();
+                match self.mgmt.inbox.deny(id, role, &note, now) {
+                    Ok(p) => {
+                        self.admin_event(role, "approval.deny", &p.agent, &format!("{id} {}", p.path));
+                        jr(200, serde_json::to_value(p).unwrap())
+                    }
+                    Err("not_found") => bad(404, "not_found", "no such approval"),
+                    Err(e) => bad(409, e, "only a pending or approved entry can be denied"),
+                }
+            }
+            ("POST", ["sessions", "reset"]) => {
+                let Some(sess) = body()["session"].as_str().and_then(|s| unhex32(s).ok()) else { return bad(400, "invalid_request", "session: 64 hex chars") };
+                self.engine.reset_session(&sess, now);
+                self.admin_event(role, "session.reset", &hex(&sess), "taint and quarantine cleared");
+                jr(200, json!({"reset": true}))
+            }
+            ("GET", ["config"]) => {
+                let live = self.live();
+                jr(200, json!({"version": live.version, "config": redacted(&live.config), "apply_enabled": self.cfg.management.config_apply,
+                    "persisted_to": *self.mgmt.config_path.read().unwrap(), "reloadable": RELOADABLE}))
+            }
+            ("POST", ["config", "validate"]) => match self.check_config(&body()) {
+                Ok((new, _, changes)) => jr(200, json!({"valid": true, "version": config_version(&new), "changes": changes})),
+                Err(r) => r,
+            },
+            ("POST", ["config", "apply"]) => self.v1_apply(&body(), role),
+            _ => bad(404, "not_found", "no such endpoint"),
+        }
+    }
+
+    fn v1_health(&self, now: u64) -> Resp {
+        let fenced = self.rev.as_ref().map(|r| r.is_fenced()).unwrap_or(false);
+        let live = self.live();
+        let m = &self.m;
+        jr(200, json!({
+            "status": if fenced { "fenced" } else { "ok" },
+            "gw_id": self.cfg.gw_id,
+            "version": env!("CARGO_PKG_VERSION"),
+            "started": self.mgmt.started,
+            "uptime_secs": now.saturating_sub(self.mgmt.started),
+            "config_version": live.version,
+            "revocation": {"configured": self.rev.is_some(), "fenced": fenced, "registered_connections": self.rev.as_ref().map(|r| r.conn_count()).unwrap_or(0)},
+            "nonce_store": {"kind": self.cfg.nonce_store.kind, "unavailable_total": m.store_unavailable.load(SeqCst)},
+            "waf": {"configured": self.waf.is_some(), "default_mode": live.config.waf.as_ref().map(|w| w.default_mode.clone()), "errors_total": m.waf_errors.load(SeqCst), "blocked_total": m.waf_blocked.load(SeqCst)},
+            "audit": {"records": self.engine.audit.lock().unwrap().len(), "pubkey": hex(self.audit_vk.as_bytes())},
+            "blocks": self.mgmt.blocks.list(now).len(),
+            "approvals_pending": self.mgmt.inbox.count("pending", now),
+            "agents_seen": self.seen.lock().unwrap().len(),
+            "open_connections": self.nconns.load(SeqCst),
+            "events_last_seq": self.mgmt.events.last_seq(),
+        }))
+    }
+
+    fn v1_agents(&self, now: u64) -> Vec<Value> {
+        let seen: Vec<(String, Seen)> = self.seen.lock().unwrap().iter().map(|(a, s)| (a.clone(), s.clone())).collect();
+        let mut v: Vec<Value> = seen
+            .into_iter()
+            .map(|(a, s)| {
+                let ss = self.engine.session_snapshot(&s.session);
+                let blocked = self.mgmt.blocks.check("agent", &a, now).or_else(|| self.mgmt.blocks.check("human", &s.human, now));
+                json!({"agent": a, "human": s.human, "authn": s.kind, "first_seen": s.first, "last_seen": s.last, "requests": s.requests, "peers": s.peers,
+                    "decisions": s.decisions, "last_decision": s.last_decision, "last_route": s.last_route, "session": hex(&s.session),
+                    "session_state": {"mode": mode_name(ss.mode), "untrusted_seen": ss.untrusted_seen, "sensitive_seen": ss.sensitive_seen, "taint_epoch": ss.taint_epoch},
+                    "blocked": blocked})
+            })
+            .collect();
+        v.sort_by(|a, b| a["agent"].as_str().cmp(&b["agent"].as_str()));
+        v
+    }
+
+    fn v1_people(&self, now: u64) -> Resp {
+        let mut people: std::collections::BTreeMap<String, Value> = std::collections::BTreeMap::new();
+        for a in self.v1_agents(now) {
+            let h = a["human"].as_str().unwrap_or("").to_string();
+            let p = people.entry(h.clone()).or_insert_with(|| json!({"human": h, "agents": [], "requests": 0, "last_seen": 0, "decisions": {}, "blocked": self.mgmt.blocks.check("human", &h, now)}));
+            p["agents"].as_array_mut().unwrap().push(a["agent"].clone());
+            p["requests"] = json!(p["requests"].as_u64().unwrap_or(0) + a["requests"].as_u64().unwrap_or(0));
+            p["last_seen"] = json!(p["last_seen"].as_u64().unwrap_or(0).max(a["last_seen"].as_u64().unwrap_or(0)));
+            if let Some(d) = a["decisions"].as_object() {
+                for (k, n) in d {
+                    let cur = p["decisions"][k].as_u64().unwrap_or(0);
+                    p["decisions"][k] = json!(cur + n.as_u64().unwrap_or(0));
+                }
+            }
+        }
+        jr(200, json!({"gw_id": self.cfg.gw_id, "people": people.into_values().collect::<Vec<_>>()}))
+    }
+
+    fn v1_block(&self, b: &Value, role: &str, now: u64) -> Resp {
+        let kind = b["kind"].as_str().unwrap_or("");
+        let subject = b["subject"].as_str().unwrap_or("");
+        if !crate::mgmt::valid_block_kind(kind) {
+            return bad(400, "invalid_request", "kind: agent | human | credential");
+        }
+        if !crate::mgmt::valid_subject(kind, subject) {
+            return bad(400, "invalid_request", "subject: 1-512 printable characters (credential: 32 lowercase hex, the token's jti)");
+        }
+        let ttl = match &b["ttl_secs"] {
+            Value::Null => None,
+            v => match v.as_u64() {
+                Some(t) if t > 0 && t <= crate::mgmt::MAX_BLOCK_TTL_SECS => Some(t),
+                _ => return bad(400, "invalid_request", format!("ttl_secs: 1..{}", crate::mgmt::MAX_BLOCK_TTL_SECS)),
+            },
+        };
+        let reason: String = b["reason"].as_str().unwrap_or("").chars().take(256).collect();
+        let blk = crate::mgmt::Block { kind: kind.into(), subject: subject.into(), reason: reason.clone(), by: role.into(), created: now, expires: ttl.map(|t| now + t) };
+        if let Err(e) = self.mgmt.blocks.add(blk.clone(), now) {
+            return bad(500, "persist_failed", e);
+        }
+        self.admin_event(role, "block.add", &format!("{kind}:{subject}"), &reason);
+        jr(201, json!({"block": blk, "scope": "this gateway"}))
+    }
+
+    fn v1_approve(&self, id: &str, b: &Value, role: &str, now: u64) -> Resp {
+        let Some((sess, ah, epoch, status)) = self.mgmt.inbox.binding(id, now) else { return bad(404, "not_found", "no such approval") };
+        if status != "pending" {
+            return bad(409, "not_pending", format!("this approval is {status}"));
+        }
+        let Some(ap) = b["approval"].as_str().and_then(parse_approval) else {
+            return bad(400, "invalid_request", "approval: the approver's signed approval (aineb-tool approve, or the X-Aineb-Approval header value)");
+        };
+        // the signature decides, not the admin token: only a configured approver's key can approve
+        let (approver, exp) = match self.engine.verify_approval(&ap, &sess, &ah, epoch, now) {
+            Ok(x) => x,
+            Err(e) => {
+                self.admin_event(role, "approval.reject", id, &format!("{e:?}"));
+                return bad(403, "approval_rejected", format!("{e:?}"));
+            }
+        };
+        match self.mgmt.inbox.approve(id, ap, &approver, exp, now) {
+            Ok(p) => {
+                self.admin_event(role, "approval.approve", &p.agent, &format!("{id} {} by {approver}", p.path));
+                jr(200, serde_json::to_value(p).unwrap())
+            }
+            Err(e) => bad(409, e, "the approval changed state"),
+        }
+    }
+
+    /// Parse, validate and compare a proposed configuration: (config, derived, changes) or the refusal to send.
+    fn check_config(&self, b: &Value) -> Result<(Config, Derived, Value), Resp> {
+        let live = self.live();
+        let mut v = b["config"].clone();
+        if !v.is_object() {
+            return Err(bad(400, "invalid_request", "config: the whole gateway configuration, as GET /v1/config returns it"));
+        }
+        // the API never shows the Redis password; sending the placeholder back keeps the current one
+        if v["nonce_store"]["password"].as_str() == Some(REDACTED) {
+            v["nonce_store"]["password"] = serde_json::to_value(&live.config.nonce_store.password).unwrap();
+        }
+        let new: Config = serde_json::from_value(v).map_err(|e| bad(400, "invalid_config", e.to_string()))?;
+        let d = validate_policy(&new).map_err(|e| bad(400, "invalid_config", e))?;
+        let fields = restart_fields(&live.config, &new, &self.gw.alt_aud, &d.alt_aud);
+        if !fields.is_empty() {
+            return Err(jr(409, json!({"error": "restart_required", "detail": "these fields only change with a restart (or a signed release)", "fields": fields})));
+        }
+        let changes = config_changes(&live.config, &new);
+        Ok((new, d, changes))
+    }
+
+    fn v1_apply(&self, b: &Value, role: &str) -> Resp {
+        if !self.cfg.management.config_apply {
+            return bad(403, "config_apply_disabled", "this gateway takes configuration only through signed releases");
+        }
+        let _one = self.mgmt.apply.lock().unwrap();
+        let cur = self.live();
+        match b["if_version"].as_str() {
+            Some(v) if v == cur.version => {}
+            Some(_) => return jr(409, json!({"error": "version_conflict", "detail": "the configuration changed since you read it", "current_version": cur.version})),
+            None => return bad(400, "invalid_request", "if_version: the version from GET /v1/config"),
+        }
+        let (new, d, changes) = match self.check_config(b) {
+            Ok(x) => x,
+            Err(r) => return r,
+        };
+        let version = config_version(&new);
+        // on disk first: a gateway that restarts must come back with what it was running
+        let path = self.mgmt.config_path.read().unwrap().clone();
+        if let Some(p) = &path {
+            let pb = std::path::Path::new(p);
+            if pb.exists() {
+                if let Err(e) = std::fs::copy(pb, format!("{p}.prev")) {
+                    return bad(500, "persist_failed", format!("{p}.prev: {e}"));
+                }
+            }
+            if let Err(e) = crate::mgmt::atomic_write(pb, serde_json::to_string_pretty(&new).unwrap().as_bytes()) {
+                return bad(500, "persist_failed", e);
+            }
+        }
+        self.engine.set_approvers(d.approvers);
+        *self.live.write().unwrap() = Arc::new(Live { config: new, version: version.clone(), policies: d.policies });
+        self.admin_event(role, "config.apply", &version, &format!("from {}", cur.version));
+        jr(200, json!({"applied": true, "version": version, "previous_version": cur.version, "persisted": path.is_some(), "changes": changes}))
+    }
+
+    /// `GET /v1/events/stream`: Server-Sent Events. Resumes after `Last-Event-ID` or `?since=`; without either it starts
+    /// with the next event. A comment line every 15 s keeps idle proxies from closing it.
+    fn stream_events(&self, req: &Request, mut w: TcpStream) {
+        let Some(_slot) = crate::mgmt::Slot::take(&self.mgmt.streams, self.cfg.management.max_streams) else {
+            let r = bad(429, "too_many_streams", format!("at most {} event streams", self.cfg.management.max_streams));
+            let _ = write_response(&mut w, r.status, &r.headers, &r.body, false);
+            return;
+        };
+        let q = query(req);
+        let f = crate::mgmt::Filter::from_query(&q);
+        let cursor: u64 = req.single_header("last-event-id").and_then(|s| s.trim().parse().ok()).or_else(|| q.get("since").and_then(|s| s.parse().ok())).unwrap_or_else(|| self.mgmt.events.last_seq());
+        crate::mgmt::serve_sse(&self.mgmt.events, &mut w, cursor, &f, &self.stop);
+
     }
 }

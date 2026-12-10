@@ -1,0 +1,244 @@
+# Management API (phase 18)
+
+The gateway and the identity service each have a management API on their **admin port**. The planned console is built only on these APIs; so can anything else (scripts, a SIEM, a chat bot).
+
+- **Gateway**: live events, blocks, the approvals inbox, agents and people, health, configuration apply.
+- **Identity service**: grants by person or group, explain a grant decision, people, exchange events.
+
+Both use `/v1/...`. Requests and responses are JSON, except the event stream, which uses Server-Sent Events.
+
+## Who may call it
+
+| Token | Where it comes from | May |
+|---|---|---|
+| Admin | Gateway: `admin_token.txt` in the secrets directory (`aineb-tool init-secrets`). Identity service: `management.admin_token_file` | everything |
+| Viewer (optional) | Gateway: `viewer_token.txt` in the secrets directory. Identity service: `management.viewer_token_file` | `GET` only |
+
+Send the token as `Authorization: Bearer <token>`. A missing or wrong token gets `401`. A viewer that tries a change gets `403 forbidden`.
+
+A viewer token must be at least 16 characters and different from the admin token.
+
+The routes from before phase 18 (`/healthz`, `/metrics`, `/agents/seen`, `/audit/*`, `/mcp/pins*`) are unchanged and admin-only.
+
+The admin port listens on loopback unless `allow_remote_admin` is set. Its API has no TLS of its own, so keep it on a private network.
+
+## Rules this API keeps
+
+1. **The admin token cannot approve anything.** An approval is the approver's own Ed25519 signature over one action, in one session, at one taint state. The gateway checks it when it is submitted, and again (spending its single-use nonce) when the agent retries.
+2. **Blocks only take access away.** A block is checked after authentication, for every agent in a delegation chain, every credential and the person. No credential kind skips it.
+3. **Blocks are written to disk before they take effect.** A blocks file that cannot be read stops the gateway from starting. The same applies to the identity service's grants file. Losing either silently would hand access back.
+4. **Configuration changes are checked like a start-up config.** They need the version they were based on (no lost updates between two consoles), are written to the config file before they take effect, and never change fields that need a restart.
+5. **Taint survives a configuration change.** Each request takes one configuration snapshot at its start.
+6. **Group membership comes only from the verified token.** If Entra ID leaves the groups out ("groups overage"), no group grant matches: unknown membership is never treated as membership.
+7. **Ambiguous grants refuse.** When equally specific grants would give different rights, the exchange is refused rather than guessed.
+8. **Everything is bounded:** the event buffer, event streams (default 8), pending approvals (default 1,000), blocks (10,000) and grants (50,000).
+9. **Every change is recorded** in the signed audit log (gateway) or the audit file (identity service), and published as an `admin` event.
+
+## Gateway
+
+### Health and metrics
+
+`GET /v1/health` returns:
+- `status`: `ok` or `fenced` (cut off from the revocation authority, so refusing everything)
+- `config_version`, `uptime_secs`
+- revocation (configured, fenced, connections registered)
+- nonce store (kind, how often it was unavailable)
+- WAF (configured, default mode, errors, blocks)
+- audit (records, public key)
+- counts of blocks, pending approvals, agents seen and open connections
+- `events_last_seq`
+
+`GET /v1/metrics` returns the same counters as `/metrics`, readable with the viewer token.
+
+### Events
+
+Every request is one event. So is every administrator action.
+
+```json
+{"seq": 41, "ts": 1796925881, "kind": "request", "decision": "approval_required", "reason": "approval_required",
+ "status": 403, "agent": "spiffe://acme/agent/ledger", "human": "entra:3f2a…", "method": "POST", "path": "/pay/invoice-77",
+ "route": "/pay", "peer": "10.0.4.17", "approval_id": "137894c359727ba216024b90"}
+```
+
+`decision` takes one of these values:
+
+| Value | Meaning |
+|---|---|
+| `allow` | let through |
+| `deny` | refused (no route, WAF, DLP, policy or the taint rules) |
+| `approval_required` | held for a person's approval |
+| `sink` | answered by the decoy (a quarantined session) |
+| `unauthenticated` | no valid credential |
+| `blocked` | an administrator's block |
+| `rate_limited` | over the agent's rate limit |
+| `error` | the gateway or a dependency failed (fails closed) |
+
+`path` never includes the query string, because a URL can carry what DLP exists to stop. Administrator events have `kind: "admin"`, the action in `decision` (for example `block.add` or `config.apply`) and the role in `actor`.
+
+- `GET /v1/events?since=SEQ&limit=500&kind=&agent=&human=&decision=a,b` returns `{"events": [...], "cursor": N, "gap": bool, "last_seq": N}`. Pass `cursor` back as `since` to continue. `gap: true` means events after `since` were already dropped from the buffer (`management.event_buffer`, default 4,096).
+- `GET /v1/events/stream` takes the same filters and streams Server-Sent Events. Each event arrives as `id: <seq>`, `event: request|admin`, `data: <json>`.
+  - It resumes after `Last-Event-ID` or `?since=`. Without either, it starts with the next event.
+  - If events were dropped in between, it sends a `gap` event.
+  - While idle, it sends a comment every 15 seconds.
+  - At most `management.max_streams` streams run at once; past that, the answer is `429`.
+
+### Agents and people
+
+`GET /v1/agents` returns one entry per agent seen, with:
+- the person, how it authenticated, first and last seen, the request count and the addresses
+- counts per decision, the last decision and route
+- its current session and that session's state (`mode`, `untrusted_seen`, `sensitive_seen`, `taint_epoch`)
+- any block on it or on its person
+
+`GET /v1/people` returns the same data grouped by person.
+
+### Blocks
+
+A block is the reversible "stop this now" for one gateway. Fleet-wide, permanent cancellation is a revocation, sent to the revocation authority (`POST /revoke` on `aineb-ra`), and cannot be undone.
+
+| | Block (`/v1/blocks`) | Revocation (`aineb-ra /revoke`) |
+|---|---|---|
+| Scope | this gateway (`blocks.json` in `management.state_dir`) | every gateway, signed by the authority |
+| Undo | `DELETE` | never |
+| Time limit | optional `ttl_secs` | none |
+| Open connections | the next request is refused (every request proves its key) | closed at once |
+
+- `POST /v1/blocks` with `{"kind": "agent"|"human"|"credential", "subject": "...", "reason": "...", "ttl_secs": 3600}` returns `201 {"block": {...}}`.
+  - `subject` is the agent's SPIFFE ID, the person (`issuer:subject`), or a credential's `jti` (32 lowercase hex characters).
+  - The response says `"scope": "this gateway"`. A console blocks on every gateway.
+- `DELETE /v1/blocks?kind=agent&subject=<url-encoded>` returns `200 {"removed": {...}}`, or `404`.
+- `GET /v1/blocks` lists the blocks in force.
+
+A blocked request gets `401` with code `BlockedAgent`, `BlockedHuman` or `BlockedCredential`. Its event has `decision: blocked`.
+
+### Approvals inbox
+
+When the taint rules hold a request (for example a payment after the agent read an outside web page), the gateway answers `403 approval_required` with an `approval_id` and records it in the inbox.
+
+- Retries of the same action, in the same session, at the same taint state, are one entry.
+- Entries expire after `management.approval_ttl_secs` (default 900).
+
+| Endpoint | Does |
+|---|---|
+| `GET /v1/approvals?status=pending` | Lists entries: agent, person, method, path, route, effect, the MCP tool and arguments if any, the first 2 KB of the body, its length and SHA-256, and the `session`, `action_hash` and `taint_epoch` an approver signs. Also returns the configured approver names. |
+| `GET /v1/approvals/{id}` | One entry. |
+| `POST /v1/approvals/{id}/approve` with `{"approval": "<signed approval>"}` | The value is what `aineb-tool approve` prints, the same format as the `X-Aineb-Approval` header. The gateway verifies the signature against the configured approvers and this exact entry. On `200`, the agent's next identical request goes through without carrying anything. |
+| `POST /v1/approvals/{id}/deny` with `{"reason": "..."}` | The agent's retries get `403 approval_denied` until the action, session or taint state changes. |
+
+Refusals of `approve`:
+- `400`: no approval value
+- `403 approval_rejected`, with a detail such as `BadSig`, `UnknownApprover`, `WrongAction`, `WrongSession`, `StaleTaint`, `Expired` or `Replayed`
+- `409 not_pending`
+
+An entry's `status` is one of:
+- `pending`: waiting for a decision
+- `approved`: signed, the agent has not retried yet
+- `used`: the agent retried and the request went through
+- `rejected`: the stored approval failed when it was used (for example the taint changed)
+- `denied`
+- `expired`
+
+From a terminal, as the approver:
+
+```sh
+aineb-tool approve-pending --admin http://127.0.0.1:8444 --admin-token-file admin_token.txt \
+  --id 137894c359727ba216024b90 --sk priya-phone.key --approver priya-phone      # or --deny "not our supplier"
+```
+
+### Sessions
+
+`POST /v1/sessions/reset` with `{"session": "<64 hex chars, from /v1/agents or an approval>"}` clears a session's taint and quarantine. It is the only way taint is ever dropped. It is admin-only and audited.
+
+### Configuration
+
+`GET /v1/config` returns:
+- the running configuration, with the Redis password shown as `<redacted>`
+- its `version`
+- `apply_enabled`
+- `persisted_to` (the config file)
+- `reloadable`: the fields that change without a restart
+
+The reloadable fields are `routes`, `route_policies`, `approvers`, `verbose_errors`, `dlp`, `limits.per_agent_rps` and `waf.default_mode`.
+
+`POST /v1/config/validate` with `{"config": {...}}`:
+- `200 {"valid": true, "version": "...", "changes": {...}}`. `changes` lists the routes, route policies and approvers added, removed or changed, plus other reloadable fields that differ.
+- `400 invalid_config`, with the same message the gateway gives at start-up.
+- `409 restart_required` with `fields`. This covers anything outside the reloadable list, a new token audience in a route policy (audiences are checked before any route), and the first MCP route on a gateway that had none.
+
+`POST /v1/config/apply` with `{"config": {...}, "if_version": "<version from GET>"}` runs the same checks, then:
+- `400` without `if_version`, `409 version_conflict` (with `current_version`) if the configuration changed in between
+- writes the config file atomically, keeping `<file>.prev`, before the change takes effect
+- swaps the configuration for new requests, keeping sessions, taint, approvals, blocks and the audit chain
+- returns `200 {"applied": true, "version", "previous_version", "persisted", "changes"}`
+
+Send `<redacted>` back as the Redis password to keep the current one.
+
+Set `management.config_apply: false` where configuration changes only through signed releases (`aineb-deploy`). Apply then answers `403 config_apply_disabled`.
+
+### Gateway settings (`management` section, all optional)
+
+```json
+"management": { "state_dir": "", "config_apply": true, "approval_ttl_secs": 900, "max_pending": 1000,
+                "event_buffer": 4096, "max_streams": 8 }
+```
+
+An empty `state_dir` means the audit directory, which is where `blocks.json` is kept.
+
+## Identity service
+
+Turned on by a `management` section in the identity service's config file:
+
+```json
+"management": {
+  "admin_listen": "127.0.0.1:7443",
+  "admin_token_file": "/secrets/idsvc_admin.txt",
+  "viewer_token_file": "/secrets/idsvc_viewer.txt",
+  "grants_file": "/var/lib/aineb/grants.json",
+  "groups_claims": { "entra": "groups" }
+}
+```
+
+The service refuses to start in these cases:
+- `groups_claims` names an unknown issuer
+- `admin_listen` is set without a token file, or the token is under 16 characters
+- `admin_listen` is not loopback and `allow_remote_admin` is not set
+- the viewer token equals the admin token
+- `grants_file` cannot be read, or holds an invalid grant
+
+### Grants by person or group
+
+A grant names exactly one of `subject` (one person) or `group` (an id from the issuer's groups claim), plus:
+- `agent`: an exact SPIFFE ID, or `spiffe://<trust domain>/<path>/*` for every agent under that path. A whole trust domain is refused as too broad.
+- the rights it gives: `tenant`, `policy_class`, `net_class` and `risk`
+
+For one exchange, the identity service picks a grant this way:
+1. Candidates: the same issuer, the person or one of their groups, and an agent that matches.
+2. The most specific candidates win, in this order:
+   1. person and exact agent
+   2. person and agent prefix
+   3. group and exact agent
+   4. group and agent prefix
+3. If the winners give different rights, the exchange is refused (`403 ambiguous grants`).
+
+Entra ID sends group object IDs. Ask for them in the app registration ("groups claim: security groups"). For people in more than 200 groups, Entra leaves them out and marks the token (`_claim_names` / `hasgroups`). Then no group grant matches, and the refusal says `groups overage`. Give such people their own grant, or limit the groups the app registration sends ("groups assigned to the application").
+
+The config file's `grants` keep working unchanged. They are listed with `source: config` and ids `cfg-N`, and cannot be deleted through the API.
+
+### Endpoints
+
+| Endpoint | Does |
+|---|---|
+| `GET /v1/health` | key sources, issued and refused counts, grants (total, version, persisted), people seen, suspended people (with lifecycle sync) |
+| `GET /v1/grants` | all grants, their version, and the groups claims |
+| `POST /v1/grants` | add a grant, e.g. `{"issuer": "entra", "group": "<group object id>", "agent": "spiffe://acme/agent/finance/*", "tenant": "acme", "policy_class": 2, "note": "finance team"}`. Returns `201 {"grant": {...id: "g-..."}}`, `400 invalid_grant_spec` or `409 duplicate`. Takes effect for the next exchange. |
+| `DELETE /v1/grants/{id}` | remove a managed grant (`409 read_only` for config grants) |
+| `POST /v1/grants/explain` | `{"issuer", "subject", "groups": [...], "agent"}`: which grant an exchange would use, `ambiguous` with the candidates, or `none`. Nothing is issued. |
+| `GET /v1/people` | who exchanged tokens: agents, groups from their last token, overage, issued and refused counts, last result and grant, plus suspended people |
+| `GET /v1/events`, `GET /v1/events/stream` | `kind: exchange` events (`issued` or `refused`, with reason and `grant`) and `kind: admin` events (`grant.add`, `grant.remove`) |
+
+## Not done yet
+
+- Blocks are per gateway. A console sends them to every gateway, or uses revocation for fleet-wide, permanent cancellation.
+- The approvals inbox is per gateway and in memory. Pending approvals are lost on restart; the agent's retry simply creates a new one.
+- The identity service has no "suspend this person" endpoint of its own. Use a gateway block on the person, a revocation, or the identity provider (lifecycle sync).
+- Neither admin API has TLS yet. Run it on loopback, or behind a TLS proxy on a private network.

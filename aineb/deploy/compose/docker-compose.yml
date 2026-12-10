@@ -80,7 +80,7 @@ services:
     command: ["aineb-gateway", "/config/gateway.json"]
     volumes:
       - aineb-secrets:/secrets:ro
-      - aineb-config:/config:ro
+      - aineb-config:/config        # writable: configuration applied through the management API is kept
       - aineb-data:/data
     ports: ["127.0.0.1:8443:8443", "127.0.0.1:8444:8444"]
     healthcheck:

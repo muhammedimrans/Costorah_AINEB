@@ -10,7 +10,7 @@ cd aineb/deploy/compose
 ./trial.sh try     # the guided tour
 ```
 
-The tour should end with `6 passed, 0 failed`:
+The tour should end with `7 passed, 0 failed`:
 
 | # | What the demo agent does | Expected answer |
 |---|---|---|
@@ -18,8 +18,9 @@ The tour should end with `6 passed, 0 failed`:
 | 2 | Uses a copy of that pass, signed with someone else's key | 401 `BadPop` |
 | 3 | Asks for a destination that is not on the list | 404 `no_route` |
 | 4 | Reads an outside web page (this marks the session as having seen untrusted content) | 200 |
-| 5 | Then tries to pay | 403 `approval_required`: Priya must approve on her phone |
-| 6 | An administrator cancels the agent; it tries again | 401 `RevokedAgent` |
+| 5 | Then tries to pay | 403 `approval_required`: the payment waits in the approvals inbox |
+| 6 | Priya approves on her phone (her key signs exactly this payment); the agent tries again | 200 |
+| 7 | An administrator cancels the agent; it tries again | 401 `RevokedAgent` |
 
 Every decision is written to the gateway's signed audit log (the `aineb-data` volume).
 
@@ -41,6 +42,22 @@ docker compose exec gateway cat /secrets/gateway/admin_token.txt
 docker compose exec gateway cat /secrets/ra_admin.txt
 ```
 
+## Manage it while it runs
+
+The gateway's management API is on `127.0.0.1:8444` under `/v1` ([docs/management-api.md](../../docs/management-api.md)). It covers live events, blocks, the approvals inbox, agents and people, health, and configuration changes without a restart. Use the admin token for changes and the viewer token for reading:
+
+```sh
+VIEWER=$(docker compose exec gateway cat /secrets/gateway/viewer_token.txt)
+ADMIN=$(docker compose exec gateway cat /secrets/gateway/admin_token.txt)
+curl -s -H "Authorization: Bearer $VIEWER" http://127.0.0.1:8444/v1/health
+curl -N -H "Authorization: Bearer $VIEWER" http://127.0.0.1:8444/v1/events/stream     # live, while ./trial.sh try runs
+curl -s -H "Authorization: Bearer $VIEWER" 'http://127.0.0.1:8444/v1/approvals?status=pending'
+curl -s -X POST -H "Authorization: Bearer $ADMIN" -d '{"kind":"human","subject":"trial:priya","reason":"test","ttl_secs":60}' \
+     http://127.0.0.1:8444/v1/blocks                                                    # every agent of Priya's refused for a minute
+```
+
+Configuration applied through `POST /v1/config/apply` is written back to the gateway's config file and survives `./trial.sh down` and `up`. `./trial.sh reset` starts from scratch.
+
 ## Build the images yourself
 
 By default the trial pulls `ghcr.io/muhammedimrans/aineb` and `ghcr.io/muhammedimrans/aineb-waf`, which the `aineb-image` workflow publishes from `main`. To build from this checkout instead:
@@ -56,7 +73,7 @@ or put both lines in `.env` (see `.env.example`). The engine image takes several
 
 | Service | Address | Role |
 |---|---|---|
-| `init` | | One-off: creates keys, secrets and `/config/gateway.json`, then exits. Safe to rerun; existing keys are kept. |
+| `init` | | One-off: creates keys, secrets and `/config/gateway.json` the first time, then exits. Later runs keep both (the config may hold changes applied through the management API) and only follow a new Redis password. `AINEB_REWRITE_CONFIG=1` writes a fresh config. |
 | `redis` | 172.30.77.10 | Remembers every request already used, so none can be replayed. Set to refuse writes rather than forget under memory pressure. |
 | `ra` | 172.30.77.11 | Revocation authority: signs cancellations and a heartbeat every 500 ms. |
 | `gateway` | 172.30.77.13 | The checkpoint. Checks the pass, the key signature, replay, revocation, the route list, taint and approvals, and asks the WAF. |
@@ -76,4 +93,5 @@ Each of these is deliberate, to keep the trial to two commands:
 - **The Redis password is visible** in the container's arguments to anyone who can run `docker inspect` on this machine.
 - **The WAF watches but does not block** on reading routes (`monitor`), and blocks on `/notes` and `/pay` (`enforce`).
 - **Verbose errors are on**, so you can see why each request was refused. Turn `verbose_errors` off for anything real.
+- **The admin port is plain HTTP** on the Docker network and on `127.0.0.1` of your machine. Keep it on a private network or behind a TLS proxy.
 - **Nothing confines the agent.** In production the agent runs under `aineb-run` or the eBPF egress policy, so the gateway is the only thing it can reach.

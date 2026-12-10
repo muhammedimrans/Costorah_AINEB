@@ -1,11 +1,14 @@
 # Costorah AINEB console (planned)
 
-This folder will hold the web console for running AINEB: the screens an administrator uses instead of editing JSON files and running `aineb-tool`. It is empty for now on purpose. The console needs a management API in the engine first, because today the gateway's admin API has only nine routes (health, metrics, status, revocation, release) and no way to manage people, agents or grants.
+This folder will hold the web console for running AINEB: the screens an administrator uses instead of editing JSON files and running `aineb-tool`. It is empty for now on purpose. The console is built only on the engine's management API ([aineb/docs/management-api.md](../aineb/docs/management-api.md)), which is now in place.
 
 ## Planned order
 
 1. **Docker image and Compose trial** (done): `aineb/Dockerfile`, `aineb/deploy/compose`.
-2. **Management API in the engine** (`aineb/`): agents, people and group-based grants (today a grant is an exact match of one issuer, one person and one agent), routes and their rules, approvals, revocation, and the signed audit log, all behind one authenticated API.
+2. **Management API in the engine** (done, phase 18):
+   - gateway: live events (with a stream), blocks, the approvals inbox, agents and people, health, configuration validate and apply
+   - identity service: grants by person or group, explain, people, events
+   - admin and read-only viewer roles
 3. **Console** (this folder): built only on that API, never on files inside the containers.
    - Overview: every agent, whose it is, what it reached, what was refused and why.
    - Agents and grants: admit, restrict or cancel an agent; grant by group from Entra ID or Okta.
@@ -16,6 +19,9 @@ This folder will hold the web console for running AINEB: the screens an administ
 4. **Setup wizard**: first-run configuration that writes a validated, signed config bundle (`aineb-deploy`).
 
 ## How it will be built and shipped
+
+- A small server inside the console holds the admin tokens and calls the management APIs. The browser never sees a token.
+- Approving stays with the approver: the console shows the held request, and the approver's own key signs it (their phone, or a security key in the browser). The admin token cannot approve.
 
 - Its own image, `ghcr.io/muhammedimrans/aineb-console`, from a workflow `.github/workflows/console-image.yml` that runs only when `console/**` changes.
 - It joins the Compose trial as one more service, reachable on `127.0.0.1` only.

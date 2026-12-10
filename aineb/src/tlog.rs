@@ -505,7 +505,7 @@ impl LogServer {
 
 // ------------------------------------------------------------------ gateway side
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct WitnessCfg {
     pub name: String,
     pub pubkey: String,
@@ -513,7 +513,7 @@ pub struct WitnessCfg {
 fn d_min() -> usize {
     1
 }
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct TlogCfg {
     pub addr: String,
     pub origin: String,

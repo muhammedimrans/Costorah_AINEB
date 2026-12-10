@@ -13,7 +13,7 @@
 //!   schema file the policies are validated at startup and the gateway refuses to start if they do not type-check.
 
 use cedar_policy::{Authorizer, Context, Decision, Entities, EntityId, EntityTypeName, EntityUid, PolicySet, Request, Schema, ValidationMode, Validator};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -27,7 +27,7 @@ fn d_timeout() -> u64 {
     200
 }
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct PdpCfg {
     /// "authzen" | "cedar"
     pub kind: String,

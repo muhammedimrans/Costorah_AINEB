@@ -56,19 +56,19 @@
       "id": "TL6",
       "label": "a client that starts a handshake and goes silent is cut off by the header timeout (0.7 s limit; about 2x that over TLS)",
       "ok": true,
-      "observed": "Ok(0) after 1.418981305s"
+      "observed": "Ok(0) after 1.412178111s"
     },
     {
       "id": "TL6b",
       "label": "handshake completed, then silence: cut off by the request timeout",
       "ok": true,
-      "observed": "Err(UnexpectedEof) after 701.153084ms"
+      "observed": "Err(UnexpectedEof) after 730.732857ms"
     },
     {
       "id": "TL7",
       "label": "revoking an agent cuts its established TLS connection",
       "ok": true,
-      "observed": "Some(200) after 289.307µs"
+      "observed": "Some(200) after 622.659µs"
     },
     {
       "id": "TL7b",
@@ -80,7 +80,7 @@
       "id": "PERF",
       "label": "new connection + one request: TLS vs plain (informational)",
       "ok": true,
-      "observed": "TLS p50 2.15 ms p99 2.58 ms; plain p50 2.14 ms p99 3.08 ms"
+      "observed": "TLS p50 2.16 ms p99 2.78 ms; plain p50 2.18 ms p99 2.94 ms"
     },
     {
       "id": "TL8",
@@ -170,7 +170,7 @@
       "id": "PERF-PQ",
       "label": "new connection + one request, hybrid vs classical key exchange (informational)",
       "ok": true,
-      "observed": "hybrid p50 2.14 ms p99 4.02 ms; classical p50 2.26 ms p99 3.98 ms"
+      "observed": "hybrid p50 2.07 ms p99 2.46 ms; classical p50 2.21 ms p99 4.10 ms"
     }
   ]
 }

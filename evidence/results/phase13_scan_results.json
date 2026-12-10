@@ -222,14 +222,14 @@
       "id": "EL6",
       "label": "FO-02 live: the same revocation via temp file + mv takes effect (403; time to apply reported); the scanner said PASS",
       "ok": true,
-      "observed": "(200, 403, Some(1003), Some(\"PASS\"))"
+      "observed": "(200, 403, Some(1000), Some(\"PASS\"))"
     },
     {
       "group": "envoy-live",
       "id": "EL7",
       "label": "FO-06 live: principals a and b with envoy.string filter state SHARE an upstream connection (pool not partitioned); the scanner said FAIL",
       "ok": true,
-      "observed": "({\"a\": {8}, \"b\": {8}}, Some(\"FAIL\"))"
+      "observed": "({\"b\": {8}, \"a\": {8}}, Some(\"FAIL\"))"
     },
     {
       "group": "envoy-live",

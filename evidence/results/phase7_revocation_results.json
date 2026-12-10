@@ -72,15 +72,15 @@
       "data": {
         "stale_limit_ms": 300,
         "beat_interval_ms": 50,
-        "ms_from_partition_start_to_fence": 301.158398,
+        "ms_from_partition_start_to_fence": 302.165335,
         "all_connections_on_partitioned_gateway_closed_at_fence": true,
         "new_connections_denied_while_fenced": true,
         "healthy_gateway_killed_victim_during_partition": true,
-        "healthy_gateway_ms_to_close": 0.287715,
+        "healthy_gateway_ms_to_close": 0.300553,
         "healthy_gateway_bystander_untouched": true,
         "partitioned_gateway_knew_revocation_during_partition": false,
         "healed_and_caught_up": true,
-        "ms_from_heal_to_unfenced_and_caught_up": 98.310889,
+        "ms_from_heal_to_unfenced_and_caught_up": 97.015576,
         "after_heal_victim_denied": true,
         "after_heal_bystander_admitted": true,
         "guarantee": "a revoked principal keeps access on a cut-off gateway for at most ~stale_limit after the partition begins",
@@ -103,24 +103,24 @@
         "bystanders_still_working": 200,
         "ms_from_revoke_to_gateway_applied": {
           "n": 240,
-          "p50_ms": 1.187041,
-          "p95_ms": 3.081602,
-          "p99_ms": 4.289556,
-          "max_ms": 4.765772
+          "p50_ms": 1.11022,
+          "p95_ms": 2.999207,
+          "p99_ms": 3.934671,
+          "max_ms": 6.397072
         },
         "ms_from_revoke_to_all_kills_done_at_gateway": {
           "n": 240,
-          "p50_ms": 1.629556,
-          "p95_ms": 5.150644,
-          "p99_ms": 12.371921,
-          "max_ms": 13.154843
+          "p50_ms": 1.420739,
+          "p95_ms": 4.18238,
+          "p99_ms": 11.804014,
+          "max_ms": 14.133084
         },
         "ms_from_revoke_to_client_saw_connection_closed": {
           "n": 6000,
-          "p50_ms": 3.892186,
-          "p95_ms": 11.128473,
-          "p99_ms": 13.751708,
-          "max_ms": 15.239997
+          "p50_ms": 4.150957,
+          "p95_ms": 10.682705,
+          "p99_ms": 12.013701,
+          "max_ms": 14.375253
         },
         "classification": "DEMONSTRATED (loopback, single host)"
       }

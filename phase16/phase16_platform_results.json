@@ -1,0 +1,140 @@
+{
+  "suite": "Phase 16 platform (SaaS) agents: DPoP and bearer tiers",
+  "total": 19,
+  "passed": 19,
+  "checks": [
+    {
+      "group": "tiers",
+      "id": "SA1",
+      "label": "bearer tier: a Copilot-Studio-shaped delegated token calls an MCP tool; the upstream's transaction token names the agent, alice, and tier platform-bearer",
+      "pass": true,
+      "observed": "(200, 200, String(\"entra:alice-oid\"), Object {\"untrusted_input_seen\": Bool(true), \"sensitive_data_seen\": Bool(false), \"taint_epoch\": Number(1), \"delegation\": Array [], \"tier\": String(\"platform-bearer\")})"
+    },
+    {
+      "group": "tiers",
+      "id": "SA2",
+      "label": "routes admit tiers explicitly: bearer refused on a DPoP-only route and on a route that lists no tier (403 tier_not_allowed)",
+      "pass": true,
+      "observed": "(403, 403)"
+    },
+    {
+      "group": "tiers",
+      "id": "SA3",
+      "label": "bearer from outside the platform's egress ranges: 401 SourceNotPlatformEgress",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"unauthorized\\\",\\\"code\\\":\\\"Platform:SourceNotPlatformEgress\\\"}\""
+    },
+    {
+      "group": "tiers",
+      "id": "SA4",
+      "label": "a money action by a platform agent needs a human approval even on a clean session (the session starts tainted)",
+      "pass": true,
+      "observed": "(403, String(\"approval_required\"))"
+    },
+    {
+      "group": "tiers",
+      "id": "SA5",
+      "label": "data-loss prevention is at least block for platform agents (route has no dlp setting)",
+      "pass": true,
+      "observed": "(403, Object {\"error\": String(\"dlp_blocked\"), \"rules\": Array [String(\"aws_access_key_id\")]})"
+    },
+    {
+      "group": "tiers",
+      "id": "SA6",
+      "label": "per-agent tool allow-list: delete_repo is allowed by the route but not for this agent (403 platform_tool_not_allowed)",
+      "pass": true,
+      "observed": "\"{\\\"jsonrpc\\\":\\\"2.0\\\",\\\"id\\\":null,\\\"error\\\":{\\\"code\\\":-32001,\\\"message\\\":\\\"this platform agent may not call this tool\\\",\\\"data\\\":{\\\"aineb\\\":\\\"platform_tool_not_allowed\\\"}}}\""
+    },
+    {
+      "group": "dpop",
+      "id": "SD1",
+      "label": "DPoP tier: an Agentforce-shaped token bound to a key (cnf.jkt) plus a fresh proof works on the DPoP-only route; the same proof again is a replay (401)",
+      "pass": true,
+      "observed": "(200, \"{\\\"error\\\":\\\"unauthorized\\\",\\\"code\\\":\\\"Platform:DpopReplay\\\"}\")"
+    },
+    {
+      "group": "dpop",
+      "id": "SD2",
+      "label": "DPoP refusals (401 each): proof for another URL / method / token, thief's key, stale proof, no proof, DPoP-bound token as bearer, bearer where DPoP is required",
+      "pass": true,
+      "observed": "([], [\"other URL: \\\"Platform:Dpop:dpop htu\\\"\", \"other method: \\\"Platform:Dpop:dpop htm\\\"\", \"proof for another token: \\\"Platform:Dpop:dpop ath\\\"\", \"stolen token, thief's own key: \\\"Platform:Dpop:key does not match the token's cnf.jkt\\\"\", \"stale proof: \\\"Platform:Dpop:dpop iat\\\"\", \"no proof: \\\"Platform:DpopProofMissing\\\"\", \"DPoP-bound token sent as Bearer: \\\"Platform:DpopRequired\\\"\", \"Bearer to a DPoP-required platform: \\\"Platform:DpopRequired\\\"\"])"
+    },
+    {
+      "group": "dpop",
+      "id": "SD3",
+      "label": "a proof whose claims were edited after signing: 401 (signature)",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"unauthorized\\\",\\\"code\\\":\\\"Platform:Dpop:dpop signature\\\"}\""
+    },
+    {
+      "group": "dpop",
+      "id": "SD4",
+      "label": "DPoP optional: a key-bound token used as Bearer is refused (DpopBoundTokenAsBearer); the same token with its proof works in the dpop tier",
+      "pass": true,
+      "observed": "(\"{\\\"error\\\":\\\"unauthorized\\\",\\\"code\\\":\\\"Platform:DpopBoundTokenAsBearer\\\"}\", 200)"
+    },
+    {
+      "group": "identity",
+      "id": "SI1",
+      "label": "app-only token: the configured sponsor is the accountable human; an app-only token for an agent with no sponsor is refused (NoAccountableHuman)",
+      "pass": true,
+      "observed": "(200, String(\"entra:ops-lead-oid\"), \"{\\\"error\\\":\\\"unauthorized\\\",\\\"code\\\":\\\"Platform:NoAccountableHuman\\\"}\")"
+    },
+    {
+      "group": "identity",
+      "id": "SI2",
+      "label": "token refusals (401 each): unknown client app, unknown issuer, wrong audience, forged signature, alg none, expired, lifetime over the cap, agent of another tenant",
+      "pass": true,
+      "observed": "[]"
+    },
+    {
+      "group": "identity",
+      "id": "SI3",
+      "label": "a native AINEB agent is unaffected; AINEB token and platform token in one request: refused (MultipleCredentialKinds)",
+      "pass": true,
+      "observed": "(200, \"{\\\"error\\\":\\\"unauthorized\\\",\\\"code\\\":\\\"MultipleCredentialKinds\\\"}\")"
+    },
+    {
+      "group": "operations",
+      "id": "SO1",
+      "label": "revoking the platform agent closes its open connection and refuses its token (RevokedAgent)",
+      "pass": true,
+      "observed": "(Some(200), true, \"{\\\"error\\\":\\\"unauthorized\\\",\\\"code\\\":\\\"RevokedAgent\\\"}\")"
+    },
+    {
+      "group": "operations",
+      "id": "SO2",
+      "label": "platform agents have their own rate (20 per minute here): the 21st request is refused (429)",
+      "pass": true,
+      "observed": "[200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 429, 429, 429, 429, 429, 429]"
+    },
+    {
+      "group": "operations",
+      "id": "SO3",
+      "label": "compatibility: without a platform section an Authorization header is not a credential (401 MissingToken, as in phase 14); native agents work",
+      "pass": true,
+      "observed": "(\"{\\\"error\\\":\\\"unauthorized\\\",\\\"code\\\":\\\"MissingToken\\\"}\", 200)"
+    },
+    {
+      "group": "operations",
+      "id": "SO4",
+      "label": "configuration refused at start: a platform agent with no accountable human; an unknown tier name",
+      "pass": true,
+      "observed": "(Some(\"platform copilot: agent platform:copilot:burst has no accountable human (set human_claim or a sponsor)\"), Some(\"route_policies /files: unknown tier anything\"))"
+    },
+    {
+      "group": "operations",
+      "id": "SO5",
+      "label": "egress range matching (IPv4, IPv6, mixed families)",
+      "pass": true,
+      "observed": "[]"
+    },
+    {
+      "group": "operations",
+      "id": "SO6",
+      "label": "metrics count platform requests and refusals",
+      "pass": true,
+      "observed": "(Number(37), Number(22))"
+    }
+  ]
+}

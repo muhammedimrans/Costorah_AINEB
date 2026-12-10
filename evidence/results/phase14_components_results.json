@@ -804,7 +804,7 @@
       "id": "DP1",
       "label": "signed bundle with clean tool definitions deploys; signed bundle with a poisoned definition is refused by the scan hook, live release unchanged",
       "pass": true,
-      "observed": "(Ok(\"v1-5d70ee4dfc03\"), Err(\"validation failed, nothing changed: `/home/claude/aineb-toke\"))"
+      "observed": "(Ok(\"v1-68afd856f015\"), Err(\"validation failed, nothing changed: `/home/claude/aineb-toke\"))"
     }
   ]
 }

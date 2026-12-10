@@ -43,7 +43,7 @@
       "id": "ID7",
       "label": "ID-JAG content: typ oauth-id-jag+jwt, sub = the human, client_id = the agent, aud = the AS, scope, lifetime <= 300 s",
       "pass": true,
-      "observed": "{\"iss\":\"aineb-idsvc\",\"sub\":\"entra:alice-oid\",\"aud\":\"https://as.saas.example\",\"client_id\":\"spiffe://example.org/agent/research-bot\",\"jti\":\"e5251b7242d12c9fc6c162e56f76db02\",\"iat\":1796882967,\"exp\":1796883267,\"act\":{\"sub\":\"spiffe://example.org/agent/research-bot\"},\"tenant\":\"acme\",\"scope\":\"files.read\"}"
+      "observed": "{\"iss\":\"aineb-idsvc\",\"sub\":\"entra:alice-oid\",\"aud\":\"https://as.saas.example\",\"client_id\":\"spiffe://example.org/agent/research-bot\",\"jti\":\"b196595d9093e3511da3c6bda4b48b61\",\"iat\":1796905410,\"exp\":1796905710,\"act\":{\"sub\":\"spiffe://example.org/agent/research-bot\"},\"tenant\":\"acme\",\"scope\":\"files.read\"}"
     },
     {
       "id": "ID8",

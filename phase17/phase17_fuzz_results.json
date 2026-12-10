@@ -1,0 +1,194 @@
+{
+  "suite": "Phase 17 deterministic mutation fuzzing",
+  "total": 12,
+  "passed": 12,
+  "checks": [
+    {
+      "group": "fuzz",
+      "id": "FZ1",
+      "label": "HTTP request parser: no panic, no slow input, every accepted request within the header and body limits",
+      "pass": true,
+      "observed": "Object {\"iterations\": Number(200000), \"panics\": Number(0), \"slower_than_250ms\": Number(0), \"max_us\": Number(698), \"bad_outcomes\": Number(0), \"first_bad\": Null}"
+    },
+    {
+      "group": "fuzz",
+      "id": "FZ2",
+      "label": "AINEB token + proof-of-possession verifier: no panic; no mutated token accepted (the original is)",
+      "pass": true,
+      "observed": "Object {\"iterations\": Number(200000), \"panics\": Number(0), \"slower_than_250ms\": Number(0), \"max_us\": Number(1556), \"bad_outcomes\": Number(0), \"first_bad\": Null}"
+    },
+    {
+      "group": "fuzz",
+      "id": "FZ3",
+      "label": "JWT verifier (RS256 and ES256 identity tokens): no panic; no mutated token accepted",
+      "pass": true,
+      "observed": "Object {\"iterations\": Number(200000), \"panics\": Number(0), \"slower_than_250ms\": Number(0), \"max_us\": Number(2875), \"bad_outcomes\": Number(0), \"first_bad\": Null}"
+    },
+    {
+      "group": "fuzz",
+      "id": "FZ4",
+      "label": "Security Event Token verifier (Shared Signals): no panic; no mutated event accepted",
+      "pass": true,
+      "observed": "Object {\"iterations\": Number(200000), \"panics\": Number(0), \"slower_than_250ms\": Number(0), \"max_us\": Number(1614), \"bad_outcomes\": Number(0), \"first_bad\": Null}"
+    },
+    {
+      "group": "fuzz",
+      "id": "FZ5",
+      "label": "DPoP proof verifier (SaaS platform agents): no panic; no mutated proof accepted",
+      "pass": true,
+      "observed": "Object {\"iterations\": Number(200000), \"panics\": Number(0), \"slower_than_250ms\": Number(0), \"max_us\": Number(3309), \"bad_outcomes\": Number(0), \"first_bad\": Null}"
+    },
+    {
+      "group": "fuzz",
+      "id": "FZ6",
+      "label": "Biscuit delegation chain verifier: no panic; no mutated chain accepted unless it is the same token re-encoded (same bytes after re-serialising, same chain, same revocation ids) (n/4 iterations: each verify is costly)",
+      "pass": true,
+      "observed": "Object {\"iterations\": Number(50000), \"panics\": Number(0), \"slower_than_250ms\": Number(0), \"max_us\": Number(1361), \"bad_outcomes\": Number(0), \"first_bad\": Null}"
+    },
+    {
+      "group": "fuzz",
+      "id": "FZ7",
+      "label": "MCP request checker and result text extractor: no panic, no slow input",
+      "pass": true,
+      "observed": "Object {\"iterations\": Number(200000), \"panics\": Number(0), \"slower_than_250ms\": Number(0), \"max_us\": Number(619), \"bad_outcomes\": Number(0), \"first_bad\": Null}"
+    },
+    {
+      "group": "fuzz",
+      "id": "FZ8",
+      "label": "DLP secret scanner (with entropy) and injection rules: no panic, no slow input",
+      "pass": true,
+      "observed": "Object {\"iterations\": Number(200000), \"panics\": Number(0), \"slower_than_250ms\": Number(0), \"max_us\": Number(2236), \"bad_outcomes\": Number(0), \"first_bad\": Null}"
+    },
+    {
+      "group": "fuzz",
+      "id": "FZ9",
+      "label": "discovery parsers (VPC flow logs, Zeek conn/dns/ssl, JSON flows, /proc/net/tcp v4+v6, agent registries): no panic, no slow input",
+      "pass": true,
+      "observed": "Object {\"iterations\": Number(200000), \"panics\": Number(0), \"slower_than_250ms\": Number(0), \"max_us\": Number(20623), \"bad_outcomes\": Number(0), \"first_bad\": Null}"
+    },
+    {
+      "group": "fuzz",
+      "id": "FZ10",
+      "label": "MCP client config finder (Claude, Cursor, Gemini JSON; Codex TOML) on fuzzed files: no panic, no slow input (n/10 iterations: disk I/O)",
+      "pass": true,
+      "observed": "Object {\"iterations\": Number(20000), \"panics\": Number(0), \"slower_than_250ms\": Number(0), \"max_us\": Number(8468), \"bad_outcomes\": Number(0), \"first_bad\": Null}"
+    },
+    {
+      "group": "fuzz",
+      "id": "FZ11",
+      "label": "classifier model loader: no panic; every model it accepts has the declared size, finite weights and scores in [0,1]",
+      "pass": true,
+      "observed": "Object {\"iterations\": Number(200000), \"panics\": Number(0), \"slower_than_250ms\": Number(0), \"max_us\": Number(3481), \"bad_outcomes\": Number(0), \"first_bad\": Null}"
+    },
+    {
+      "group": "fuzz",
+      "id": "FZ12",
+      "label": "classifier sidecar request handler: no panic; answers 200 / 400 / 413 with a JSON object",
+      "pass": true,
+      "observed": "Object {\"iterations\": Number(200000), \"panics\": Number(0), \"slower_than_250ms\": Number(0), \"max_us\": Number(377), \"bad_outcomes\": Number(0), \"first_bad\": Null}"
+    }
+  ],
+  "biscuit_equivalent_encodings_accepted": {
+    "count": 2,
+    "note": "biscuit-auth accepts a non-canonical protobuf envelope: the tag of the next-key 'algorithm' field (default Ed25519) rewritten as an unknown field. Same signed content, same revocation ids; AINEB keys nothing on the raw token string"
+  },
+  "fuzz": {
+    "FZ1": {
+      "iterations": 200000,
+      "panics": 0,
+      "slower_than_250ms": 0,
+      "max_us": 698,
+      "bad_outcomes": 0,
+      "first_bad": null
+    },
+    "FZ2": {
+      "iterations": 200000,
+      "panics": 0,
+      "slower_than_250ms": 0,
+      "max_us": 1556,
+      "bad_outcomes": 0,
+      "first_bad": null
+    },
+    "FZ3": {
+      "iterations": 200000,
+      "panics": 0,
+      "slower_than_250ms": 0,
+      "max_us": 2875,
+      "bad_outcomes": 0,
+      "first_bad": null
+    },
+    "FZ4": {
+      "iterations": 200000,
+      "panics": 0,
+      "slower_than_250ms": 0,
+      "max_us": 1614,
+      "bad_outcomes": 0,
+      "first_bad": null
+    },
+    "FZ5": {
+      "iterations": 200000,
+      "panics": 0,
+      "slower_than_250ms": 0,
+      "max_us": 3309,
+      "bad_outcomes": 0,
+      "first_bad": null
+    },
+    "FZ6": {
+      "iterations": 50000,
+      "panics": 0,
+      "slower_than_250ms": 0,
+      "max_us": 1361,
+      "bad_outcomes": 0,
+      "first_bad": null
+    },
+    "FZ7": {
+      "iterations": 200000,
+      "panics": 0,
+      "slower_than_250ms": 0,
+      "max_us": 619,
+      "bad_outcomes": 0,
+      "first_bad": null
+    },
+    "FZ8": {
+      "iterations": 200000,
+      "panics": 0,
+      "slower_than_250ms": 0,
+      "max_us": 2236,
+      "bad_outcomes": 0,
+      "first_bad": null
+    },
+    "FZ9": {
+      "iterations": 200000,
+      "panics": 0,
+      "slower_than_250ms": 0,
+      "max_us": 20623,
+      "bad_outcomes": 0,
+      "first_bad": null
+    },
+    "FZ10": {
+      "iterations": 20000,
+      "panics": 0,
+      "slower_than_250ms": 0,
+      "max_us": 8468,
+      "bad_outcomes": 0,
+      "first_bad": null
+    },
+    "FZ11": {
+      "iterations": 200000,
+      "panics": 0,
+      "slower_than_250ms": 0,
+      "max_us": 3481,
+      "bad_outcomes": 0,
+      "first_bad": null
+    },
+    "FZ12": {
+      "iterations": 200000,
+      "panics": 0,
+      "slower_than_250ms": 0,
+      "max_us": 377,
+      "bad_outcomes": 0,
+      "first_bad": null
+    }
+  },
+  "iterations_per_target": 200000
+}

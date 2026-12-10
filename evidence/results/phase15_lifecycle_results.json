@@ -1,0 +1,223 @@
+{
+  "suite": "Phase 15 identity lifecycle (SSF / CAEP / RISC)",
+  "total": 26,
+  "passed": 26,
+  "checks": [
+    {
+      "group": "lifecycle",
+      "id": "LS0",
+      "label": "baseline: tokens from the identity service work at the gateway; each issue is recorded in the ledger",
+      "pass": true,
+      "observed": "(200, 200, 200, 200)"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS1",
+      "label": "CAEP session-revoked: 202; alice's open connection closed and her token refused (RevokedCredential); bob unaffected",
+      "pass": true,
+      "observed": "(202, Some(1), 401, \"{\\\"error\\\":\\\"unauthorized\\\",\\\"code\\\":\\\"RevokedCredential\\\"}\", 200)"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS2",
+      "label": "session revocation is not a suspension: a NEW token (new sign-in) works; the revoked one stays revoked",
+      "pass": true,
+      "observed": "200"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS3",
+      "label": "RISC account-disabled: suspended before the 202; new exchange refused (403); her AINEB token, her Biscuit AND the sub-agent delegated from it all refused",
+      "pass": true,
+      "observed": "((200, 200, 200), 202, true, 403, String(\"human suspended by the identity provider\"), true)"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS4",
+      "label": "RISC account-enabled: new exchange works again; the credentials revoked while disabled stay revoked",
+      "pass": true,
+      "observed": "(202, 200)"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS5",
+      "label": "out-of-order delivery: an older account-enabled after a newer account-disabled is ignored (still suspended)",
+      "pass": true,
+      "observed": "(202, 202)"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS6",
+      "label": "RISC account-purged: human revoked at the gateway (RevokedHuman), also for a token this service never recorded",
+      "pass": true,
+      "observed": "((200, 200), 202, true)"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS7",
+      "label": "SET signed by another key (same kid): 400 invalid_key",
+      "pass": true,
+      "observed": "(400, Object {\"err\": String(\"invalid_key\"), \"description\": String(\"BadSignature\")})"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS8",
+      "label": "unknown issuer: 400 invalid_issuer; wrong audience: 400 invalid_audience",
+      "pass": true,
+      "observed": "(Object {\"err\": String(\"invalid_issuer\"), \"description\": String(\"unknown transmitter\")}, Object {\"err\": String(\"invalid_audience\"), \"description\": String(\"aud\")})"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS9",
+      "label": "SET older than max_age or issued in the future: 400 invalid_request",
+      "pass": true,
+      "observed": "(Object {\"err\": String(\"invalid_request\"), \"description\": String(\"Expired\")}, Object {\"err\": String(\"invalid_request\"), \"description\": String(\"NotYetValid\")})"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS10",
+      "label": "no typ, typ JWT (an ID token is not a SET), a key in the header, alg none: all 400",
+      "pass": true,
+      "observed": "[400, 400, 400, 400]"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS11",
+      "label": "empty events object, duplicate JSON members: 400",
+      "pass": true,
+      "observed": "(400, 400)"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS12",
+      "label": "push without or with a wrong bearer: 401; wrong content type: 400",
+      "pass": true,
+      "observed": "(401, 401, 400)"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS13",
+      "label": "after all refused SETs: erin's token still works (nothing was applied)",
+      "pass": true,
+      "observed": "()"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS14",
+      "label": "the same SET twice: both 202, applied once (duplicate counted); unknown / informational events change nothing",
+      "pass": true,
+      "observed": "(202, 202, 1)"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS15",
+      "label": "a subject that maps to no human: 202 (the transmitter must not retry forever) and counted as unmapped",
+      "pass": true,
+      "observed": "202"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS16",
+      "label": "SSF verification event: 202 and its state recorded; status view needs the bearer (it names suspended humans)",
+      "pass": true,
+      "observed": "(202, String(\"VGhlIHN0YXRl\"), 401)"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS17",
+      "label": "ES256-signed SET, CAEP credential-change, subject inside the event as an email (mapped, case-insensitive): frank's token revoked",
+      "pass": true,
+      "observed": "(200, 202, true)"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS18",
+      "label": "device-compliance-change: compliant changes nothing; not-compliant revokes the live token",
+      "pass": true,
+      "observed": "(200, true)"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS19",
+      "label": "exchanges racing an account-disabled: tokens were issued before it and refused after it, and every token issued for bob ends up refused",
+      "pass": true,
+      "observed": "(202, 19, 13, true, 0)"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS24",
+      "label": "verify_set on its own: the right issuer and audience pass; another issuer -> Issuer, another audience -> Audience",
+      "pass": true,
+      "observed": "(true, \"Err(Issuer)\", \"Err(Audience)\")"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS25",
+      "label": "a credential recorded after the suspension (the race window) is refused: record() returns false, the ledger does not grow, the refusal is counted",
+      "pass": true,
+      "observed": "(false, 20, 20)"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS20",
+      "label": "precondition: alice holds a fresh valid token",
+      "pass": true,
+      "observed": "()"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS21",
+      "label": "authority down: 202 anyway, revocation queued; it survives an identity-service restart and is applied once the authority is back",
+      "pass": true,
+      "observed": "(202, 3, (true, true, true), true)"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS22",
+      "label": "after the restart a replayed jti (set-1, now carrying account-enabled) is recognised and ignored",
+      "pass": true,
+      "observed": "(202, true)"
+    },
+    {
+      "group": "lifecycle",
+      "id": "LS23",
+      "label": "poll (RFC 8936): SETs fetched in batches, applied (erin's token revoked), acknowledged; the forged one returned in setErrs, not acked",
+      "pass": true,
+      "observed": "(200, true, true, [\"p-1\", \"p-3\", \"p-4\"], [Object {\"jti\": String(\"p-2\"), \"err\": Object {\"err\": String(\"invalid_key\"), \"description\": String(\"BadSignature\")}}], 4)"
+    }
+  ],
+  "session_revoked_to_connection_closed_ms": 1,
+  "session_revoked_end_to_end_ms": 3,
+  "queue_to_authority_ack_ms": [
+    1,
+    1,
+    2,
+    2,
+    3,
+    4,
+    2,
+    3,
+    2,
+    1,
+    3,
+    8,
+    10,
+    14,
+    15,
+    16,
+    18,
+    19,
+    21,
+    22,
+    23,
+    24,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33
+  ]
+}

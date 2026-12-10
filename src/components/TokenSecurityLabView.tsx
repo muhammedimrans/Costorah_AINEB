@@ -132,7 +132,7 @@ export const TokenSecurityLabView: React.FC = () => {
           <p className="text-xs text-slate-500 mt-2 max-w-3xl">
             This lab is a TypeScript re-implementation served by this app&apos;s dev server, for
             exploring the attacks. The published results (61 of 61 checks) come from the Rust
-            verifier in <code className="text-slate-400">phase14/aineb-token.zip</code>; re-run them
+            verifier in <code className="text-slate-400">phase17/aineb-token.zip</code>; re-run them
             with <code className="text-slate-400">evidence/reproduce.sh</code>.
           </p>
         </div>

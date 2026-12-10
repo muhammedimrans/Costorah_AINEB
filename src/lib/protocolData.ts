@@ -1,5 +1,5 @@
 // The protocols and cryptographic mechanisms in the AINEB reference implementation, as built
-// (phase14/aineb-token.zip). Parties, messages, algorithms and failure outcomes come from the code and its tests.
+// (phase17/aineb-token.zip). Parties, messages, algorithms and failure outcomes come from the code and its tests.
 
 export interface Msg {
   from: number; // index into parties
@@ -148,9 +148,9 @@ export const PROTOCOLS: Protocol[] = [
       { name: 'No heartbeat for stale_ms', at: 4, result: 'Gateway fenced: 503', why: 'It cannot know what was revoked meanwhile.' },
       { name: 'Authority behind the gateway (rollback)', at: 4, result: 'Gateway stays fenced', why: 'A lost or rolled-back log is never trusted.' },
       { name: 'Forged entry', at: 2, result: 'Ignored', why: 'Not signed by the authority key.' },
-      { name: 'Leader killed', at: 1, result: 'New leader in a few hundred ms (p50 339-445 ms across runs)', why: 'It commits a no-op first, then talks to gateways.' },
+      { name: 'Leader killed', at: 1, result: 'New leader in a few hundred ms (p50 339-445 ms across runs, 423 ms in the latest)', why: 'It commits a no-op first, then talks to gateways.' },
     ],
-    pros: ['p50 3.9 ms revoke-to-connection-closed (loopback)', 'No single authority node', 'Fails closed under partition'],
+    pros: ['p50 3.9-4.2 ms revoke-to-connection-closed (loopback, across runs)', 'No single authority node', 'Fails closed under partition'],
     cons: ['Every node holds the signing key (threshold signing not done)', 'Wall-clock beats need NTP', 'Measured on one host'],
     code: 'src/revocation.rs, src/ra_cluster.rs',
     evidence: 'phase7_revocation_results.json, phase12_ra_cluster_results.json (39 of 39), phase12_ha_binaries_smoke.json',
@@ -342,7 +342,7 @@ export const PROTOCOLS: Protocol[] = [
       { name: 'Thief asks for an "all clear" that hides a revocation', at: 1, result: 'Refused', why: 'The follower will not cosign an epoch older than what it has committed.' },
       { name: 'Two of three nodes down', at: 0, result: 'Gateways fence (fail closed)', why: 'No cosigner, no heartbeat; Raft needs the same majority anyway.' },
     ],
-    pros: ['Key theft from one host no longer breaks revocation', 'Existing key can be split; gateways unchanged', 'p99 4.0 ms per signature on loopback'],
+    pros: ['Key theft from one host no longer breaks revocation', 'Existing key can be split; gateways unchanged', 'p99 4.0-4.7 ms per signature on loopback; 31 ms at 10 ms one-way delay (phase 17)'],
     cons: ['One extra round trip per heartbeat', 'Raft remains crash-fault, not Byzantine, tolerant', 'All authority nodes must run phase 14 in this mode'],
     code: 'src/ra_cluster.rs  threshold_sign / cosign, split_key, dkg',
     evidence: 'phase14_threshold_results.json (20 of 20), phase14_compat_results.json',
@@ -471,6 +471,76 @@ export const PROTOCOLS: Protocol[] = [
     cons: ['Linux 6.7+ only', 'Agents that need Unix sockets need an exception'],
     code: 'src/confine.rs, src/bin/aineb-run.rs',
     evidence: 'phase14_confine_results.json (12 of 12)',
+  },  {
+    id: 'ssf',
+    name: 'Identity lifecycle sync (OpenID Shared Signals)',
+    layer: 'Identity',
+    oneLine: 'When the identity provider disables a person or ends their sessions, every live AINEB credential issued for them is revoked within milliseconds.',
+    why: 'An AINEB token outlives the sign-in it came from. Without a signal from the identity provider, a fired employee\'s agent keeps working until its token expires.',
+    parties: ['Identity provider (SSF transmitter)', 'Identity service', 'Authority cluster', 'Gateways'],
+    messages: [
+      { from: 0, to: 1, label: 'Security Event Token', detail: 'RFC 8417 SET, typ secevent+jwt, signed with a key from the transmitter\'s JWKS; pushed (RFC 8935) or fetched by polling (RFC 8936). Issuer, audience, age and jti checked; the subject is mapped to an AINEB human.', wire: '{"iss":"https://idp","aud":"https://aineb/ssf","jti":"…","sub_id":{"format":"iss_sub",…},"events":{"…/risc/event-type/account-disabled":{}}}' },
+      { from: 1, to: 1, label: 'Apply', detail: 'session-revoked or credential-change: revoke the human\'s live credentials. account-disabled: suspend (no new exchanges) and revoke. account-purged: also revoke the human at every gateway. An older state change never undoes a newer one.' },
+      { from: 1, to: 2, label: 'Revoke (queued on disk)', detail: 'One revocation per live credential (token id or Biscuit root id), retried with backoff until an authority node accepts it. The 202 is sent once the work is safely queued.' },
+      { from: 2, to: 3, label: 'Signed revocation', detail: 'The usual 2-of-3 signed entry; gateways close the agent\'s open connections.' },
+    ],
+    algorithms: [{ name: 'RS256 / ES256', use: 'SET signatures (transmitter keys)' }],
+    failures: [
+      { name: 'Forged or replayed event', at: 0, result: '400 invalid_key / duplicate ignored', why: 'Signature, issuer, audience, age and jti are checked before anything is applied.' },
+      { name: 'Authority down', at: 2, result: 'Queued, applied later', why: 'The queue survives a restart of the identity service.' },
+      { name: 'Exchange racing a disable', at: 1, result: 'Token withheld or revoked', why: 'Recording a credential and suspending a human share one lock.' },
+    ],
+    pros: ['Revocation follows the identity provider, not token expiry', 'Push and poll delivery', 'No credential escapes a suspension'],
+    cons: ['Tested with our own transmitter, not a live Entra, Okta or Google one', 'No stream-management API', 'email and opaque subjects need an explicit map'],
+    code: 'src/ssf.rs; src/jose.rs  verify_set; src/idsvc.rs',
+    evidence: 'phase15_lifecycle_results.json (LS0-LS25), phase17_multihost_results.json (MH8)',
+  },
+  {
+    id: 'platform',
+    name: 'SaaS platform agents: DPoP and bearer tiers',
+    layer: 'Identity',
+    oneLine: 'Agents running inside Copilot Studio, Agentforce or Foundry call MCP tools through AINEB with their own OAuth tokens, in a trust tier the route must admit.',
+    why: 'A platform agent cannot run an AINEB client or hold an AINEB key, but its tool calls still need a policy, an accountable human and evidence.',
+    parties: ['Platform agent', 'Gateway', 'MCP server'],
+    messages: [
+      { from: 0, to: 1, label: 'Authorization: DPoP <token> + DPoP proof', detail: 'The token (cnf.jkt) is bound to a key; each request carries a fresh proof (RFC 9449) for this method, URL and token, at most 60 s old. Its jti goes into the shared nonce store.', wire: 'Authorization: DPoP eyJ…\nDPoP: eyJ0eXAiOiJkcG9wK2p3dCIs…' },
+      { from: 0, to: 1, label: 'or Authorization: Bearer <token>', detail: 'Accepted only from the platform\'s published egress ranges and never for a key-bound token.' },
+      { from: 1, to: 1, label: 'Tier and defaults', detail: 'The route must list the tier. The session starts tainted, DLP is at least block, responses are inspected, and the agent\'s own tool list and rate apply. The accountable human is the delegating user or a configured sponsor.' },
+      { from: 1, to: 2, label: 'Forward with a transaction token', detail: 'tctx.tier names platform-dpop or platform-bearer.' },
+    ],
+    algorithms: [{ name: 'ES256 / EdDSA', use: 'DPoP proofs' }, { name: 'SHA-256 (RFC 7638)', use: 'key thumbprint, access-token hash (ath)' }],
+    failures: [
+      { name: 'Stolen token, thief\'s own key', at: 0, result: '401 key does not match cnf.jkt', why: 'The proof must be signed by the bound key.' },
+      { name: 'Same proof twice', at: 0, result: '401 DpopReplay', why: 'Proof jti stored across replicas.' },
+      { name: 'Bearer from outside the platform', at: 1, result: '401 SourceNotPlatformEgress', why: 'Bearer tier is tied to egress ranges.' },
+      { name: 'Money action', at: 2, result: '403 approval_required', why: 'The session starts tainted.' },
+    ],
+    pros: ['No change on the platform side', 'Accountable human for every platform agent', 'Explicit per-route admission'],
+    cons: ['Tested with stand-in issuers, not real tenants', 'The bearer tier trusts configured egress ranges', 'The gateway cannot see what the agent read inside the platform'],
+    code: 'src/platform.rs; src/server.rs  authenticate, step 5a\'',
+    evidence: 'phase16_platform_results.json (SA, SD, SI, SO)',
+  },
+  {
+    id: 'classifier',
+    name: 'Injection classifier, in-process or sidecar',
+    layer: 'Inspection',
+    oneLine: 'Tool responses are scored by a pinned, trained classifier in addition to the rules; a flag, or no usable answer, taints the session.',
+    why: 'Rules written against known attack templates miss new phrasings; a classifier adds coverage, and whatever detection misses is still caught by taint plus approval.',
+    parties: ['Gateway', 'Classifier sidecar'],
+    messages: [
+      { from: 0, to: 1, label: 'POST /classify', detail: 'The response text; the sidecar answers scores and its model hash. In-process mode skips this hop.', wire: '{"texts":["…tool output…"]}' },
+      { from: 1, to: 0, label: 'Scores', detail: 'Highest score over 512-character windows; at or above the threshold means injection.', wire: '{"scores":[0.93],"model_sha256":"1d7e72ab…"}' },
+      { from: 0, to: 0, label: 'Taint', detail: 'Injection or unchecked: the session is tainted and x-aineb-inspect says which; the next money or irreversible action needs an approval.' },
+    ],
+    algorithms: [{ name: 'Logistic regression on hashed character and word n-grams', use: 'scoring (2^18 features)' }, { name: 'SHA-256', use: 'model pin' }],
+    failures: [
+      { name: 'Sidecar down, late or malformed', at: 1, result: 'unchecked + taint', why: 'No usable answer is never clean.' },
+      { name: 'Model file swapped', at: 0, result: 'Gateway refuses to start', why: 'The configured SHA-256 must match.' },
+    ],
+    pros: ['Any classifier (e.g. PromptGuard 2) can sit behind the same protocol', 'Reproducible model, held-out numbers published'],
+    cons: ['Plain instructions hidden in data: caught under 1% to 8% on held-out sets', 'A small linear model, not a transformer'],
+    code: 'src/clf.rs; src/bin/aineb-clf.rs; src/server.rs  step 10',
+    evidence: 'phase16_inspection_results.json (CL1-CL13)',
   },
 ];
 

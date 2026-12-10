@@ -133,7 +133,7 @@ export function App() {
         <div className="max-w-[1360px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div>
             {BRAND.name} {BRAND.product}: AI agent security gateway and research, phases 1–17. Every number on this site traces to
-            /evidence/README.md.
+            research/evidence/README.md.
           </div>
           <div className="flex items-center gap-4">
             <button

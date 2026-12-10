@@ -548,6 +548,10 @@ function tamperSignedTokenPayload(token: string, patch: Record<string, unknown>)
 }
 
 // --- API Route 1: Scan & Read All 46 Research Repository Files ---
+// The research phases, reports and evidence pack live in research/. Paths the app shows and asks for
+// ('/deep-research-report.md', '/phase17/...') are relative to that folder, so the engine (aineb/), the console and the
+// website's own files never appear in the corpus.
+const RESEARCH_DIR = path.resolve(process.cwd(), 'research');
 const EXCLUDED_DIRS = new Set(['node_modules', 'dist', '.git', '.playwright-cli', '.aistudio', 'src']);
 const EXCLUDED_ROOT_FILES = new Set([
   'package.json',
@@ -628,7 +632,7 @@ function scanResearchFiles(dirPath: string, baseDir: string): Array<{
 
 app.get('/api/corpus', (_req, res) => {
   try {
-    const files = scanResearchFiles(process.cwd(), process.cwd());
+    const files = scanResearchFiles(RESEARCH_DIR, RESEARCH_DIR);
     res.json({ totalFiles: files.length, files });
   } catch (err) {
     res.status(500).json({ error: String(err) });
@@ -639,8 +643,8 @@ app.get('/api/corpus/file', (req, res) => {
   try {
     const requestedPath = String(req.query.path || '');
     const safeRel = requestedPath.replace(/^\/+/, '');
-    const fullPath = path.resolve(process.cwd(), safeRel);
-    if (!fullPath.startsWith(process.cwd()) || !fs.existsSync(fullPath)) {
+    const fullPath = path.resolve(RESEARCH_DIR, safeRel);
+    if (!fullPath.startsWith(RESEARCH_DIR + path.sep) || !fs.existsSync(fullPath) || !fs.statSync(fullPath).isFile()) {
       res.status(404).json({ error: 'File not found in workspace' });
       return;
     }

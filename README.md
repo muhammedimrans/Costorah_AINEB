@@ -10,8 +10,8 @@ Website: https://agent.costorah.com/
 |---|---|
 | `aineb/` | The engine, in Rust: gateway, revocation authority, identity service, WAF sidecar (Go), tools and tests. Dockerfiles for the images, and `deploy/compose` to try the whole thing on one machine. |
 | `console/` | The planned web console for administrators. Plan only for now; see its README. |
-| `src/`, `public/`, `index.html` | The website (Vite + React), deployed to GitHub Pages. |
-| `phase*`, `evidence/`, `*.md` | Research phases, test reports and the evidence pack. |
+| `research/` | Research phases 1–17, their reports and result files, and the evidence pack (`research/evidence/reproduce.sh` re-runs every result). |
+| `src/`, `public/`, `index.html`, `server.ts` | The website (Vite + React), deployed to GitHub Pages. Its research browser reads `research/`. |
 
 ## Try the engine
 

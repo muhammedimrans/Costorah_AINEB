@@ -11,14 +11,14 @@ export const LogoMark: React.FC<{ size?: number; animate?: boolean; className?: 
     <path
       d="M48.85 46.14 A22 22 0 1 1 48.85 17.86"
       fill="none"
-      stroke="#3ccfb4"
+      stroke="#5ed6b9"
       strokeWidth="7"
       strokeLinecap="round"
       className={animate ? 'logo-ring' : undefined}
       pathLength={100}
     />
-    <path d="M48.85 17.86 L36.2 28.6" stroke="#3ccfb4" strokeWidth="3.2" strokeLinecap="round" className={animate ? 'logo-tether' : undefined} />
-    <circle cx="32" cy="32" r="6.5" fill="#e6ecf5" className={animate ? 'logo-node' : undefined} />
+    <path d="M48.85 17.86 L36.2 28.6" stroke="#5ed6b9" strokeWidth="3.2" strokeLinecap="round" className={animate ? 'logo-tether' : undefined} />
+    <circle cx="32" cy="32" r="6.5" fill="#ece9f4" className={animate ? 'logo-node' : undefined} />
   </svg>
 );
 
@@ -26,8 +26,8 @@ export const Logo: React.FC<{ animate?: boolean }> = ({ animate = true }) => (
   <span className="inline-flex items-center gap-2.5">
     <LogoMark size={30} animate={animate} />
     <span className="leading-none">
-      <span className="block font-display text-[17px] font-semibold tracking-[-0.01em] text-[#e6ecf5]">{BRAND.name}</span>
-      <span className="block text-[11px] font-medium tracking-[0.02em] text-[#8a9ab2] mt-0.5">{BRAND.product} agent gateway</span>
+      <span className="block font-display text-[17px] font-semibold tracking-[-0.01em] text-[#ece9f4]">{BRAND.name}</span>
+      <span className="block text-[11px] font-medium tracking-[0.02em] text-[#a7a0bd] mt-0.5">{BRAND.product} agent gateway</span>
     </span>
   </span>
 );

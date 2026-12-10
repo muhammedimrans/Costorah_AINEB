@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-react';
 import { NODES, NodeId, SCENARIOS, STAGES, STATUS_COLOR, STATUS_LABEL, StepStatus, ZONES } from '../lib/flowData';
+import { PLAIN_NODE, PLAIN_SCENARIO, PLAIN_STAGE, PLAIN_STAGE_WHY } from '../lib/plainData';
 
 const NODE_W = 150;
 const NODE_H = 54;
@@ -38,6 +39,7 @@ function StatusPill({ status }: { status: StepStatus }) {
 
 export const TrafficFlowView: React.FC = () => {
   const [scenarioId, setScenarioId] = useState('allowed');
+  const [eng, setEng] = useState(false); // plain words by default; engineering detail on request
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(1); // 0..1 packet position along the current edge
@@ -125,13 +127,30 @@ export const TrafficFlowView: React.FC = () => {
   return (
     <div className="space-y-6">
       <header className="max-w-3xl">
-        <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-[-0.02em] text-paper" style={{ textWrap: 'balance' }}>
-          Follow one request from an AI agent to the tool it wants, and see every check it meets.
+        <h1 className="font-display text-[34px] sm:text-[44px] font-bold leading-[1.05] tracking-[-0.025em] text-paper" style={{ textWrap: 'balance' }}>
+          Follow one request from an AI agent to the system it wants, past every check.
         </h1>
-        <p className="mt-3 text-[15px] leading-relaxed text-quiet max-w-2xl">
-          Pick what happens. Each step shows the protocol on the wire, the cryptography involved and the code in the reference implementation that decides it.
+        <p className="mt-4 text-[17px] leading-relaxed text-slate-300 max-w-2xl">
+          Pick a situation and watch it travel. Each step says in plain words what is happening. Switch to engineering detail to see the protocol on the wire, the cryptography and the code that decides it.
         </p>
       </header>
+
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Level of detail">
+        {[
+          [false, 'Plain words'],
+          [true, 'Engineering detail'],
+        ].map(([v, l]) => (
+          <button
+            key={String(l)}
+            type="button"
+            aria-pressed={eng === v}
+            onClick={() => setEng(v as boolean)}
+            className={`rounded-full px-4 py-1.5 text-[14px] font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tether ${eng === v ? 'bg-paper text-[#12101c]' : 'text-slate-300 ring-1 ring-slate-700 hover:text-paper'}`}
+          >
+            {l as string}
+          </button>
+        ))}
+      </div>
 
       <div role="tablist" aria-label="Scenarios" className="flex flex-wrap gap-2">
         {SCENARIOS.map((s) => (
@@ -141,11 +160,11 @@ export const TrafficFlowView: React.FC = () => {
             aria-selected={s.id === scenarioId}
             type="button"
             onClick={() => choose(s.id)}
-            className={`rounded-lg border px-3 py-1.5 text-[13px] font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tether ${
-              s.id === scenarioId ? 'border-tether/70 bg-tether/10 text-paper' : 'border-line bg-ink text-quiet hover:text-paper hover:border-quiet/60'
+            className={`rounded-lg border px-3 py-1.5 text-[14px] font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tether ${
+              s.id === scenarioId ? 'border-tether/70 bg-tether/10 text-paper' : 'border-line bg-ink text-slate-300 hover:text-paper hover:border-quiet/60'
             }`}
           >
-            {s.name}
+            {eng ? s.name : PLAIN_SCENARIO[s.id]?.name ?? s.name}
           </button>
         ))}
       </div>
@@ -153,7 +172,17 @@ export const TrafficFlowView: React.FC = () => {
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px] gap-5 items-start">
         {/* the route map */}
         <section aria-label="Network map" className="rounded-2xl border border-line bg-ink p-3 sm:p-4">
-          <p className="px-1 pb-3 text-[14px] text-paper">{scenario.summary}</p>
+          {eng || !PLAIN_SCENARIO[scenario.id] ? (
+            <p className="px-1 pb-3 text-[14px] text-paper">{scenario.summary}</p>
+          ) : (
+            <div className="px-1 pb-4">
+              <p className="text-[16px] leading-relaxed text-paper">{PLAIN_SCENARIO[scenario.id].plain}</p>
+              <p className="mt-2 border-l-2 border-tether pl-3 text-[14.5px] leading-relaxed text-slate-300">
+                <span className="font-semibold text-paper">In everyday terms: </span>
+                {PLAIN_SCENARIO[scenario.id].likeThis}
+              </p>
+            </div>
+          )}
           <p className="px-1 pb-2 text-[12.5px] text-quiet md:hidden">Scroll the map sideways to see every component.</p>
           <div className="overflow-x-auto">
             <svg viewBox="0 0 1000 560" className="min-w-[760px] w-full h-auto" role="img" aria-label={`Step ${step + 1}: ${cur.title}`}>
@@ -168,8 +197,8 @@ export const TrafficFlowView: React.FC = () => {
               </defs>
               {ZONES.map((z, i) => (
                 <g key={z.id}>
-                  <rect x={z.x + 4} y={4} width={z.w - 8} height={552} rx={14} fill={i % 2 ? '#132036' : '#111c2f'} stroke="#1d2b42" />
-                  <text x={z.x + 16} y={30} fill="#6f8098" fontSize="12" fontWeight={500}>
+                  <rect x={z.x + 4} y={4} width={z.w - 8} height={552} rx={14} fill={i % 2 ? '#1a1726' : '#1a1726'} stroke="#272236" />
+                  <text x={z.x + 16} y={30} fill="#8e87a6" fontSize="12" fontWeight={500}>
                     {z.label}
                   </text>
                 </g>
@@ -188,7 +217,7 @@ export const TrafficFlowView: React.FC = () => {
                     y1={A.y}
                     x2={B.x}
                     y2={B.y}
-                    stroke={active ? color : used ? STATUS_COLOR[used] : '#2a3a52'}
+                    stroke={active ? color : used ? STATUS_COLOR[used] : '#3a344f'}
                     strokeWidth={active ? 2.5 : used ? 2 : 1.2}
                     strokeOpacity={active ? 1 : used ? 0.7 : 0.8}
                     className={active ? 'flow-trail' : undefined}
@@ -204,16 +233,16 @@ export const TrafficFlowView: React.FC = () => {
                       width={NODE_W}
                       height={NODE_H}
                       rx={isGw ? 16 : 10}
-                      fill={involved ? '#18294a' : '#0f1a2b'}
-                      stroke={involved ? color : isGw ? '#3ccfb4' : '#33465f'}
+                      fill={involved ? '#262040' : '#1b1828'}
+                      stroke={involved ? color : isGw ? '#5ed6b9' : '#463f5e'}
                       strokeWidth={involved ? 2 : isGw ? 1.5 : 1}
                       filter={involved && self && n.id === cur.from ? 'url(#glow)' : undefined}
                     />
-                    <text x={14} y={23} fill="#e6ecf5" fontSize="14" fontWeight={600}>
+                    <text x={14} y={23} fill="#ece9f4" fontSize="14" fontWeight={600}>
                       {n.label}
                     </text>
-                    <text x={14} y={41} fill="#8a9ab2" fontSize="11.5">
-                      {n.sub}
+                    <text x={14} y={41} fill="#a7a0bd" fontSize="11.5">
+                      {eng ? n.sub : PLAIN_NODE[n.id] ?? n.sub}
                     </text>
                   </g>
                 );
@@ -223,7 +252,7 @@ export const TrafficFlowView: React.FC = () => {
               ) : (
                 <g filter="url(#glow)">
                   <circle cx={px} cy={py} r={7} fill={color} />
-                  <circle cx={px} cy={py} r={3} fill="#0f1a2b" />
+                  <circle cx={px} cy={py} r={3} fill="#1b1828" />
                 </g>
               )}
             </svg>
@@ -259,7 +288,7 @@ export const TrafficFlowView: React.FC = () => {
                   aria-label={`Go to step ${i + 1}: ${s.title}`}
                   onClick={() => { setPlaying(false); setStep(i); }}
                   className="h-2 rounded-full transition-all cursor-pointer"
-                  style={{ width: i === step ? 22 : 8, background: i <= step ? STATUS_COLOR[s.status] : '#2a3a52' }}
+                  style={{ width: i === step ? 22 : 8, background: i <= step ? STATUS_COLOR[s.status] : '#3a344f' }}
                 />
               ))}
             </div>
@@ -277,10 +306,26 @@ export const TrafficFlowView: React.FC = () => {
               <StatusPill status={cur.status} />
             </div>
             <h2 className="font-display text-xl font-semibold text-paper leading-snug">{cur.title}</h2>
-            <p className="text-[13px] text-tether">{cur.protocol}</p>
-            <p className="text-[14px] leading-relaxed text-[#c9d4e3]">{cur.detail}</p>
-            {cur.wire && <pre className="whitespace-pre-wrap break-all rounded-lg border border-line bg-[#0b1422] p-3 text-[12px] leading-relaxed text-[#b8c6da]">{cur.wire}</pre>}
-            {cur.crypto && (
+            {cur.stage && !eng && (
+              <p className="rounded-lg bg-[#12101c] px-3 py-2 text-[14px] text-paper">
+                <span className="text-slate-400">The checkpoint asks: </span>
+                {PLAIN_STAGE[cur.stage]}
+              </p>
+            )}
+            {eng && <p className="text-[13px] text-tether">{cur.protocol}</p>}
+            {!eng && cur.stage && PLAIN_STAGE_WHY[cur.stage] ? (
+              <>
+                <p className="text-[15px] leading-relaxed text-[#d7d2e5]">{PLAIN_STAGE_WHY[cur.stage]}</p>
+                <details>
+                  <summary className="cursor-pointer text-[13px] text-slate-400 hover:text-slate-200">Technical description of this step</summary>
+                  <p className="mt-2 text-[13.5px] leading-relaxed text-slate-300">{cur.detail}</p>
+                </details>
+              </>
+            ) : (
+              <p className="text-[14.5px] leading-relaxed text-[#d7d2e5]">{cur.detail}</p>
+            )}
+            {eng && cur.wire && <pre className="whitespace-pre-wrap break-all rounded-lg border border-line bg-[#12101c] p-3 text-[12px] leading-relaxed text-[#c9c3da]">{cur.wire}</pre>}
+            {eng && cur.crypto && (
               <ul className="flex flex-wrap gap-1.5" aria-label="Cryptography in this step">
                 {cur.crypto.map((c) => (
                   <li key={c} className="rounded-md border border-note/30 bg-note/10 px-2 py-0.5 text-[12px] text-note">
@@ -289,32 +334,32 @@ export const TrafficFlowView: React.FC = () => {
                 ))}
               </ul>
             )}
-            {cur.code && <p className="text-[12px] text-quiet">Code: <code className="text-[#b8c6da]">{cur.code}</code></p>}
+            {eng && cur.code && <p className="text-[12px] text-quiet">Code: <code className="text-[#c9c3da]">{cur.code}</code></p>}
           </div>
 
           <div className="border-t border-line pt-4">
-            <h3 className="text-[13px] font-semibold text-paper">Gateway pipeline</h3>
+            <h3 className="text-[14px] font-semibold text-paper">{eng ? 'Gateway pipeline' : 'The checkpoint’s questions, in order'}</h3>
             {pipeline ? (
               <ol className="mt-2 space-y-1">
                 {pipeline.map((p) => (
-                  <li key={p.id} className="flex items-start gap-2 text-[12.5px]" title={p.note}>
+                  <li key={p.id} className={`flex items-start gap-2 ${eng ? 'text-[12.5px]' : 'text-[13.5px]'}`} title={p.note}>
                     <span
                       className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full border"
                       style={{
                         background: p.state === 'idle' ? 'transparent' : STATUS_COLOR[p.state as StepStatus],
-                        borderColor: p.state === 'idle' ? '#3a4d68' : STATUS_COLOR[p.state as StepStatus],
+                        borderColor: p.state === 'idle' ? '#4e4766' : STATUS_COLOR[p.state as StepStatus],
                       }}
                       aria-hidden="true"
                     />
-                    <span className={p.state === 'idle' ? 'text-[#5f708a]' : 'text-paper'}>
-                      {p.label}
+                    <span className={p.state === 'idle' ? 'text-[#7a7393]' : 'text-paper'}>
+                      {eng ? p.label : PLAIN_STAGE[p.id] ?? p.label}
                       {p.state === 'deny' && <span className="text-deny"> (refused here)</span>}
                     </span>
                   </li>
                 ))}
               </ol>
             ) : (
-              <p className="mt-2 text-[12.5px] text-quiet">This scenario does not go through the gateway pipeline.</p>
+              <p className="mt-2 text-[12.5px] text-quiet">{eng ? 'This scenario does not go through the gateway pipeline.' : 'In this situation the request never reaches the checkpoint’s questions.'}</p>
             )}
           </div>
 

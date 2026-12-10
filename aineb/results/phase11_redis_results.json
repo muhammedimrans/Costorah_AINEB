@@ -1,0 +1,128 @@
+{
+  "suite": "Gateway replicas sharing a real Redis (replay protection)",
+  "environment": {
+    "redis": "redis-server 7.x on loopback, no persistence",
+    "note": "replicas are two Server instances in one process; a real multi-host deployment is untested"
+  },
+  "summary": {
+    "total": 19,
+    "failed": 0,
+    "skipped": false
+  },
+  "checks": [
+    {
+      "id": "R1",
+      "label": "request accepted by replica A is REFUSED when replayed to replica B (shared Redis); upstream hit once",
+      "ok": true,
+      "observed": "Some(200) then Some(401), upstream 1"
+    },
+    {
+      "id": "R2",
+      "label": "CONTROL: with per-process memory stores the cross-replica replay SUCCEEDS (this is the gap the Redis store closes)",
+      "ok": true,
+      "observed": "Some(200) and Some(200)"
+    },
+    {
+      "id": "R3",
+      "label": "16 threads x 2 replicas send the same signed request at once: exactly ONE is served",
+      "ok": true,
+      "observed": "1 served, upstream +1"
+    },
+    {
+      "id": "R4",
+      "label": "nonce keys in Redis expire on their own (TTL 1..11 s)",
+      "ok": true,
+      "observed": "2 keys, ttl 11"
+    },
+    {
+      "id": "PERF",
+      "label": "per-request latency, 200 sequential requests (informational)",
+      "ok": true,
+      "observed": "redis store p50 2.07 ms p99 3.14 ms; memory store p50 2.10 ms p99 3.51 ms"
+    },
+    {
+      "id": "R6",
+      "label": "Redis down: both replicas answer 503 (fail closed), upstream untouched",
+      "ok": true,
+      "observed": "Some(503) Some(503)"
+    },
+    {
+      "id": "R6b",
+      "label": "the outage is visible in metrics",
+      "ok": true,
+      "observed": "1"
+    },
+    {
+      "id": "R7",
+      "label": "first request after a Redis restart is refused (503): the restart is detected via Redis run_id",
+      "ok": true,
+      "observed": "Some(503)"
+    },
+    {
+      "id": "R7b",
+      "label": "after the blackout (6 s) service resumes (200)",
+      "ok": true,
+      "observed": "Some(200)"
+    },
+    {
+      "id": "R7c",
+      "label": "that accepted request, replayed right after a SECOND Redis restart wiped its nonce, is refused",
+      "ok": true,
+      "observed": "Some(503)"
+    },
+    {
+      "id": "R7d",
+      "label": "the refusals caused by the restart blackout are counted in metrics",
+      "ok": true,
+      "observed": "store_unavailable=2"
+    },
+    {
+      "id": "R7e",
+      "label": "replaying it after the blackout is refused too (its timestamp is outside the 5 s window)",
+      "ok": true,
+      "observed": "Some(401)"
+    },
+    {
+      "id": "R7f",
+      "label": "fresh requests are served again",
+      "ok": true,
+      "observed": "Some(200)"
+    },
+    {
+      "id": "R8",
+      "label": "gateway authenticates to a password-protected Redis and serves requests",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "id": "R8b",
+      "label": "wrong Redis password: the gateway refuses to start",
+      "ok": true,
+      "observed": "cannot reach redis at 127.0.0.1:46401: redis AUTH failed"
+    },
+    {
+      "id": "R8c",
+      "label": "missing Redis password: the gateway refuses to start",
+      "ok": true,
+      "observed": "cannot reach redis at 127.0.0.1:46401: redis refused INFO: NOAUTH Authentication required."
+    },
+    {
+      "id": "R10",
+      "label": "Redis reachable but READ-ONLY (SET fails): 503, never an allow; upstream untouched",
+      "ok": true,
+      "observed": "Some(200) then Some(503)"
+    },
+    {
+      "id": "R10b",
+      "label": "service resumes once Redis accepts writes again",
+      "ok": true,
+      "observed": "Some(200)"
+    },
+    {
+      "id": "R9",
+      "label": "Redis unreachable at startup: the gateway refuses to start (fail fast)",
+      "ok": true,
+      "observed": "cannot reach redis at 127.0.0.1:36089: Connection refused (os error 111)"
+    }
+  ]
+}

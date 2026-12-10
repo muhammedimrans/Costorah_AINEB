@@ -1,0 +1,4 @@
+target/
+tools/envoy/
+tools/spire/
+waf/aineb-waf

@@ -1,0 +1,691 @@
+{
+ "total": 57,
+ "killed": 56,
+ "equivalent": [
+  "A17"
+ ],
+ "summary": "57 mutants of the phase 15-17 defenses; 56 caught. The one survivor, A17, is an equivalent duplicate check (A17b removes both copies and is caught). First pass: 43 of 56 caught, 3 survivors (E2, E10, A17), 10 not judged because the runner did not copy the model file. E2 and E10 led to new checks LS24 and LS25; re-judging I5 exposed a real deadline weakness in the classifier sidecar client, now fixed.",
+ "mutants": [
+  {
+   "id": "E1",
+   "mutation": "SET typ not checked (an ID token passes as an event)",
+   "group": "lifecycle",
+   "suite": "p15_lifecycle",
+   "result": "KILLED",
+   "failed_checks": [
+    "LS10",
+    "LS13",
+    "LS14"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "E2",
+   "mutation": "SET issuer not checked",
+   "group": "lifecycle",
+   "suite": "p15_lifecycle",
+   "result": "KILLED",
+   "failed_checks": [
+    "LS24"
+   ],
+   "first_pass": "SURVIVED",
+   "note": "Survived the first pass: the push path picks the transmitter by issuer before verifying, so the check inside verify_set duplicated that lookup there. verify_set is public, so LS24 now checks it on its own (wrong issuer -> Issuer, wrong audience -> Audience)."
+  },
+  {
+   "id": "E3",
+   "mutation": "SET audience not checked",
+   "group": "lifecycle",
+   "suite": "p15_lifecycle",
+   "result": "KILLED",
+   "failed_checks": [
+    "LS8",
+    "LS13",
+    "LS14"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "E4",
+   "mutation": "SET maximum age not enforced",
+   "group": "lifecycle",
+   "suite": "p15_lifecycle",
+   "result": "KILLED",
+   "failed_checks": [
+    "LS9",
+    "LS13",
+    "LS14"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "E5",
+   "mutation": "SET events shape not checked",
+   "group": "lifecycle",
+   "suite": "p15_lifecycle",
+   "result": "KILLED",
+   "failed_checks": [
+    "LS11"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "E6",
+   "mutation": "duplicate SET applied again",
+   "group": "lifecycle",
+   "suite": "p15_lifecycle",
+   "result": "KILLED",
+   "failed_checks": [
+    "LS14",
+    "LS22"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "E7",
+   "mutation": "an older state change undoes a newer one",
+   "group": "lifecycle",
+   "suite": "p15_lifecycle",
+   "result": "KILLED",
+   "failed_checks": [
+    "LS0",
+    "LS1",
+    "LS2",
+    "LS3",
+    "LS4",
+    "LS5",
+    "LS6",
+    "LS13",
+    "LS14",
+    "LS17",
+    "LS18",
+    "LS19",
+    "LS20",
+    "LS21",
+    "LS23"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "E8",
+   "mutation": "suspension does not revoke live credentials",
+   "group": "lifecycle",
+   "suite": "p15_lifecycle",
+   "result": "KILLED",
+   "failed_checks": [
+    "LS3",
+    "LS4",
+    "LS19",
+    "LS21",
+    "LS23"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "E9",
+   "mutation": "account purge does not revoke the human",
+   "group": "lifecycle",
+   "suite": "p15_lifecycle",
+   "result": "KILLED",
+   "failed_checks": [
+    "LS6"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "E10",
+   "mutation": "credential handed out although the human was suspended meanwhile",
+   "group": "lifecycle",
+   "suite": "p15_lifecycle",
+   "result": "KILLED",
+   "failed_checks": [
+    "LS19",
+    "LS25"
+   ],
+   "first_pass": "SURVIVED",
+   "note": "Survived the first pass: the end-to-end race (LS19) rarely lands in the window between the early suspension check and recording. LS25 now records a credential after the suspension directly: it must be refused and not enter the ledger."
+  },
+  {
+   "id": "E11",
+   "mutation": "issued credentials not recorded",
+   "group": "lifecycle",
+   "suite": "p15_lifecycle",
+   "result": "KILLED",
+   "failed_checks": [
+    "LS0",
+    "LS1",
+    "LS2",
+    "LS3",
+    "LS4",
+    "LS17",
+    "LS18",
+    "LS19",
+    "LS21",
+    "LS23"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "E12",
+   "mutation": "push bearer not checked",
+   "group": "lifecycle",
+   "suite": "p15_lifecycle",
+   "result": "KILLED",
+   "failed_checks": [
+    "LS12",
+    "LS13",
+    "LS14"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "E13",
+   "mutation": "push content type not checked",
+   "group": "lifecycle",
+   "suite": "p15_lifecycle",
+   "result": "KILLED",
+   "failed_checks": [
+    "LS12",
+    "LS13",
+    "LS14"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "E14",
+   "mutation": "revocation queue not persisted",
+   "group": "lifecycle",
+   "suite": "p15_lifecycle",
+   "result": "KILLED",
+   "failed_checks": [
+    "LS21"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "E15",
+   "mutation": "CAEP session-revoked ignored",
+   "group": "lifecycle",
+   "suite": "p15_lifecycle",
+   "result": "KILLED",
+   "failed_checks": [
+    "LS1",
+    "LS2",
+    "LS23"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "E16",
+   "mutation": "device not compliant ignored",
+   "group": "lifecycle",
+   "suite": "p15_lifecycle",
+   "result": "KILLED",
+   "failed_checks": [
+    "LS18"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "E17",
+   "mutation": "poll: refused SETs acknowledged instead of reported",
+   "group": "lifecycle",
+   "suite": "p15_lifecycle",
+   "result": "KILLED",
+   "failed_checks": [
+    "LS23"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "V1",
+   "mutation": "wildcard matches look-alike domains",
+   "group": "discovery",
+   "suite": "p15_discovery",
+   "result": "KILLED",
+   "failed_checks": [
+    "DS6"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "V2",
+   "mutation": "regional endpoint pattern matched outside amazonaws.com",
+   "group": "discovery",
+   "suite": "p15_discovery",
+   "result": "KILLED",
+   "failed_checks": [
+    "DS5",
+    "DS6"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "V3",
+   "mutation": "refused connections counted as bypass",
+   "group": "discovery",
+   "suite": "p15_discovery",
+   "result": "KILLED",
+   "failed_checks": [
+    "DS1",
+    "DS2",
+    "DI2",
+    "DX1",
+    "DX3"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "V4",
+   "mutation": "traffic to the gateway counted as bypass",
+   "group": "discovery",
+   "suite": "p15_discovery",
+   "result": "KILLED",
+   "failed_checks": [
+    "DS2",
+    "DS4"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "V5",
+   "mutation": "TLS SNI ignored",
+   "group": "discovery",
+   "suite": "p15_discovery",
+   "result": "KILLED",
+   "failed_checks": [
+    "DS1",
+    "DI2",
+    "DX1",
+    "DX3"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "V6",
+   "mutation": "half-open (SYN sent) connections dropped by the host sensor",
+   "group": "discovery",
+   "suite": "p15_discovery",
+   "result": "KILLED",
+   "failed_checks": [
+    "DH1"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "V7",
+   "mutation": "plaintext http to remote MCP servers not flagged",
+   "group": "discovery",
+   "suite": "p15_discovery",
+   "result": "KILLED",
+   "failed_checks": [
+    "DC4"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "V8",
+   "mutation": "remote MCP servers outside the gateway not flagged",
+   "group": "discovery",
+   "suite": "p15_discovery",
+   "result": "KILLED",
+   "failed_checks": [
+    "DC3"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "V9",
+   "mutation": "environment references reported as credentials",
+   "group": "discovery",
+   "suite": "p15_discovery",
+   "result": "KILLED",
+   "failed_checks": [
+    "DC3"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "V10",
+   "mutation": "agents seen at the gateway but not registered not listed",
+   "group": "discovery",
+   "suite": "p15_discovery",
+   "result": "KILLED",
+   "failed_checks": [
+    "DI2",
+    "DX3"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "V11",
+   "mutation": "gateway does not record the agents it sees",
+   "group": "discovery",
+   "suite": "p15_discovery",
+   "result": "KILLED",
+   "failed_checks": [
+    "DI1"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "A1",
+   "mutation": "DPoP method not checked",
+   "group": "platform",
+   "suite": "p16_platform",
+   "result": "KILLED",
+   "failed_checks": [
+    "SD2"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "A2",
+   "mutation": "DPoP URL not checked",
+   "group": "platform",
+   "suite": "p16_platform",
+   "result": "KILLED",
+   "failed_checks": [
+    "SD2"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "A3",
+   "mutation": "DPoP proof not bound to the access token",
+   "group": "platform",
+   "suite": "p16_platform",
+   "result": "KILLED",
+   "failed_checks": [
+    "SD2"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "A4",
+   "mutation": "stale DPoP proofs accepted",
+   "group": "platform",
+   "suite": "p16_platform",
+   "result": "KILLED",
+   "failed_checks": [
+    "SD2"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "A5",
+   "mutation": "DPoP key not matched to the token's cnf.jkt",
+   "group": "platform",
+   "suite": "p16_platform",
+   "result": "KILLED",
+   "failed_checks": [
+    "SD2"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "A6",
+   "mutation": "DPoP-bound token accepted as a bearer token",
+   "group": "platform",
+   "suite": "p16_platform",
+   "result": "KILLED",
+   "failed_checks": [
+    "SD4"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "A7",
+   "mutation": "DPoP required not enforced",
+   "group": "platform",
+   "suite": "p16_platform",
+   "result": "KILLED",
+   "failed_checks": [
+    "SD2"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "A8",
+   "mutation": "bearer tokens from outside the platform egress accepted",
+   "group": "platform",
+   "suite": "p16_platform",
+   "result": "KILLED",
+   "failed_checks": [
+    "SA3"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "A9",
+   "mutation": "app-only token without an accountable human accepted",
+   "group": "platform",
+   "suite": "p16_platform",
+   "result": "KILLED",
+   "failed_checks": [
+    "SI1"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "A10",
+   "mutation": "DPoP proofs replayable",
+   "group": "platform",
+   "suite": "p16_platform",
+   "result": "KILLED",
+   "failed_checks": [
+    "SD1"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "A11",
+   "mutation": "route tiers not enforced",
+   "group": "platform",
+   "suite": "p16_platform",
+   "result": "KILLED",
+   "failed_checks": [
+    "SA2"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "A12",
+   "mutation": "platform agent rate not applied",
+   "group": "platform",
+   "suite": "p16_platform",
+   "result": "KILLED",
+   "failed_checks": [
+    "SO2"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "A13",
+   "mutation": "platform sessions do not start tainted",
+   "group": "platform",
+   "suite": "p16_platform",
+   "result": "KILLED",
+   "failed_checks": [
+    "SA1",
+    "SA4"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "A14",
+   "mutation": "per-agent tool allow-list not enforced",
+   "group": "platform",
+   "suite": "p16_platform",
+   "result": "KILLED",
+   "failed_checks": [
+    "SA6"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "A15",
+   "mutation": "data-loss prevention not forced to block",
+   "group": "platform",
+   "suite": "p16_platform",
+   "result": "KILLED",
+   "failed_checks": [
+    "SA5"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "A16",
+   "mutation": "platform agent tenant not checked",
+   "group": "platform",
+   "suite": "p16_platform",
+   "result": "KILLED",
+   "failed_checks": [
+    "SI2"
+   ],
+   "first_pass": "KILLED"
+  },
+  {
+   "id": "A17",
+   "mutation": "platform agent revocation not checked",
+   "group": "platform",
+   "suite": "p16_platform",
+   "result": "SURVIVED",
+   "failed_checks": [],
+   "first_pass": "SURVIVED",
+   "note": "Equivalent mutant (like phase 13 M7): every new connection re-checks revocation for all its credentials right after it is registered, so a revoked platform agent still gets 401 RevokedAgent. A17b removes both checks and is caught by SO1."
+  },
+  {
+   "id": "A17b",
+   "mutation": "BOTH revocation checks for platform agents removed: the early one (A17) and the re-check after the connection is registered",
+   "group": "platform",
+   "suite": "p16_platform",
+   "result": "KILLED",
+   "failed_checks": [
+    "SO1"
+   ],
+   "first_pass": "not in the first pass (added after it)"
+  },
+  {
+   "id": "I1",
+   "mutation": "model hash not checked",
+   "group": "classifier",
+   "suite": "p16_inspection",
+   "result": "KILLED",
+   "failed_checks": [
+    "CL1",
+    "CL9"
+   ],
+   "first_pass": "BASELINE-FAILS (runner did not copy models/; fixed)"
+  },
+  {
+   "id": "I2",
+   "mutation": "non-finite weights accepted",
+   "group": "classifier",
+   "suite": "p16_inspection",
+   "result": "KILLED",
+   "failed_checks": [
+    "CL1"
+   ],
+   "first_pass": "BASELINE-FAILS (runner did not copy models/; fixed)"
+  },
+  {
+   "id": "I3",
+   "mutation": "classifier unavailable treated as clean",
+   "group": "classifier",
+   "suite": "p16_inspection",
+   "result": "KILLED",
+   "failed_checks": [
+    "CL11"
+   ],
+   "first_pass": "BASELINE-FAILS (runner did not copy models/; fixed)"
+  },
+  {
+   "id": "I4",
+   "mutation": "classifier verdict does not taint the session",
+   "group": "classifier",
+   "suite": "p16_inspection",
+   "result": "KILLED",
+   "failed_checks": [
+    "CL8"
+   ],
+   "first_pass": "BASELINE-FAILS (runner did not copy models/; fixed)"
+  },
+  {
+   "id": "I5",
+   "mutation": "sidecar deadline applied per read, not to the whole answer (a trickling sidecar holds the request)",
+   "group": "classifier",
+   "suite": "p16_inspection",
+   "result": "KILLED",
+   "failed_checks": [
+    "CL11"
+   ],
+   "first_pass": "BASELINE-FAILS (runner did not copy models/; fixed)",
+   "note": "Survived the first pass in its original form (the after-the-fact \"late\" check): the per-read timeout made it redundant, and it exposed a real weakness: the deadline applied per read, so a sidecar trickling its answer could hold a request for ~1 s or longer. Fixed (one deadline for the whole exchange, src/clf.rs post_with_deadline); CL11 now includes a trickling sidecar and bounds the request time; the mutant now restores the per-read timeout and is caught."
+  },
+  {
+   "id": "I6",
+   "mutation": "out-of-range sidecar scores accepted",
+   "group": "classifier",
+   "suite": "p16_inspection",
+   "result": "KILLED",
+   "failed_checks": [
+    "CL11"
+   ],
+   "first_pass": "BASELINE-FAILS (runner did not copy models/; fixed)"
+  },
+  {
+   "id": "I7",
+   "mutation": "features summed in hash-map order (non-deterministic model)",
+   "group": "classifier",
+   "suite": "p16_inspection",
+   "result": "KILLED",
+   "failed_checks": [
+    "CL2"
+   ],
+   "first_pass": "BASELINE-FAILS (runner did not copy models/; fixed)"
+  },
+  {
+   "id": "I8",
+   "mutation": "only the first window of a long text scored",
+   "group": "classifier",
+   "suite": "p16_inspection",
+   "result": "KILLED",
+   "failed_checks": [
+    "CL2"
+   ],
+   "first_pass": "BASELINE-FAILS (runner did not copy models/; fixed)"
+  },
+  {
+   "id": "Z1",
+   "mutation": "model size not checked against its header",
+   "group": "fuzz",
+   "suite": "p17_fuzz",
+   "result": "KILLED",
+   "failed_checks": [],
+   "first_pass": "BASELINE-FAILS (runner did not copy models/; fixed)"
+  },
+  {
+   "id": "Z2",
+   "mutation": "request body limit not enforced",
+   "group": "fuzz",
+   "suite": "p17_fuzz",
+   "result": "KILLED",
+   "failed_checks": [
+    "phase17_fuzz"
+   ],
+   "first_pass": "BASELINE-FAILS (runner did not copy models/; fixed)"
+  },
+  {
+   "id": "Z3",
+   "mutation": "audit export mixes in checkpoints of earlier gateway processes (the bug the soak found)",
+   "group": "audit",
+   "suite": "p17_audit_restart",
+   "result": "KILLED",
+   "failed_checks": [
+    "AR2",
+    "AR4"
+   ],
+   "first_pass": "KILLED"
+  }
+ ]
+}

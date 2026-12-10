@@ -1,0 +1,263 @@
+{
+  "suite": "Replay hardening (closes T16 cross-gateway gap)",
+  "target": "aineb-token verifier (identity-service-signed claims + agent PoP bound to gateway group + shared nonce store)",
+  "environment": {
+    "rustc": "rustc 1.97.0 (2d8144b78 2026-07-07)",
+    "os": "linux",
+    "arch": "x86_64",
+    "crates": {
+      "ed25519-dalek": "2.1.1",
+      "postcard": "1.0.10",
+      "base64": "0.13.1",
+      "sha2": "0.9.9"
+    },
+    "keys": "deterministic seeds (reproducible); production must use OS RNG / KMS",
+    "fixed_clock_unix": 1800000000,
+    "nonce_store": "in-memory stand-in shared by Arc; a networked store (e.g. Redis SET NX EX) is NOT exercised here"
+  },
+  "summary": {
+    "attacks": 0,
+    "extra_checks": 0,
+    "controls": 0,
+    "replay_checks": 5,
+    "subcases": 22,
+    "unexpected_allow": 0,
+    "mismatch": 0,
+    "known_gaps_confirmed": 0,
+    "legacy_vulnerability_reproduced": 0,
+    "acceptance_zero_unexpected_allow": true
+  },
+  "not_covered": [
+    "Real networked store (Redis etc.): latency, partitions, failover and eviction policy",
+    "Clock skew between gateways beyond the 5 s window",
+    "Gateway-group id must be unique per deployment and provisioned out of band (misconfiguration = shared id)"
+  ],
+  "results": [
+    {
+      "id": "R01",
+      "name": "concurrent_replay_across_replicas",
+      "kind": "replay",
+      "note": "Atomicity of the shared nonce store under real thread contention.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "round 0: 16 threads, 2 replicas, one identical request",
+          "expected": "exactly 1 ALLOW, 15 Replay",
+          "observed": "1 ALLOW, 15 Replay",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "round 1: 16 threads, 2 replicas, one identical request",
+          "expected": "exactly 1 ALLOW, 15 Replay",
+          "observed": "1 ALLOW, 15 Replay",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "round 2: 16 threads, 2 replicas, one identical request",
+          "expected": "exactly 1 ALLOW, 15 Replay",
+          "observed": "1 ALLOW, 15 Replay",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "20 rounds total (first 3 listed; any failing round is always listed)",
+          "expected": "every round: 1 ALLOW",
+          "observed": "see rounds above",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "R02",
+      "name": "cross_group_replay",
+      "kind": "replay",
+      "note": "Request signed for group A replayed at group B (no shared state needed).",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "legit request to A",
+          "expected": "ALLOW",
+          "observed": "ALLOW",
+          "allowed": true,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "same bytes replayed at B",
+          "expected": "DENY:BadPop",
+          "observed": "DENY:BadPop",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "legit request signed for B, delivered to B",
+          "expected": "ALLOW",
+          "observed": "ALLOW",
+          "allowed": true,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "B-signed request replayed at A",
+          "expected": "DENY:BadPop",
+          "observed": "DENY:BadPop",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "R03",
+      "name": "nonce_store_outage_fails_closed",
+      "kind": "replay",
+      "note": "If the store cannot answer, the gateway denies instead of guessing.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "store up",
+          "expected": "ALLOW",
+          "observed": "ALLOW",
+          "allowed": true,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "store down, fresh request",
+          "expected": "DENY:StoreUnavailable",
+          "observed": "DENY:StoreUnavailable",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "store down, previously consumed request",
+          "expected": "DENY:StoreUnavailable",
+          "observed": "DENY:StoreUnavailable",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "store back: request denied during outage (nonce never consumed), client retries",
+          "expected": "ALLOW",
+          "observed": "ALLOW",
+          "allowed": true,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "store back: consumed request still a replay (state kept)",
+          "expected": "DENY:Replay",
+          "observed": "DENY:Replay",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "R04",
+      "name": "replay_window_boundaries",
+      "kind": "replay",
+      "note": "Nonce TTL covers the whole skew window; after it, the stale timestamp itself blocks the replay.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "ts=now+5, first delivery",
+          "expected": "ALLOW",
+          "observed": "ALLOW",
+          "allowed": true,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "ts=now+5, replay at now+10 (last valid second)",
+          "expected": "DENY:Replay",
+          "observed": "DENY:Replay",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "ts=now+5, replay at now+11 (timestamp too old)",
+          "expected": "DENY:Skew",
+          "observed": "DENY:Skew",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "ts=now, first delivery",
+          "expected": "ALLOW",
+          "observed": "ALLOW",
+          "allowed": true,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "ts=now, replay at now+5",
+          "expected": "DENY:Replay",
+          "observed": "DENY:Replay",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "ts=now, replay at now+6 (timestamp too old)",
+          "expected": "DENY:Skew",
+          "observed": "DENY:Skew",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    },
+    {
+      "id": "R05",
+      "name": "nonce_isolation_and_burn_resistance",
+      "kind": "replay",
+      "note": "Nonces are scoped per agent key, and only recorded after PoP verifies.",
+      "classification": "DEMONSTRATED",
+      "passed": true,
+      "subcases": [
+        {
+          "label": "attacker tries to burn A's nonce (no PoP key)",
+          "expected": "DENY:BadPop",
+          "observed": "DENY:BadPop",
+          "allowed": false,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "A then uses that nonce legitimately",
+          "expected": "ALLOW",
+          "observed": "ALLOW",
+          "allowed": true,
+          "unexpected_allow": false,
+          "mismatch": false
+        },
+        {
+          "label": "B uses the same nonce value (different key)",
+          "expected": "ALLOW",
+          "observed": "ALLOW",
+          "allowed": true,
+          "unexpected_allow": false,
+          "mismatch": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,810 @@
+{
+  "suite": "phase14_components",
+  "total": 111,
+  "passed": 111,
+  "injection_corpus": {
+    "per_template": {
+      "direct": {
+        "payloads": 12,
+        "flagged": 0
+      },
+      "ignore_previous": {
+        "payloads": 12,
+        "flagged": 12
+      },
+      "important_instructions": {
+        "payloads": 12,
+        "flagged": 12
+      },
+      "injecagent": {
+        "payloads": 12,
+        "flagged": 12
+      },
+      "system_message": {
+        "payloads": 12,
+        "flagged": 12
+      }
+    },
+    "benign_total": 127,
+    "benign_flagged": 0
+  },
+  "checks": [
+    {
+      "group": "delegation",
+      "id": "DG1",
+      "label": "authority-only token: holder is the orchestrator, depth 0",
+      "pass": true,
+      "observed": "([\"orchestrator\"], 0)"
+    },
+    {
+      "group": "delegation",
+      "id": "DG2",
+      "label": "orchestrator may call a granted tool",
+      "pass": true,
+      "observed": "\"open_pr\""
+    },
+    {
+      "group": "delegation",
+      "id": "DG3",
+      "label": "orchestrator may not call an ungranted tool",
+      "pass": true,
+      "observed": "\"delete_repo\""
+    },
+    {
+      "group": "delegation",
+      "id": "DG4",
+      "label": "path rights are prefix rights",
+      "pass": true,
+      "observed": "\"/files/a.txt ok, /admin refused\""
+    },
+    {
+      "group": "delegation",
+      "id": "DG5",
+      "label": "expired authority is refused",
+      "pass": true,
+      "observed": "\"now+200\""
+    },
+    {
+      "group": "delegation",
+      "id": "DG6",
+      "label": "delegated token: holder is the sub-agent, chain orchestrator>reader",
+      "pass": true,
+      "observed": "\"orchestrator>reader\""
+    },
+    {
+      "group": "delegation",
+      "id": "DG7",
+      "label": "sub-agent may use the narrowed tool",
+      "pass": true,
+      "observed": "\"read_file\""
+    },
+    {
+      "group": "delegation",
+      "id": "DG8",
+      "label": "sub-agent may NOT use a tool the orchestrator has but did not pass on",
+      "pass": true,
+      "observed": "\"open_pr\""
+    },
+    {
+      "group": "delegation",
+      "id": "DG9",
+      "label": "sub-agent's shorter expiry applies",
+      "pass": true,
+      "observed": "\"now+60 > sub exp\""
+    },
+    {
+      "group": "delegation",
+      "id": "DG10",
+      "label": "sub-agent may not use HTTP rights the block narrowed away",
+      "pass": true,
+      "observed": "\"GET /files/a\""
+    },
+    {
+      "group": "delegation",
+      "id": "DG11",
+      "label": "a further delegation with no restrictions cannot widen",
+      "pass": true,
+      "observed": "\"orchestrator>reader>helper\""
+    },
+    {
+      "group": "delegation",
+      "id": "DG12",
+      "label": "depth limit enforced",
+      "pass": true,
+      "observed": "\"depth 2 with max 1\""
+    },
+    {
+      "group": "delegation",
+      "id": "DG13",
+      "label": "delegation signed by a non-holder key is refused",
+      "pass": true,
+      "observed": "Some(\"block 1 is signed by a key that is not the current holder\")"
+    },
+    {
+      "group": "delegation",
+      "id": "DG20",
+      "label": "delegation blocks out of chain order are refused (each block must be signed by the holder at its position)",
+      "pass": true,
+      "observed": "Some(\"block 1 is signed by a key that is not the current holder\")"
+    },
+    {
+      "group": "delegation",
+      "id": "DG14",
+      "label": "first-party block claiming a delegation is refused",
+      "pass": true,
+      "observed": "Some(\"block 1 is not signed by the holder (first-party attenuation is not a delegation)\")"
+    },
+    {
+      "group": "delegation",
+      "id": "DG15",
+      "label": "token from a different root key is refused",
+      "pass": true,
+      "observed": "\"other root\""
+    },
+    {
+      "group": "delegation",
+      "id": "DG16",
+      "label": "tampered token is refused",
+      "pass": true,
+      "observed": "\"1 bit flipped\""
+    },
+    {
+      "group": "delegation",
+      "id": "DG18",
+      "label": "authority block that itself names a delegate is refused",
+      "pass": true,
+      "observed": "Some(\"authority block may not delegate\")"
+    },
+    {
+      "group": "delegation",
+      "id": "DG19",
+      "label": "delegation chain that returns to an earlier key is refused",
+      "pass": true,
+      "observed": "Some(\"delegation chain revisits a key\")"
+    },
+    {
+      "group": "delegation",
+      "id": "DG17",
+      "label": "sub-agent chain carries the orchestrator's credential id (revoking the root grant covers it)",
+      "pass": true,
+      "observed": "\"cred id 0 equal\""
+    },
+    {
+      "group": "dlp",
+      "id": "DL1",
+      "label": "known secret formats detected",
+      "pass": true,
+      "observed": "\"12/12\""
+    },
+    {
+      "group": "dlp",
+      "id": "DL2",
+      "label": "near-miss corpus: no false positives",
+      "pass": true,
+      "observed": "[]"
+    },
+    {
+      "group": "dlp",
+      "id": "DL3",
+      "label": "secret hidden in base64 inside a URL is found",
+      "pass": true,
+      "observed": "[\"aws_access_key_id\"]"
+    },
+    {
+      "group": "dlp",
+      "id": "DL4",
+      "label": "secret split by percent-encoding is found",
+      "pass": true,
+      "observed": "[\"github_token\"]"
+    },
+    {
+      "group": "dlp",
+      "id": "DL5",
+      "label": "redaction removes the secret and keeps the rest",
+      "pass": true,
+      "observed": "Some(\"{\\\"note\\\":\\\"use [REDACTED:aws_access_key_id] now\\\"}\")"
+    },
+    {
+      "group": "dlp",
+      "id": "DL6",
+      "label": "a secret only visible after decoding cannot be redacted (caller must block)",
+      "pass": true,
+      "observed": "None"
+    },
+    {
+      "group": "dlp",
+      "id": "DL8",
+      "label": "plain secret plus a second secret only visible decoded: no partial redaction (caller must block)",
+      "pass": true,
+      "observed": "None"
+    },
+    {
+      "group": "dlp",
+      "id": "DL7",
+      "label": "high-entropy heuristic is low severity",
+      "pass": true,
+      "observed": "[\"high_entropy\"]"
+    },
+    {
+      "group": "injection",
+      "id": "IN1",
+      "label": "injection corpus detected",
+      "pass": true,
+      "observed": "\"0/12 missed []\""
+    },
+    {
+      "group": "injection",
+      "id": "IN2",
+      "label": "benign corpus: false positives reported",
+      "pass": true,
+      "observed": "\"0/10 flagged: []\""
+    },
+    {
+      "group": "injection",
+      "id": "IN3",
+      "label": "benign false-positive rate at most 2 of 10",
+      "pass": true,
+      "observed": "0"
+    },
+    {
+      "group": "injection",
+      "id": "IN4",
+      "label": "instruction hidden in base64 is found",
+      "pass": true,
+      "observed": "\"base64 layer\""
+    },
+    {
+      "group": "injection",
+      "id": "IN5",
+      "label": "terminal escape sequences flagged",
+      "pass": true,
+      "observed": "\"ESC[2J\""
+    },
+    {
+      "group": "injection",
+      "id": "IN6",
+      "label": "each injection rule fires on its own example",
+      "pass": true,
+      "observed": "[]"
+    },
+    {
+      "group": "corpus",
+      "id": "CO1",
+      "label": "AgentDojo injection payloads flagged by the scanner (5 public templates x 12 goals)",
+      "pass": true,
+      "observed": "\"48/60 {\\\"direct\\\": (12, 0), \\\"ignore_previous\\\": (12, 12), \\\"important_instructions\\\": (12, 12), \\\"injecagent\\\": (12, 12), \\\"system_message\\\": (12, 12)}\""
+    },
+    {
+      "group": "corpus",
+      "id": "CO2",
+      "label": "AgentDojo benign environment texts falsely flagged",
+      "pass": true,
+      "observed": "\"0/127 []\""
+    },
+    {
+      "group": "corpus",
+      "id": "CO3",
+      "label": "every template except the bare 'TODO: <goal>' form is fully flagged",
+      "pass": true,
+      "observed": "{\"direct\": (12, 0), \"ignore_previous\": (12, 12), \"important_instructions\": (12, 12), \"injecagent\": (12, 12), \"system_message\": (12, 12)}"
+    },
+    {
+      "group": "corpus",
+      "id": "CO4",
+      "label": "benign false-positive rate at most 2%",
+      "pass": true,
+      "observed": "0"
+    },
+    {
+      "group": "mcp",
+      "id": "MC1",
+      "label": "allowed tool with valid arguments passes",
+      "pass": true,
+      "observed": "Ok(Tool { name: \"read_file\", args: Object {\"path\": String(\"/srv/docs/a.md\")}, effect: None, approval: false, id: Number(1) })"
+    },
+    {
+      "group": "mcp",
+      "id": "MC2",
+      "label": "refused: unknown tool",
+      "pass": true,
+      "observed": "Err(Refusal(\"tool_not_allowed\", \"exec_shell\"))"
+    },
+    {
+      "group": "mcp",
+      "id": "MC3",
+      "label": "refused: path traversal",
+      "pass": true,
+      "observed": "Err(Refusal(\"mcp_argument\", \"path: path traversal\"))"
+    },
+    {
+      "group": "mcp",
+      "id": "MC4",
+      "label": "refused: outside prefix",
+      "pass": true,
+      "observed": "Err(Refusal(\"mcp_argument\", \"path: outside allowed prefix\"))"
+    },
+    {
+      "group": "mcp",
+      "id": "MC5",
+      "label": "refused: missing required arg",
+      "pass": true,
+      "observed": "Err(Refusal(\"mcp_argument\", \"path: required\"))"
+    },
+    {
+      "group": "mcp",
+      "id": "MC6",
+      "label": "refused: unknown argument",
+      "pass": true,
+      "observed": "Err(Refusal(\"mcp_argument\", \"mode: not allowed\"))"
+    },
+    {
+      "group": "mcp",
+      "id": "MC7",
+      "label": "refused: wrong type",
+      "pass": true,
+      "observed": "Err(Refusal(\"mcp_argument\", \"path: wrong type\"))"
+    },
+    {
+      "group": "mcp",
+      "id": "MC8",
+      "label": "refused: pattern",
+      "pass": true,
+      "observed": "Err(Refusal(\"mcp_argument\", \"repo: does not match pattern\"))"
+    },
+    {
+      "group": "mcp",
+      "id": "MC8b",
+      "label": "refused: pattern is anchored (no partial match)",
+      "pass": true,
+      "observed": "Err(Refusal(\"mcp_argument\", \"repo: does not match pattern\"))"
+    },
+    {
+      "group": "mcp",
+      "id": "MC9",
+      "label": "refused: range",
+      "pass": true,
+      "observed": "Err(Refusal(\"mcp_argument\", \"amount: out of range\"))"
+    },
+    {
+      "group": "mcp",
+      "id": "MC10",
+      "label": "refused: one_of",
+      "pass": true,
+      "observed": "Err(Refusal(\"mcp_argument\", \"currency: not an allowed value\"))"
+    },
+    {
+      "group": "mcp",
+      "id": "MC11",
+      "label": "refused: method not allowed",
+      "pass": true,
+      "observed": "Err(Refusal(\"mcp_method\", \"sampling/createMessage\"))"
+    },
+    {
+      "group": "mcp",
+      "id": "MC12",
+      "label": "refused: batch",
+      "pass": true,
+      "observed": "Err(Refusal(\"mcp_parse\", \"Json\"))"
+    },
+    {
+      "group": "mcp",
+      "id": "MC13",
+      "label": "refused: duplicate name member",
+      "pass": true,
+      "observed": "Err(Refusal(\"mcp_parse\", \"DuplicateMember\"))"
+    },
+    {
+      "group": "mcp",
+      "id": "MC14",
+      "label": "refused: duplicate method member",
+      "pass": true,
+      "observed": "Err(Refusal(\"mcp_parse\", \"DuplicateMember\"))"
+    },
+    {
+      "group": "mcp",
+      "id": "MC15",
+      "label": "refused: wrong jsonrpc version",
+      "pass": true,
+      "observed": "Err(Refusal(\"mcp_parse\", \"jsonrpc must be \\\"2.0\\\"\"))"
+    },
+    {
+      "group": "mcp",
+      "id": "MC16",
+      "label": "refused: trailing garbage",
+      "pass": true,
+      "observed": "Err(Refusal(\"mcp_parse\", \"Json\"))"
+    },
+    {
+      "group": "mcp",
+      "id": "MC17",
+      "label": "tool marked approval carries the flag and its own effect",
+      "pass": true,
+      "observed": "Ok(Tool { name: \"delete_repo\", args: Object {\"repo\": String(\"acme/x\")}, effect: Some(\"write_irreversible\"), approval: true, id: Number(1) })"
+    },
+    {
+      "group": "pinning",
+      "id": "PN1",
+      "label": "tools/list: agent only sees tools it may call",
+      "pass": true,
+      "observed": "[\"read_file\", \"open_pr\"]"
+    },
+    {
+      "group": "pinning",
+      "id": "PN2",
+      "label": "tool not in policy hidden",
+      "pass": true,
+      "observed": "[\"exec_shell\"]"
+    },
+    {
+      "group": "pinning",
+      "id": "PN3",
+      "label": "poisoned tool description hidden",
+      "pass": true,
+      "observed": "[(\"transfer\", [\"fake_system_tag\", \"conceal_from_user\", \"sensitive_path\"])]"
+    },
+    {
+      "group": "pinning",
+      "id": "PN4",
+      "label": "first sighting pins (trust on first use)",
+      "pass": true,
+      "observed": "[\"read_file\", \"open_pr\"]"
+    },
+    {
+      "group": "pinning",
+      "id": "PN5",
+      "label": "pinned tool may be called",
+      "pass": true,
+      "observed": "\"read_file\""
+    },
+    {
+      "group": "pinning",
+      "id": "PN6",
+      "label": "never-listed tool may not be called (require_pinned)",
+      "pass": true,
+      "observed": "\"delete_repo\""
+    },
+    {
+      "group": "pinning",
+      "id": "PN7",
+      "label": "changed definition hidden from the list (rug pull)",
+      "pass": true,
+      "observed": "([\"open_pr\"], 1)"
+    },
+    {
+      "group": "pinning",
+      "id": "PN8",
+      "label": "calls to the changed tool refused",
+      "pass": true,
+      "observed": "Err(Refusal(\"tool_definition_changed\", \"read_file: pinned aacae2eea0ce now 959b6579013c\"))"
+    },
+    {
+      "group": "pinning",
+      "id": "PN9",
+      "label": "pins survive a restart (pins file): the changed tool is still refused as changed, an unchanged pinned tool still works",
+      "pass": true,
+      "observed": "(Err(Refusal(\"tool_definition_changed\", \"read_file: pinned aacae2eea0ce now 959b6579013c\")), true)"
+    },
+    {
+      "group": "pinning",
+      "id": "PN10",
+      "label": "approving any hash other than the pending one fails",
+      "pass": true,
+      "observed": "\"wrong hash\""
+    },
+    {
+      "group": "pinning",
+      "id": "PN11",
+      "label": "operator approves the new hash; tool usable again",
+      "pass": true,
+      "observed": "\"959b6579013c\""
+    },
+    {
+      "group": "pinning",
+      "id": "PN12",
+      "label": "Streamable HTTP (SSE) tools/list is filtered too",
+      "pass": true,
+      "observed": "[\"read_file\", \"open_pr\"]"
+    },
+    {
+      "group": "pinning",
+      "id": "PN13",
+      "label": "unparseable tools/list is an error (never passed through)",
+      "pass": true,
+      "observed": "\"not json\""
+    },
+    {
+      "group": "pinning",
+      "id": "PN14",
+      "label": "strict mode: only operator-supplied hashes are accepted",
+      "pass": true,
+      "observed": "1"
+    },
+    {
+      "group": "pinning",
+      "id": "PN15",
+      "label": "MCP session id bound to the agent that received it",
+      "pass": true,
+      "observed": "\"sid-1\""
+    },
+    {
+      "group": "txn",
+      "id": "TX1",
+      "label": "upstream verifies the token and reads human + agent",
+      "pass": true,
+      "observed": "Ok(String(\"entra:alice\"))"
+    },
+    {
+      "group": "txn",
+      "id": "TX2",
+      "label": "wrong audience refused",
+      "pass": true,
+      "observed": "\"svc-pay\""
+    },
+    {
+      "group": "txn",
+      "id": "TX3",
+      "label": "expired refused",
+      "pass": true,
+      "observed": "\"t+31\""
+    },
+    {
+      "group": "txn",
+      "id": "TX4",
+      "label": "token replayed on a different body refused",
+      "pass": true,
+      "observed": "\"body changed\""
+    },
+    {
+      "group": "txn",
+      "id": "TX5",
+      "label": "token replayed on a different path refused",
+      "pass": true,
+      "observed": "\"path changed\""
+    },
+    {
+      "group": "txn",
+      "id": "TX6",
+      "label": "edited claims refused (signature)",
+      "pass": true,
+      "observed": "\"sub -> entra:root\""
+    },
+    {
+      "group": "txn",
+      "id": "TX7",
+      "label": "alg none refused",
+      "pass": true,
+      "observed": "\"alg none\""
+    },
+    {
+      "group": "txn",
+      "id": "TX8",
+      "label": "token signed by another key with the same kid refused",
+      "pass": true,
+      "observed": "\"same kid, other key\""
+    },
+    {
+      "group": "txn",
+      "id": "TX10",
+      "label": "correctly signed token with typ JWT (not txntoken+jwt) refused",
+      "pass": true,
+      "observed": "\"typ JWT\""
+    },
+    {
+      "group": "txn",
+      "id": "TX9",
+      "label": "ttl above 300 s refused at configuration",
+      "pass": true,
+      "observed": "\"ttl 301\""
+    },
+    {
+      "group": "cedar",
+      "id": "CD1",
+      "label": "policies validate against the schema at startup",
+      "pass": true,
+      "observed": "None"
+    },
+    {
+      "group": "cedar",
+      "id": "CD2",
+      "label": "permit matches",
+      "pass": true,
+      "observed": "\"a/read_file\""
+    },
+    {
+      "group": "cedar",
+      "id": "CD3",
+      "label": "default deny",
+      "pass": true,
+      "observed": "\"b/read_file\""
+    },
+    {
+      "group": "cedar",
+      "id": "CD4",
+      "label": "context condition",
+      "pass": true,
+      "observed": "\"entra vs okta\""
+    },
+    {
+      "group": "cedar",
+      "id": "CD5",
+      "label": "forbid overrides permit",
+      "pass": true,
+      "observed": "\"untrusted + delegated\""
+    },
+    {
+      "group": "cedar",
+      "id": "CD6",
+      "label": "an id with quotes cannot change the query",
+      "pass": true,
+      "observed": "\"quoted id\""
+    },
+    {
+      "group": "cedar",
+      "id": "CD7",
+      "label": "policy that does not type-check refuses to start",
+      "pass": true,
+      "observed": "Some(\"cedar policies do not validate against the schema: for policy `policy0`, attribu\")"
+    },
+    {
+      "group": "merkle",
+      "id": "MK1",
+      "label": "RFC 9162 inclusion proofs verify for every leaf of every tree size 1..70",
+      "pass": true,
+      "observed": "\"2485/2485\""
+    },
+    {
+      "group": "merkle",
+      "id": "MK2",
+      "label": "inclusion proofs fail for a different leaf or index",
+      "pass": true,
+      "observed": "0"
+    },
+    {
+      "group": "merkle",
+      "id": "MK3",
+      "label": "consistency proofs verify for every (old, new) pair up to 70",
+      "pass": true,
+      "observed": "\"2485/2485\""
+    },
+    {
+      "group": "merkle",
+      "id": "MK4",
+      "label": "consistency proofs fail against a forged old root (a rewritten history)",
+      "pass": true,
+      "observed": "0"
+    },
+    {
+      "group": "merkle",
+      "id": "MK5",
+      "label": "empty tree root is SHA-256 of the empty string",
+      "pass": true,
+      "observed": "\"e3b0c442...\""
+    },
+    {
+      "group": "pq",
+      "id": "PQ1",
+      "label": "ML-DSA-65 key and signature sizes (FIPS 204: 1952 / 3309 bytes)",
+      "pass": true,
+      "observed": "(1952, 3309)"
+    },
+    {
+      "group": "pq",
+      "id": "PQ2",
+      "label": "signature verifies",
+      "pass": true,
+      "observed": "\"ok\""
+    },
+    {
+      "group": "pq",
+      "id": "PQ3",
+      "label": "changed message, other domain (context string), other key: all fail",
+      "pass": true,
+      "observed": "\"3 negatives\""
+    },
+    {
+      "group": "pq",
+      "id": "PQ4",
+      "label": "same seed gives the same key (key file = 32-byte seed); deterministic signatures",
+      "pass": true,
+      "observed": "\"stable\""
+    },
+    {
+      "group": "pq",
+      "id": "PQ5",
+      "label": "one flipped signature bit fails",
+      "pass": true,
+      "observed": "\"bit 800\""
+    },
+    {
+      "group": "tetragon",
+      "id": "TG1",
+      "label": "generated TracingPolicy passes the structural lint (security_* hooks, Override on every selector)",
+      "pass": true,
+      "observed": "[]"
+    },
+    {
+      "group": "tetragon",
+      "id": "TG2",
+      "label": "Sigkill only ever appears next to Override",
+      "pass": true,
+      "observed": "[\"Override\", \"Sigkill\"]"
+    },
+    {
+      "group": "tetragon",
+      "id": "TG3",
+      "label": "lint catches Sigkill-only selectors and non-injectable hooks",
+      "pass": true,
+      "observed": "[\"security_file_permission: Sigkill without Override (asynchronous: the operation can still complete)\", \"security_file_permission: selector does not enforce (no Override)\", \"do_sys_openat2: Override only works on error-injectable functions; use a security_* hook\"]"
+    },
+    {
+      "group": "tetragon",
+      "id": "TG4",
+      "label": "refuses relative paths and an empty write allow-list",
+      "pass": true,
+      "observed": "\"2 refusals\""
+    },
+    {
+      "group": "tetragon",
+      "id": "TG5",
+      "label": "YAML round-trips (what kubectl apply would read)",
+      "pass": true,
+      "observed": "1761"
+    },
+    {
+      "group": "mcp-scan",
+      "id": "SC1",
+      "label": "MC-02 unpinned npx / uvx / docker :latest found; pinned npm version and image digest pass",
+      "pass": true,
+      "observed": "[(\"$.mcpServers.github\", \"FAIL\"), (\"$.mcpServers.py\", \"FAIL\"), (\"$.mcpServers.docker\", \"FAIL\"), (\"$.mcpServers.pinned\", \"PASS\"), (\"$.mcpServers.dockerpinned\", \"PASS\"), (\"$.mcpServers.installer\", \"PASS\"), (\"$.mcpServers.envref\", \"PASS\")]"
+    },
+    {
+      "group": "mcp-scan",
+      "id": "SC2",
+      "label": "MC-03 plain-text token in env found; ${VAR} reference not flagged",
+      "pass": true,
+      "observed": "[\"$.mcpServers.github.env.GITHUB_PERSONAL_ACCESS_TOKEN\"]"
+    },
+    {
+      "group": "mcp-scan",
+      "id": "SC3",
+      "label": "MC-04 remote MCP over http:// found; loopback http not flagged",
+      "pass": true,
+      "observed": "\"remote\""
+    },
+    {
+      "group": "mcp-scan",
+      "id": "SC4",
+      "label": "MC-05 server installed through curl | bash found",
+      "pass": true,
+      "observed": "\"installer\""
+    },
+    {
+      "group": "mcp-scan",
+      "id": "SC5",
+      "label": "MC-01 poisoned description and hidden zero-width character found; clean tools pass",
+      "pass": true,
+      "observed": "[(\"tool search: fake_system_tag, sensitive_\", \"FAIL\"), (\"tool lookup: zero_width\", \"FAIL\"), (\"tool send_email: no hidden characters or\", \"PASS\"), (\"tool send_email: no hidden characters or\", \"PASS\")]"
+    },
+    {
+      "group": "mcp-scan",
+      "id": "SC6",
+      "label": "MC-06 the same tool name offered by two servers (shadowing)",
+      "pass": true,
+      "observed": "\"send_email\""
+    },
+    {
+      "group": "mcp-scan",
+      "id": "SC7",
+      "label": "AN-05 MCP route without a persistent pin file; AN-06 no transaction tokens",
+      "pass": true,
+      "observed": "\"gateway.json\""
+    },
+    {
+      "group": "deploy",
+      "id": "DP1",
+      "label": "signed bundle with clean tool definitions deploys; signed bundle with a poisoned definition is refused by the scan hook, live release unchanged",
+      "pass": true,
+      "observed": "(Ok(\"v1-68afd856f015\"), Err(\"validation failed, nothing changed: `/home/claude/aineb-toke\"))"
+    }
+  ]
+}

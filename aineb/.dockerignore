@@ -1,0 +1,13 @@
+# Only Cargo.toml, Cargo.lock, src/, models/ and gateway.example.json are needed to build the image.
+target
+results
+tests
+tools
+docs
+demo
+kernel-bypass
+kernel-rig
+attack
+waf
+deploy
+*.md

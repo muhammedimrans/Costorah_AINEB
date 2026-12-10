@@ -1,0 +1,90 @@
+{
+  "gw_id": "gw-1",
+  "iss": "idp.example",
+  "aud": "gw.example",
+  "tenant": "acme",
+  "listen": "0.0.0.0:8443",
+  "admin_listen": "127.0.0.1:8444",
+  "upstream": "10.0.0.5:9000",
+  "service_keys": [
+    {
+      "kid": 1,
+      "pubkey": "<64 hex chars: identity service public key>"
+    }
+  ],
+  "approvers": [
+    {
+      "name": "alice-device",
+      "pubkey": "<64 hex chars: approver public key>"
+    }
+  ],
+  "revocation": {
+    "ra_addrs": [
+      "10.0.0.6:7000",
+      "10.0.0.16:7000",
+      "10.0.0.26:7000"
+    ],
+    "ra_pubkey": "<64 hex chars: revocation authority public key (same on every authority node)>",
+    "stale_ms": 3000
+  },
+  "allow_no_revocation": false,
+  "routes": [
+    {
+      "prefix": "/web",
+      "methods": [
+        "GET"
+      ],
+      "effect": "read",
+      "response_untrusted": true,
+      "waf": "off"
+    },
+    {
+      "prefix": "/files",
+      "methods": [
+        "GET"
+      ],
+      "effect": "read",
+      "response_sensitive": true,
+      "plant_canary": true
+    },
+    {
+      "prefix": "/ext",
+      "effect": "write_reversible",
+      "waf": "monitor"
+    },
+    {
+      "prefix": "/pay",
+      "effect": "money",
+      "waf": "enforce"
+    }
+  ],
+  "limits": {
+    "max_body": 1048576,
+    "max_conns": 512,
+    "per_agent_rps": 50
+  },
+  "audit_dir": "/var/lib/aineb/audit",
+  "secrets_dir": "/etc/aineb/secrets",
+  "checkpoint_every": 50,
+  "verbose_errors": false,
+  "nonce_store": {
+    "kind": "redis",
+    "addr": "10.0.0.7:6379",
+    "password": "<redis password>",
+    "prefix": "aineb:nonce:",
+    "blackout_secs": 11,
+    "timeout_ms": 200
+  },
+  "tls": {
+    "cert_file": "/etc/aineb/tls/server.crt",
+    "key_file": "/etc/aineb/tls/server.key",
+    "client_ca_file": "/etc/aineb/tls/client-ca.crt",
+    "kx": "hybrid_preferred"
+  },
+  "replica_id": "gw-1-replica-a",
+  "waf": {
+    "addr": "127.0.0.1:8099",
+    "timeout_ms": 250,
+    "default_mode": "monitor"
+  }
+}

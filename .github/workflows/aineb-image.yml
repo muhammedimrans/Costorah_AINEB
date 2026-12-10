@@ -4,7 +4,7 @@
 #
 # Runs on a push to main that touches aineb/, on a tag aineb-vX.Y.Z, or by hand (Actions > aineb-image > Run workflow).
 # Pull requests do not trigger it. Nothing is published unless the Rust tests pass and the Compose trial
-# (aineb/deploy/compose) passes 6/6 against the freshly built images.
+# (aineb/deploy/compose) passes 7/7 against the freshly built images.
 name: aineb-image
 
 on:
@@ -102,11 +102,12 @@ jobs:
           cache-to: type=gha,scope=aineb-waf,mode=max
 
       # 2. Run the same trial a user runs, against exactly these images.
-      - name: Compose trial (must pass 6/6)
+      - name: Compose trial (must pass 7/7)
         working-directory: aineb/deploy/compose
         env:
           AINEB_IMAGE: aineb:ci
           AINEB_WAF_IMAGE: aineb-waf:ci
+          AINEB_NO_CONSOLE: '1'   # the console has its own workflow (console-image.yml)
         run: |
           ./trial.sh up
           ./trial.sh try

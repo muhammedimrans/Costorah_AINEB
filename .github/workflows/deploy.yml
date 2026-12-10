@@ -8,6 +8,7 @@ on:
       - 'aineb/**'
       - 'console/**'
       - '.github/workflows/aineb-image.yml'
+      - '.github/workflows/console-image.yml'
   workflow_dispatch:
 
 permissions:

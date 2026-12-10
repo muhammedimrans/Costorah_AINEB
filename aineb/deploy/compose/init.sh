@@ -31,6 +31,10 @@ if [ ! -f "$S/svc.key" ]; then
 fi
 # phase 18: a read-only token for dashboards (GET /v1/... on the admin port)
 [ -f "$S/gateway/viewer_token.txt" ] || hex32 > "$S/gateway/viewer_token.txt"
+# the console's sign-in passwords (administrator, and read-only)
+pw() { head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+[ -f "$S/console_password.txt" ] || pw > "$S/console_password.txt"
+[ -f "$S/console_viewer_password.txt" ] || pw > "$S/console_viewer_password.txt"
 
 if [ -f "$C/gateway.json" ] && [ "${AINEB_REWRITE_CONFIG:-0}" != 1 ]; then
   # keep the config (it may hold changes applied through the management API); follow a new Redis password

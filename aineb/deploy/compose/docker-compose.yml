@@ -7,6 +7,7 @@
 #   waf                     OWASP Coraza + CRS, inside the gateway's network namespace (loopback only, it has no login)
 #   upstream  172.30.77.20  a demo "protected system" that echoes what it receives
 #   init                    one-off: creates keys, secrets and the gateway config, then exits
+#   console   172.30.77.30  the web console on http://127.0.0.1:8080 (./trial.sh console prints the password)
 #   tools                   on demand: the guided tour (./trial.sh try)
 #
 # Images come from GitHub's registry; `docker compose build` builds them from this repository instead.
@@ -105,6 +106,26 @@ services:
     restart: unless-stopped
     networks:
       aineb: { ipv4_address: 172.30.77.20 }
+
+  console:
+    image: ${AINEB_CONSOLE_IMAGE:-ghcr.io/muhammedimrans/aineb-console:latest}
+    build:
+      context: ../../../console
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    user: "10001:10001"
+    depends_on:
+      gateway: { condition: service_healthy }
+    environment:
+      CONSOLE_PASSWORD_FILE: /secrets/console_password.txt
+      CONSOLE_VIEWER_PASSWORD_FILE: /secrets/console_viewer_password.txt
+      CONSOLE_GATEWAYS: '[{"name":"gw-trial","url":"http://172.30.77.13:8444","token_file":"/secrets/gateway/admin_token.txt"}]'
+      CONSOLE_RA: '[{"name":"ra-1","url":"http://172.30.77.11:7001","token_file":"/secrets/ra_admin.txt"}]'
+    volumes:
+      - aineb-secrets:/secrets:ro
+    ports: ["127.0.0.1:8080:8080"]
+    networks:
+      aineb: { ipv4_address: 172.30.77.30 }
 
   tools:
     <<: *aineb

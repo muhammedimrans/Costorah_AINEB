@@ -9,6 +9,9 @@
 //!   biscuit-delegate --root-pub HEX --token T --holder-sk F --sub HEXPUB --name S [--tools a,b] [--ops x,y] [--path P] [--ttl N]
 //!   tetragon-policy --name N --label k=v --write /work[,..] [--read-deny P,..] [--exec-deny P,..] [--kill]   -> TracingPolicy YAML
 //!   approve --sk F --approver NAME --session HEX --action-hash HEX --epoch N [--ttl N]   -> value for the x-aineb-approval header
+//!   approve-pending --admin http://HOST:PORT --admin-token-file F --id ID --sk F --approver NAME [--ttl N] [--deny REASON]
+//!                   fetch a held request from the gateway's approvals inbox, show it, sign it with the approver's key and
+//!                   submit it (or deny it). The gateway checks the signature; the admin token alone cannot approve.
 use aineb_token::canary::hex;
 use aineb_token::client::approval_header;
 use aineb_token::taint::{sign_approval, ApprovalBody};
@@ -16,6 +19,25 @@ use aineb_token::{issue, Claims};
 use ed25519_dalek::SigningKey;
 use std::collections::HashMap;
 use std::io::Read;
+
+/// Minimal HTTP/1.1 client for the admin APIs (http:// only; they listen on loopback or a private network).
+fn http_json(method: &str, url: &str, bearer: &str, body: Option<serde_json::Value>) -> (u16, serde_json::Value) {
+    use std::io::Write;
+    let rest = url.strip_prefix("http://").expect("http:// only");
+    let (hostport, target) = match rest.find('/') {
+        Some(i) => (&rest[..i], &rest[i..]),
+        None => (rest, "/"),
+    };
+    let b = body.map(|v| v.to_string()).unwrap_or_default();
+    let mut st = std::net::TcpStream::connect(hostport).unwrap_or_else(|e| panic!("connect {hostport}: {e}"));
+    let _ = st.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+    write!(st, "{method} {target} HTTP/1.1\r\nHost: {hostport}\r\nConnection: close\r\nAuthorization: Bearer {bearer}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{b}", b.len()).unwrap();
+    let mut out = String::new();
+    st.read_to_string(&mut out).ok();
+    let (head, body) = out.split_once("\r\n\r\n").unwrap_or((&out, ""));
+    let code = head.split(' ').nth(1).and_then(|c| c.parse().ok()).unwrap_or(0);
+    (code, serde_json::from_str(body).unwrap_or(serde_json::Value::String(body.to_string())))
+}
 
 fn rnd<const N: usize>() -> [u8; N] {
     let mut b = [0u8; N];
@@ -178,8 +200,34 @@ fn main() {
             let (head, body) = out.split_once("\r\n\r\n").unwrap_or((&out, ""));
             println!("{}\n{}", head.lines().next().unwrap_or(""), body);
         }
+        "approve-pending" => {
+            let f = flags(&a[2..]);
+            let g = |k: &str| f.get(k).unwrap_or_else(|| panic!("missing --{k}")).clone();
+            let tok = std::fs::read_to_string(g("admin-token-file")).expect("admin token file").trim().to_string();
+            let (admin, id) = (g("admin"), g("id"));
+            assert!(id.bytes().all(|c| c.is_ascii_hexdigit()), "--id: the approval_id from the 403 answer or GET /v1/approvals");
+            let (st, p) = http_json("GET", &format!("{admin}/v1/approvals/{id}"), &tok, None);
+            if st != 200 {
+                eprintln!("cannot read approval {id}: {st} {p}");
+                std::process::exit(1);
+            }
+            eprintln!("{} wants {} {} for {} ({}):\n  {}", p["agent"].as_str().unwrap_or("?"), p["method"].as_str().unwrap_or("?"), p["path"].as_str().unwrap_or("?"), p["human"].as_str().unwrap_or("?"), p["effect"].as_str().unwrap_or("?"), p["body_preview"].as_str().unwrap_or(""));
+            let (st, out) = if let Some(reason) = f.get("deny") {
+                http_json("POST", &format!("{admin}/v1/approvals/{id}/deny"), &tok, Some(serde_json::json!({"reason": reason})))
+            } else {
+                let sk = SigningKey::from_bytes(&unhex::<32>(&std::fs::read_to_string(g("sk")).unwrap()));
+                let ttl: u64 = f.get("ttl").map(|v| v.parse().unwrap()).unwrap_or(120);
+                let hx = |k: &str| p[k].as_str().unwrap_or_else(|| panic!("approval has no {k}")).to_string();
+                let ap = sign_approval(&sk, &ApprovalBody { approver: g("approver"), session: unhex::<32>(&hx("session")), action_hash: unhex::<32>(&hx("action_hash")), taint_epoch: p["taint_epoch"].as_u64().expect("taint_epoch"), exp: now() + ttl, nonce: rnd() });
+                http_json("POST", &format!("{admin}/v1/approvals/{id}/approve"), &tok, Some(serde_json::json!({"approval": approval_header(&ap)})))
+            };
+            println!("{st} {out}");
+            if st != 200 {
+                std::process::exit(1);
+            }
+        }
         _ => {
-            eprintln!("usage: aineb-tool init-secrets|keygen|mint|approve|request ... (see source header)");
+            eprintln!("usage: aineb-tool init-secrets|keygen|mint|approve|approve-pending|request ... (see source header)");
             std::process::exit(2);
         }
     }

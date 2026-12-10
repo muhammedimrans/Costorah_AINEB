@@ -9,7 +9,7 @@
 //! {"scores":[...],"model":"<sha256>"}. Any other classifier (e.g. a PromptGuard 2 adapter) can answer that protocol.
 //! The gateway treats a missing, late or malformed answer as "suspicious" (it raises taint) rather than as clean.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::net::SocketAddr;
@@ -284,7 +284,7 @@ pub fn choose_threshold(neg_scores: &[f32], max_fpr: f32) -> f32 {
 
 // ------------------------------------------------------------------ sidecar protocol
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct ClfCfg {
     /// "inprocess" (load the pinned model) or "http" (ask a sidecar)
     pub mode: String,

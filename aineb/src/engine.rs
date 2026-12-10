@@ -8,7 +8,7 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
+use std::sync::{Mutex, RwLock};
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -40,7 +40,7 @@ pub struct Outcome {
 
 pub struct Engine {
     sessions: Mutex<HashMap<[u8; 32], Session>>,
-    approvers: HashMap<String, VerifyingKey>,
+    approvers: RwLock<HashMap<String, VerifyingKey>>,
     revoked_approvers: Mutex<HashSet<String>>,
     used_nonces: Mutex<HashSet<[u8; 16]>>,
     pub canary: CanaryRegistry,
@@ -59,7 +59,7 @@ impl Engine {
     ) -> Self {
         Engine {
             sessions: Mutex::new(HashMap::new()),
-            approvers,
+            approvers: RwLock::new(approvers),
             revoked_approvers: Mutex::new(HashSet::new()),
             used_nonces: Mutex::new(HashSet::new()),
             canary: CanaryRegistry::new(canary_key),
@@ -67,6 +67,25 @@ impl Engine {
             honey_key,
             upstream,
         }
+    }
+    /// Replace the approver keys (configuration reload). Approvals already used stay used (nonces are kept).
+    pub fn set_approvers(&self, a: HashMap<String, VerifyingKey>) {
+        *self.approvers.write().unwrap() = a;
+    }
+    pub fn approver_names(&self) -> Vec<String> {
+        let mut v: Vec<String> = self.approvers.read().unwrap().keys().cloned().collect();
+        v.sort();
+        v
+    }
+    /// Check an approval against one action without spending it: (approver, expiry). Used when an approval is
+    /// submitted to the inbox; it is checked again, and its nonce spent, when the agent retries.
+    pub fn verify_approval(&self, ap: &Approval, sess: &[u8; 32], ah: &[u8; 32], epoch: u64, now: u64) -> Result<(String, u64), ApprovalErr> {
+        let nonce = self.check_approval(ap, sess, ah, epoch, now)?;
+        if self.used_nonces.lock().unwrap().contains(&nonce) {
+            return Err(ApprovalErr::Replayed);
+        }
+        let b: ApprovalBody = postcard::from_bytes(&ap.body).map_err(|_| ApprovalErr::Malformed)?;
+        Ok((b.approver, b.exp))
     }
     pub fn revoke_approver(&self, who: &str) {
         self.revoked_approvers.lock().unwrap().insert(who.to_string());
@@ -95,7 +114,7 @@ impl Engine {
 
     fn check_approval(&self, ap: &Approval, sess: &[u8; 32], ah: &[u8; 32], epoch: u64, now: u64) -> Result<[u8; 16], ApprovalErr> {
         let b: ApprovalBody = postcard::from_bytes(&ap.body).map_err(|_| ApprovalErr::Malformed)?;
-        let vk = self.approvers.get(&b.approver).ok_or(ApprovalErr::UnknownApprover)?;
+        let vk = *self.approvers.read().unwrap().get(&b.approver).ok_or(ApprovalErr::UnknownApprover)?;
         let sig = <[u8; 64]>::try_from(&ap.sig[..]).map_err(|_| ApprovalErr::BadSig)?;
         vk.verify_strict(&[APPROVAL_DOMAIN, &ap.body[..]].concat(), &Signature::from_bytes(&sig))
             .map_err(|_| ApprovalErr::BadSig)?;

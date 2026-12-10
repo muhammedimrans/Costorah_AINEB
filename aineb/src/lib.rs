@@ -31,6 +31,8 @@ pub mod pq;
 pub mod server;
 pub mod canary;
 pub mod engine;
+pub mod mgmt;
+pub mod idmgmt;
 pub mod hostpolicy;
 pub mod ra_cluster;
 pub mod revocation;

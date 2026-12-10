@@ -1,6 +1,6 @@
 # Evidence pack: every published number, where it comes from, and how to re-run it
 
-All numbers below come from the Rust reference implementation in `phase13/aineb-token.zip`
+All numbers below come from the Rust reference implementation in `phase14/aineb-token.zip`
 (its sha256 is in `SHA256SUMS`).
 The result files in `results/` are byte-identical copies of the `results/` folder inside that package.
 `SHA256SUMS` lists every package and result file so a reader can check nothing was swapped:
@@ -41,14 +41,22 @@ re-run only with `--kernel`. Everything was measured on one host over loopback.
 | Real binaries together (authority + gateway + tool + upstream, authority restart) | `phase10_binaries_smoke.json` | 16 of 16 | default | Built and tested |
 | Gateway replicas share a Redis nonce store; Redis errors and restarts fail closed | `phase11_redis_results.json` | 19 of 19 | default | Built and tested |
 | TLS 1.3, mutual TLS, hybrid post-quantum key exchange X25519MLKEM768 | `phase11_tls_results.json` | 27 of 27 | default | Built and tested |
-| 3-node Raft revocation authority: majority commit, fail closed without one; failover p50 339 ms | `phase12_ra_cluster_results.json` | 39 of 39 | default | Built and tested |
+| 3-node Raft revocation authority: majority commit, fail closed without one; failover p50 445 ms in this run (339 ms in the phase 13 run; it varies with load) | `phase12_ra_cluster_results.json` | 39 of 39 | default | Built and tested |
 | Real processes: SIGKILL the leader, revocation still acknowledged in about 1.3 s; no quorum fails closed | `phase12_ha_binaries_smoke.json` | 13 of 13 | default | Built and tested |
 | Identity intake: strict JWT checks, SPIFFE JWT-SVIDs, RFC 8693 exchange, key rotation and outage, real SPIRE 1.11 | `phase13_identity_results.json` | 103 of 103 | default | Built and tested |
 | Coraza + OWASP CRS v4 WAF: 5 attack kinds blocked, 9 ordinary requests pass, off / monitor / enforce, fails closed, staged rollout | `phase13_waf_results.json` | 30 of 30 | default | Built and tested |
-| Fail-open scanner: FO-01..06, AINEB, APISIX, Istio rules; 4 fail-opens confirmed live with Envoy 1.31; 10,001 files in 0.07 s | `phase13_scan_results.json` | 31 of 31 | default | Built and tested |
+| Fail-open scanner: FO-01..06, AINEB, APISIX, Istio rules; 4 fail-opens confirmed live with Envoy 1.31; 10,001 files in 0.17 s (0.07 s in the phase 13 run) | `phase13_scan_results.json` | 31 of 31 | default | Built and tested |
 | Signed release tool: tampering, unsigned files, symlinks, replayed old versions refused; health-checked rollback; live Envoy | `phase13_deploy_results.json` | 23 of 23 | default | Built and tested |
 | Live synthetic attacker: clean on correct gateways, exact alerts on bypassed / unrevoked / unshared-nonce / down gateways, also over TLS | `phase13_attacker_results.json` | 10 of 10 | default | Built and tested |
+| Phase 14 components: MCP policy and pinning, Biscuit delegation, DLP and injection rules (AgentDojo corpus 48 of 60, 0 of 127 benign), transaction tokens, Cedar, Merkle proofs, ML-DSA-65, Tetragon generator, MCP scanner rules | `phase14_components_results.json` | 111 of 111 | default | Built and tested |
+| Gateway with the phase 14 features on: MCP rug pull refused, sub-agent chains, AuthZEN fail-closed, DLP block/redact, injection raises taint, WIMSE, audit anchoring catches a re-signed rewrite | `phase14_gateway_results.json` | 54 of 54 | default | Built and tested |
+| FROST 2-of-3 threshold revocation: one share cannot sign, followers refuse stale "all clear" heartbeats, gateways fence when 2 nodes are down; p99 4.0 ms per signature | `phase14_threshold_results.json` | 20 of 20 | default | Built and tested |
+| aineb-run without root: 14 escape attempts fail confined, 9 succeed unconfined; nothing left running after the agent exits | `phase14_confine_results.json` | 12 of 12 | default (Linux 6.7+, unprivileged user namespaces) | Built and tested |
+| Identity service additions: RFC 8707 resource indicators, Biscuit issuance, ID-JAG (ES256) | `phase14_identity_results.json` | 13 of 13 | default | Built and tested |
+| Compatibility with phase 13 binaries (commit 5c1772a): mixed Raft cluster, phase 13 gateway on the threshold authority, shared Redis, phase 13 attacker 27 of 27 denied, same config same answers | `phase14_compat_results.json` | 17 of 17 | default | Built and tested |
 | The tests can fail: 223 deliberate breakages of the code, 222 caught, 1 harmless duplicate check | `mutation_testing.json` | 222 of 223 | `--mutants` (+ `--kernel` for 4) | Built and tested |
+| The phase 14 tests can fail: 102 deliberate breakages of the phase 14 defenses, 102 caught (5 survived the first pass; each led to a stronger test) | `mutation_testing_phase14.json` | 102 of 102 | `--mutants` | Built and tested |
+| Every scripted phase 13 mutant re-applied to the phase 14 code and judged by the unchanged phase 7-13 suites | `mutation_phase13_on_phase14.json` | 218 of 219 | `--mutants` | Built and tested |
 
 ## Mutation testing
 
@@ -56,13 +64,21 @@ re-run only with `--kernel`. Everything was measured on one host over loopback.
 `kernel-bypass/v6_mut.py`): the 102 Phase 7-11 mutants rebuilt from the original scripts (same ids and edits; the
 Redis ones renamed RN1-RN7 so ids stay unique), the 25 Phase 11-12 TLS / post-quantum / HA ones, and 92 new Phase 13
 ones (identity I1-I31, WAF W1-W13, scanner F1-F23, deployer B1-B16, attacker A1-A9). A mutant only counts as caught if
-the same suite passes on the unbroken code in the same run. `reproduce.sh --mutants` runs all of them (about 2 hours).
+the same suite passes on the unbroken code in the same run. `reproduce.sh --mutants` now runs the phase 14 mutants and every phase 13 mutant against the phase 14 package (321 in all, about 3 to 4 hours on 2 cores).
 
 Result of the Phase 13 sweep: **223 mutants, 222 caught.** The one survivor, M7, removes a trailing-bytes check that a
 second check (canonical re-encoding) also enforces; removing both is caught (survivor analysis in the file).
 Five mutants survived at first (I31, F14, B4, B5, B15). Each exposed a real gap in a test, which was fixed with a
 stronger check (E28b, SC26, D6b, D7b, and D14's refused-deploy cleanup), and each was then caught. That is the point
 of the exercise: a mutant that survives is a test that would not have noticed the bug.
+
+Phase 14: `aineb-token/tools/mutation/run_mutants_p14.py` (inside the package) holds 102 new mutants, one per phase 14
+defense (MCP P1-P20, DLP D1-D6, gateway wiring G1-G23, transparency log L1-L8, transaction tokens X1-X5, delegation
+B1-B8, AuthZEN/Cedar C1-C3, WIMSE W1-W5, FROST cosigning F1-F6, confinement K1-K4, identity service J1-J5, MCP scanner
+S1-S6, Tetragon lint H1-H2, ML-DSA Q1). First pass: 97 of 102 caught. The five survivors (P18, D5, D6, B1, F5) were
+gaps in the tests and each got a stronger check (PN9, DL8, IN6, DG20, TH13 + TH20); the final run caught **102 of
+102**. With `--legacy` the same runner re-applies every scripted phase 13 mutant to the phase 14 code and judges them
+with the unchanged phase 7-13 suites: **219 mutants, 218 caught**, the survivor again being M7.
 
 ## Earlier packages
 
@@ -72,7 +88,8 @@ of the exercise: a mutant that survives is a test that would not have noticed th
 | `phase10/` | `2c85df15b6569a26` | real gateway binaries |
 | `phase11/` | `0aa38f67fb02a818` | TLS 1.3, Redis nonce store |
 | `phase12/` | `84cd63ec23d10f7e` | post-quantum TLS, HA authority |
-| `phase13/` | see `SHA256SUMS` | identity service, WAF, scanner, release tool, attacker; current, used by `reproduce.sh` |
+| `phase13/` | see `SHA256SUMS` | identity service, WAF, scanner, release tool, attacker; its binaries are rebuilt by `reproduce.sh` for the compatibility suite |
+| `phase14/` | see `SHA256SUMS` | MCP enforcement, threshold revocation, delegation, DLP, transparency log, PDPs, WIMSE, aineb-run; current, used by `reproduce.sh` |
 
 Numbers quoted in older folders (TLS 17 of 17, mutation 54, 99 or 112) were correct for that package and are superseded by the table above.
 
@@ -81,11 +98,13 @@ Numbers quoted in older folders (TLS 17 of 17, mutation 54, 99 or 112) were corr
 - One host, loopback, small VM. No multi-host test, no real network delay, no long soak.
 - Gateway replicas and Raft nodes in the main suites run in one process; the smoke tests use real processes on one host.
 - Post-quantum key exchange tested rustls to rustls only; certificates and signatures are still classical.
-- Raft nodes authenticate each other with an HMAC, not TLS, and every node holds the revocation signing key.
+- Raft nodes authenticate each other with an HMAC, not TLS. With `--frost-share` no node holds the whole signing key (2-of-3), but threshold signing was tested on one host only, and Raft tolerates crashes, not lying nodes.
 - Identity: `aineb-idsvc` was tested with Entra- and Okta-shaped tokens from a local OIDC provider and a real SPIRE 1.11 on one host; no real Entra or Okta tenant yet.
 - WAF: CRS paranoia level 1, small hand-picked samples, one sidecar per gateway; APISIX and Istio scanner rules checked on written configs only.
-- Keys are read from files. No HSM or KMS, no threshold signing.
-- Canaries miss split, reversed, spaced or encrypted exfiltration. Audit records after the newest checkpoint are unprotected until the next one.
+- Keys and FROST shares are read from files. No HSM or KMS.
+- Canaries and DLP miss split, reversed, spaced or encrypted exfiltration. Audit records after the newest anchored checkpoint are unprotected until the next anchor (seconds).
+- Transparency log and both witnesses are our own code on the same host; no Rekor v2, no outside witness. ML-DSA-65 uses the `ml-dsa` 0.1 crate, not yet independently reviewed.
+- Injection rules were written knowing the public AgentDojo templates; no held-out data, no ML classifier. AuthZEN was tested against a mock PDP; Tetragon policies were generated and linted, not run.
 - Kernel IPv6 was checked by running the decision logic in-kernel only; the lab VM had IPv6 off.
 - The app's Token Lab and Fail-Open Auditor tabs are TypeScript simulations; they are not the evidence.
 - What is still lab-only, and the plan to close it, is in `LAB_STEP.md`.

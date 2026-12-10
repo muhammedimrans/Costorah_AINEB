@@ -1,242 +1,242 @@
 {
+  "suite": "aineb-scan: the six silent fail-opens and AINEB misconfigurations, output formats, quick scan, live confirmation with real Envoy 1.31.0",
+  "environment": {
+    "envoy": "Envoy 1.31.0 release binary (sha256 59c34f2e..., matches the release's published checksums), one host, loopback",
+    "note": "APISIX and Istio rules are checked on written configs only (no live APISIX or Istio in the lab)"
+  },
+  "summary": {
+    "total": 31,
+    "failed": 0,
+    "by_group": [
+      {
+        "group": "static",
+        "checks": 23,
+        "failed": 0
+      },
+      {
+        "group": "envoy-live",
+        "checks": 8,
+        "failed": 0
+      }
+    ]
+  },
   "checks": [
     {
       "group": "static",
       "id": "SC1",
       "label": "FO-01: ext_authz without clear_route_cache, with header-matching routes: FAIL",
-      "observed": "Some(\"FAIL\")",
-      "ok": true
+      "ok": true,
+      "observed": "Some(\"FAIL\")"
     },
     {
       "group": "static",
       "id": "SC2",
       "label": "FO-01: clear_route_cache: true: PASS",
-      "observed": "Some(\"PASS\")",
-      "ok": true
+      "ok": true,
+      "observed": "Some(\"PASS\")"
     },
     {
       "group": "static",
       "id": "SC3",
       "label": "FO-01: no header routing anywhere: REVIEW, not FAIL",
-      "observed": "Some(\"REVIEW\")",
-      "ok": true
+      "ok": true,
+      "observed": "Some(\"REVIEW\")"
     },
     {
       "group": "static",
       "id": "SC4",
       "label": "FO-04: failure_mode_allow: true FAIL; default PASS",
-      "observed": "(Some(\"FAIL\"), Some(\"PASS\"))",
-      "ok": true
+      "ok": true,
+      "observed": "(Some(\"FAIL\"), Some(\"PASS\"))"
     },
     {
       "group": "static",
       "id": "SC5",
       "label": "FO-06: envoy.string shared with upstream FAIL; per-class clusters raise nothing",
-      "observed": "(Some(\"FAIL\"), None)",
-      "ok": true
+      "ok": true,
+      "observed": "(Some(\"FAIL\"), None)"
     },
     {
       "group": "static",
       "id": "SC6",
       "label": "FO-02: no writer found REVIEW; `cat > rds.yaml` FAIL; shell temp file + mv PASS; Python temp file + os.replace PASS; Python open(rds.yaml, 'w') FAIL",
-      "observed": "(Some(\"REVIEW\"), Some(\"FAIL\"), Some(\"PASS\"), Some(\"PASS\"), Some(\"FAIL\"))",
-      "ok": true
+      "ok": true,
+      "observed": "(Some(\"REVIEW\"), Some(\"FAIL\"), Some(\"PASS\"), Some(\"PASS\"), Some(\"FAIL\"))"
     },
     {
       "group": "static",
       "id": "SC7",
       "label": "FO-04 (AINEB gateway): no revocation FAIL; stale_ms 30000 FAIL; 3000 PASS",
-      "observed": "(Some(\"FAIL\"), Some(\"FAIL\"), Some(\"PASS\"))",
-      "ok": true
+      "ok": true,
+      "observed": "(Some(\"FAIL\"), Some(\"FAIL\"), Some(\"PASS\"))"
     },
     {
       "group": "static",
       "id": "SC8",
       "label": "AN-01: replicas with an in-memory nonce store FAIL; with redis PASS",
-      "observed": "(Some(\"FAIL\"), Some(\"PASS\"))",
-      "ok": true
+      "ok": true,
+      "observed": "(Some(\"FAIL\"), Some(\"PASS\"))"
     },
     {
       "group": "static",
       "id": "SC9",
       "label": "FO-03: delegation key mode 644 FAIL; 600 PASS; owned by the agent's uid FAIL",
-      "observed": "(Some(\"FAIL\"), Some(\"PASS\"), Some(\"FAIL\"))",
-      "ok": true
+      "ok": true,
+      "observed": "(Some(\"FAIL\"), Some(\"PASS\"), Some(\"FAIL\"))"
     },
     {
       "group": "static",
       "id": "SC10",
       "label": "AN-03: identity service on a network address without TLS FAIL",
-      "observed": "Some(\"FAIL\")",
-      "ok": true
+      "ok": true,
+      "observed": "Some(\"FAIL\")"
     },
     {
       "group": "static",
       "id": "SC22",
       "label": "APISIX: forward-auth allow_degradation: true FAIL (auth skipped when the authorizer is down); limit-count with it only REVIEW",
-      "observed": "(Some(\"FAIL\"), Some(\"REVIEW\"))",
-      "ok": true
+      "ok": true,
+      "observed": "(Some(\"FAIL\"), Some(\"REVIEW\"))"
     },
     {
       "group": "static",
       "id": "SC23",
       "label": "APISIX: forward-auth without allow_degradation: no FO-04 finding",
-      "observed": "None",
-      "ok": true
+      "ok": true,
+      "observed": "None"
     },
     {
       "group": "static",
       "id": "SC24",
       "label": "Istio: ALLOW policy with an empty rule {} FAIL, a policy scoped to a SPIFFE principal PASS, PERMISSIVE mTLS REVIEW (three documents in one file)",
-      "observed": "([\"FAIL\", \"PASS\"], Some(\"REVIEW\"))",
-      "ok": true
+      "ok": true,
+      "observed": "([\"FAIL\", \"PASS\"], Some(\"REVIEW\"))"
     },
     {
       "group": "static",
       "id": "SC25",
       "label": "Istio extension providers: envoyExtAuthzHttp failOpen: true FAIL, the gRPC provider without it PASS",
-      "observed": "[\"FAIL\", \"PASS\"]",
-      "ok": true
+      "ok": true,
+      "observed": "[\"FAIL\", \"PASS\"]"
     },
     {
       "group": "static",
       "id": "SC26",
       "label": "FO-05: destination-keyed map whose value type is a verdict FAIL; the same map holding a plain byte only REVIEW",
-      "observed": "(Some(\"FAIL\"), Some(\"REVIEW\"))",
-      "ok": true
+      "ok": true,
+      "observed": "(Some(\"FAIL\"), Some(\"REVIEW\"))"
     },
     {
       "group": "static",
       "id": "SC11",
       "label": "FO-05 on the research eBPF programs: Phase 5 destination-only verdict map FAIL; Phase 6B composite key PASS and its dest_only comparison map FAIL; Phase 9 gateway-only allow list REVIEW",
-      "observed": "(Some(\"FAIL\"), true, true, Some(\"REVIEW\"))",
-      "ok": true
+      "ok": true,
+      "observed": "(Some(\"FAIL\"), true, true, Some(\"REVIEW\"))"
     },
     {
       "group": "static",
       "id": "SC12",
       "label": "FO-06 on the Phase 4 research Envoy config (the one that collapsed pools): FAIL",
-      "observed": "Some(\"FAIL\")",
-      "ok": true
+      "ok": true,
+      "observed": "Some(\"FAIL\")"
     },
     {
       "group": "static",
       "id": "SC13",
       "label": "the same Envoy config as JSON gives the same findings",
-      "observed": "(Some(\"FAIL\"), Some(\"FAIL\"))",
-      "ok": true
+      "ok": true,
+      "observed": "(Some(\"FAIL\"), Some(\"FAIL\"))"
     },
     {
       "group": "static",
       "id": "SC14",
       "label": "a malformed file is reported (REVIEW) and does not hide findings in other files",
-      "observed": "(Some(\"REVIEW\"), Some(\"FAIL\"))",
-      "ok": true
+      "ok": true,
+      "observed": "(Some(\"REVIEW\"), Some(\"FAIL\"))"
     },
     {
       "group": "static",
       "id": "SC15",
       "label": "SARIF 2.1.0 output: one result per FAIL/REVIEW, every ruleId declared",
-      "observed": "(2, [\"FO-04\", \"PARSE\"])",
-      "ok": true
+      "ok": true,
+      "observed": "(2, [\"FO-04\", \"PARSE\"])"
     },
     {
       "group": "static",
       "id": "SC16",
       "label": "JSON output counts match",
-      "observed": "Object {\"fail\": Number(1), \"pass\": Number(1), \"review\": Number(1)}",
-      "ok": true
+      "ok": true,
+      "observed": "Object {\"fail\": Number(1), \"review\": Number(1), \"pass\": Number(1)}"
     },
     {
       "group": "static",
       "id": "SC17",
       "label": "quick scan of 10,001 files (and a symlink loop) finishes well inside 60 s and exits 1 on a FAIL",
-      "observed": "(\"0.07 s\", Some(1), Some(\"10001 files scanned, 0 skipped in 0.07 s — 1 FAIL, 0 REVIEW, 1 PASS\"))",
-      "ok": true
+      "ok": true,
+      "observed": "(\"0.17 s\", Some(1), Some(\"10001 files scanned, 0 skipped in 0.17 s — 1 FAIL, 0 REVIEW, 1 PASS\"))"
     },
     {
       "group": "static",
       "id": "SC18",
       "label": "exit 0 when nothing FAILs; --strict also fails on REVIEW",
-      "observed": "(Some(0), Some(1))",
-      "ok": true
+      "ok": true,
+      "observed": "(Some(0), Some(1))"
     },
     {
       "group": "envoy-live",
       "id": "EL1",
       "label": "FO-01 live: authorizer says class=high, Envoy still sends the request to the DEFAULT cluster with HTTP 200; the scanner said FAIL",
-      "observed": "(200, 1, 0, Some(\"FAIL\"))",
-      "ok": true
+      "ok": true,
+      "observed": "(200, 1, 0, Some(\"FAIL\"))"
     },
     {
       "group": "envoy-live",
       "id": "EL2",
       "label": "FO-01 live with clear_route_cache: the request reaches the HIGH cluster; the scanner said PASS",
-      "observed": "(200, 0, 1, Some(\"PASS\"))",
-      "ok": true
+      "ok": true,
+      "observed": "(200, 0, 1, Some(\"PASS\"))"
     },
     {
       "group": "envoy-live",
       "id": "EL3",
       "label": "FO-04 live: authorizer down + failure_mode_allow: request ALLOWED to the upstream (200); the scanner said FAIL",
-      "observed": "(200, 1, Some(\"FAIL\"))",
-      "ok": true
+      "ok": true,
+      "observed": "(200, 1, Some(\"FAIL\"))"
     },
     {
       "group": "envoy-live",
       "id": "EL4",
       "label": "FO-04 live: authorizer down, default config: request denied (403), upstream untouched; the scanner said PASS",
-      "observed": "(403, 0, Some(\"PASS\"))",
-      "ok": true
+      "ok": true,
+      "observed": "(403, 0, Some(\"PASS\"))"
     },
     {
       "group": "envoy-live",
       "id": "EL5",
       "label": "FO-02 live: revocation written in place by a real script: still HTTP 200 after 10 s, no reload, no error; the scanner said FAIL for that script",
-      "observed": "(200, 200, Some(\"FAIL\"))",
-      "ok": true
+      "ok": true,
+      "observed": "(200, 200, Some(\"FAIL\"))"
     },
     {
       "group": "envoy-live",
       "id": "EL6",
       "label": "FO-02 live: the same revocation via temp file + mv takes effect (403; time to apply reported); the scanner said PASS",
-      "observed": "(200, 403, Some(1001), Some(\"PASS\"))",
-      "ok": true
+      "ok": true,
+      "observed": "(200, 403, Some(1003), Some(\"PASS\"))"
     },
     {
       "group": "envoy-live",
       "id": "EL7",
       "label": "FO-06 live: principals a and b with envoy.string filter state SHARE an upstream connection (pool not partitioned); the scanner said FAIL",
-      "observed": "({\"b\": {8}, \"a\": {8}}, Some(\"FAIL\"))",
-      "ok": true
+      "ok": true,
+      "observed": "({\"a\": {8}, \"b\": {8}}, Some(\"FAIL\"))"
     },
     {
       "group": "envoy-live",
       "id": "EL8",
       "label": "FO-06 live: per-class clusters keep a and b on separate upstream connections; the scanner raised nothing",
-      "observed": "({\"b\": {10}, \"a\": {9}}, None)",
-      "ok": true
+      "ok": true,
+      "observed": "({\"a\": {9}, \"b\": {10}}, None)"
     }
-  ],
-  "environment": {
-    "envoy": "Envoy 1.31.0 release binary (sha256 59c34f2e..., matches the release's published checksums), one host, loopback",
-    "note": "APISIX and Istio rules are checked on written configs only (no live APISIX or Istio in the lab)"
-  },
-  "suite": "aineb-scan: the six silent fail-opens and AINEB misconfigurations, output formats, quick scan, live confirmation with real Envoy 1.31.0",
-  "summary": {
-    "by_group": [
-      {
-        "checks": 23,
-        "failed": 0,
-        "group": "static"
-      },
-      {
-        "checks": 8,
-        "failed": 0,
-        "group": "envoy-live"
-      }
-    ],
-    "failed": 0,
-    "total": 31
-  }
+  ]
 }

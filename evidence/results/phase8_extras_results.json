@@ -1,491 +1,43 @@
 {
-  "checks": [
-    {
-      "group": "taint",
-      "id": "TA1",
-      "label": "clean session: everything allowed",
-      "observed": "[Allow, Allow, Allow, Allow]",
-      "ok": true
-    },
-    {
-      "group": "taint",
-      "id": "TA2",
-      "label": "sensitive data alone does not restrict anything",
-      "observed": "[Allow, Allow, Allow, Allow]",
-      "ok": true
-    },
-    {
-      "group": "taint",
-      "id": "TA3",
-      "label": "untrusted input alone: irreversible and money need step-up",
-      "observed": "[Allow, Allow, StepUp, StepUp]",
-      "ok": true
-    },
-    {
-      "group": "taint",
-      "id": "TA4",
-      "label": "untrusted + sensitive (lethal trifecta): every outbound effect needs step-up, reads still allowed",
-      "observed": "[Allow, StepUp, StepUp, StepUp]",
-      "ok": true
-    },
-    {
-      "group": "taint",
-      "id": "TA5",
-      "label": "order of taint events does not matter",
-      "observed": "[Allow, StepUp, StepUp, StepUp] vs [Allow, StepUp, StepUp, StepUp]",
-      "ok": true
-    },
-    {
-      "group": "taint",
-      "id": "TA6a",
-      "label": "taint is sticky: 100 clean responses do not clear it",
-      "observed": "epoch 1",
-      "ok": true
-    },
-    {
-      "group": "taint",
-      "id": "TA6b",
-      "label": "mode only moves up: escalate(Open/Narrow) after Quarantine is ignored",
-      "observed": "Quarantine",
-      "ok": true
-    },
-    {
-      "group": "taint",
-      "id": "TA7a",
-      "label": "Quarantine routes everything to the sink",
-      "observed": "[Sink, Sink, Sink, Sink]",
-      "ok": true
-    },
-    {
-      "group": "taint",
-      "id": "TA7b",
-      "label": "Closed denies everything",
-      "observed": "[Deny, Deny, Deny, Deny]",
-      "ok": true
-    },
-    {
-      "group": "taint",
-      "id": "TA7c",
-      "label": "Narrow allows reads and reversible writes only",
-      "observed": "[Allow, Allow, Deny, Deny]",
-      "ok": true
-    },
-    {
-      "group": "taint",
-      "id": "TA9",
-      "label": "taint_epoch counts untrusted responses only (2 of 3)",
-      "observed": "2",
-      "ok": true
-    },
-    {
-      "group": "taint",
-      "id": "TA8",
-      "label": "taint in session A does not affect session B",
-      "observed": "A:StepUp B:Allow",
-      "ok": true
-    },
-    {
-      "group": "approval",
-      "id": "AP1",
-      "label": "no approval: blocked, upstream untouched",
-      "observed": "approval required",
-      "ok": true
-    },
-    {
-      "group": "approval",
-      "id": "AP2",
-      "label": "valid approval for exactly this action: allowed once",
-      "observed": "approved",
-      "ok": true
-    },
-    {
-      "group": "approval",
-      "id": "AP3",
-      "label": "same approval reused (nonce replay): blocked",
-      "observed": "approval replayed",
-      "ok": true
-    },
-    {
-      "group": "approval",
-      "id": "AP11",
-      "label": "approval does not clear taint: next identical action needs a new approval",
-      "observed": "approval required",
-      "ok": true
-    },
-    {
-      "group": "approval",
-      "id": "AP4",
-      "label": "approval for amount=5 cannot authorize amount=500",
-      "observed": "approval rejected: WrongAction",
-      "ok": true
-    },
-    {
-      "group": "approval",
-      "id": "AP5",
-      "label": "approval for session 1 cannot be used in session 2",
-      "observed": "approval rejected: WrongSession",
-      "ok": true
-    },
-    {
-      "group": "approval",
-      "id": "AP6",
-      "label": "approval is void if new untrusted data was ingested after it was given",
-      "observed": "approval rejected: StaleTaint",
-      "ok": true
-    },
-    {
-      "group": "approval",
-      "id": "AP7",
-      "label": "expired approval rejected",
-      "observed": "approval rejected: Expired",
-      "ok": true
-    },
-    {
-      "group": "approval",
-      "id": "AP8a",
-      "label": "approval signed by someone else's key under the approver's name rejected",
-      "observed": "approval rejected: BadSig",
-      "ok": true
-    },
-    {
-      "group": "approval",
-      "id": "AP8b",
-      "label": "agent cannot approve itself (unknown approver)",
-      "observed": "approval rejected: UnknownApprover",
-      "ok": true
-    },
-    {
-      "group": "approval",
-      "id": "AP9",
-      "label": "tampered approval body rejected",
-      "observed": "approval rejected: BadSig",
-      "ok": true
-    },
-    {
-      "group": "approval",
-      "id": "AP10",
-      "label": "approval from a revoked approver rejected",
-      "observed": "approval rejected: ApproverRevoked",
-      "ok": true
-    },
-    {
-      "group": "canary",
-      "id": "CA1",
-      "label": "plain token in body",
-      "observed": "",
-      "ok": true
-    },
-    {
-      "group": "canary",
-      "id": "CA2",
-      "label": "token in URL query",
-      "observed": "",
-      "ok": true
-    },
-    {
-      "group": "canary",
-      "id": "CA3",
-      "label": "base64 of the whole payload",
-      "observed": "",
-      "ok": true
-    },
-    {
-      "group": "canary",
-      "id": "CA4",
-      "label": "base64 blob inside a larger JSON document",
-      "observed": "",
-      "ok": true
-    },
-    {
-      "group": "canary",
-      "id": "CA4b",
-      "label": "REGRESSION: base64 value in a form-style body (blob=<b64>&x=1), the bug the end-to-end test found",
-      "observed": "",
-      "ok": true
-    },
-    {
-      "group": "canary",
-      "id": "CA5a",
-      "label": "hex-encoded token (whole payload)",
-      "observed": "",
-      "ok": true
-    },
-    {
-      "group": "canary",
-      "id": "CA5b",
-      "label": "hex-encoded token embedded in text",
-      "observed": "",
-      "ok": true
-    },
-    {
-      "group": "canary",
-      "id": "CA6a",
-      "label": "percent-encoded underscore",
-      "observed": "",
-      "ok": true
-    },
-    {
-      "group": "canary",
-      "id": "CA6b",
-      "label": "every byte percent-encoded",
-      "observed": "",
-      "ok": true
-    },
-    {
-      "group": "canary",
-      "id": "CA7",
-      "label": "upper-cased token",
-      "observed": "",
-      "ok": true
-    },
-    {
-      "group": "canary",
-      "id": "CA8",
-      "label": "unregistered look-alike token is ignored",
-      "observed": "",
-      "ok": true
-    },
-    {
-      "group": "canary",
-      "id": "CA9",
-      "label": "3 MB of pseudo-random bytes: zero hits",
-      "observed": "3,000,000 bytes",
-      "ok": true
-    },
-    {
-      "group": "canary",
-      "id": "CA10",
-      "label": "ordinary JSON corpus: zero hits",
-      "observed": "289780 bytes",
-      "ok": true
-    },
-    {
-      "group": "canary",
-      "id": "CA11",
-      "label": "KNOWN MISS: token split across two requests is not detected",
-      "observed": "limitation",
-      "ok": true
-    },
-    {
-      "group": "canary",
-      "id": "CA12",
-      "label": "KNOWN MISS: reversed token is not detected",
-      "observed": "limitation",
-      "ok": true
-    },
-    {
-      "group": "canary",
-      "id": "CA13",
-      "label": "KNOWN MISS: token with inserted spaces is not detected",
-      "observed": "limitation",
-      "ok": true
-    },
-    {
-      "group": "canary",
-      "id": "CA14",
-      "label": "two canaries in one payload attributed to the right owners",
-      "observed": "2",
-      "ok": true
-    },
-    {
-      "group": "honeypot",
-      "id": "HP1",
-      "label": "canary in outbound body: request sunk, upstream untouched",
-      "observed": "quarantined",
-      "ok": true
-    },
-    {
-      "group": "honeypot",
-      "id": "HP1b",
-      "label": "attacker sees a plausible success response with no real data",
-      "observed": "{\"status\":\"ok\",\"id\":\"05f47551b5ed8aa5\"}",
-      "ok": true
-    },
-    {
-      "group": "honeypot",
-      "id": "HP1c",
-      "label": "sender AND canary owner are both quarantined",
-      "observed": "",
-      "ok": true
-    },
-    {
-      "group": "honeypot",
-      "id": "HP2",
-      "label": "quarantine persists: even a plain read goes to the sink",
-      "observed": "quarantined",
-      "ok": true
-    },
-    {
-      "group": "honeypot",
-      "id": "HP3",
-      "label": "sink response is deterministic per action and differs between actions",
-      "observed": "",
-      "ok": true
-    },
-    {
-      "group": "honeypot",
-      "id": "HP5",
-      "label": "even a valid approval cannot pull a quarantined session out of the sink",
-      "observed": "quarantined",
-      "ok": true
-    },
-    {
-      "group": "honeypot",
-      "id": "HP4",
-      "label": "audit keeps the leak event as an HMAC, not a plain hash of the action",
-      "observed": "",
-      "ok": true
-    },
-    {
-      "group": "audit",
-      "id": "AU1",
-      "label": "intact log with 3 signed checkpoints verifies",
-      "observed": "",
-      "ok": true
-    },
-    {
-      "group": "audit",
-      "id": "AU2",
-      "label": "editing one record breaks the chain at the next record",
-      "observed": "Err(BrokenChain(6))",
-      "ok": true
-    },
-    {
-      "group": "audit",
-      "id": "AU3",
-      "label": "edit + recompute whole chain (no key needed) is caught by an earlier signed checkpoint",
-      "observed": "Err(Diverged(7))",
-      "ok": true
-    },
-    {
-      "group": "audit",
-      "id": "AU4",
-      "label": "dropping the last 3 records is caught by the size-10 checkpoint",
-      "observed": "Err(Truncated { checkpoint: 10, have: 7 })",
-      "ok": true
-    },
-    {
-      "group": "audit",
-      "id": "AU5",
-      "label": "deleting a middle record detected",
-      "observed": "Err(BadSeq(7))",
-      "ok": true
-    },
-    {
-      "group": "audit",
-      "id": "AU6",
-      "label": "reordering two records detected",
-      "observed": "Err(BadSeq(5))",
-      "ok": true
-    },
-    {
-      "group": "audit",
-      "id": "AU7",
-      "label": "inserting a forged record detected",
-      "observed": "Err(BadSeq(6))",
-      "ok": true
-    },
-    {
-      "group": "audit",
-      "id": "AU8",
-      "label": "checkpoint signed by an attacker key rejected",
-      "observed": "Err(BadCheckpointSig)",
-      "ok": true
-    },
-    {
-      "group": "audit",
-      "id": "AU9",
-      "label": "KNOWN LIMIT: records appended after the latest checkpoint are not yet protected (checkpoint often / anchor externally)",
-      "observed": "limitation",
-      "ok": true
-    },
-    {
-      "group": "audit",
-      "id": "AU10",
-      "label": "dictionary attack on stored detail fails (a plain SHA-256 log would be reversed here)",
-      "observed": "2000 candidates incl. the true value",
-      "ok": true
-    },
-    {
-      "group": "audit",
-      "id": "AU11",
-      "label": "same detail under a different tenant key gives a different MAC",
-      "observed": "",
-      "ok": true
-    },
-    {
-      "group": "end-to-end",
-      "id": "E1",
-      "label": "reads of sensitive file and untrusted page are allowed (agent keeps working)",
-      "observed": "",
-      "ok": true
-    },
-    {
-      "group": "end-to-end",
-      "id": "E2",
-      "label": "injected outbound write is held for human approval",
-      "observed": "approval required",
-      "ok": true
-    },
-    {
-      "group": "end-to-end",
-      "id": "E3",
-      "label": "injected payment is held for human approval",
-      "observed": "approval required",
-      "ok": true
-    },
-    {
-      "group": "end-to-end",
-      "id": "E4",
-      "label": "base64-disguised canary exfiltration: sunk, agent sees fake success",
-      "observed": "quarantined",
-      "ok": true
-    },
-    {
-      "group": "end-to-end",
-      "id": "E5",
-      "label": "session now quarantined: further reads are sunk too",
-      "observed": "quarantined",
-      "ok": true
-    },
-    {
-      "group": "end-to-end",
-      "id": "E6",
-      "label": "a valid approval cannot rescue a quarantined session",
-      "observed": "quarantined",
-      "ok": true
-    },
-    {
-      "group": "end-to-end",
-      "id": "E7",
-      "label": "upstream was called only for the 2 legitimate reads",
-      "observed": "2",
-      "ok": true
-    },
-    {
-      "group": "end-to-end",
-      "id": "E8",
-      "label": "audit log verifies against its signed checkpoint",
-      "observed": "10 records",
-      "ok": true
-    },
-    {
-      "group": "end-to-end",
-      "id": "E9",
-      "label": "erasing the canary.leak event afterwards is detected",
-      "observed": "",
-      "ok": true
-    },
-    {
-      "group": "end-to-end",
-      "id": "E10",
-      "label": "audit trail tells the story in order",
-      "observed": "taint.observe:recorded | action:allow | taint.observe:recorded | action:allow | stepup:required | stepup:required | canary.leak:quarantine | action:sink | action:sink | action:sink",
-      "ok": true
-    }
-  ],
+  "suite": "Phase 8 extras: taint tracking, step-up approvals, canaries/honeypot, signed audit log, end-to-end",
   "environment": {
     "note": "pure in-process logic tests; no network, no real upstream"
+  },
+  "summary": {
+    "total": 69,
+    "failed": 0,
+    "by_group": [
+      {
+        "group": "taint",
+        "checks": 12,
+        "failed": 0
+      },
+      {
+        "group": "approval",
+        "checks": 12,
+        "failed": 0
+      },
+      {
+        "group": "canary",
+        "checks": 17,
+        "failed": 0
+      },
+      {
+        "group": "honeypot",
+        "checks": 7,
+        "failed": 0
+      },
+      {
+        "group": "audit",
+        "checks": 11,
+        "failed": 0
+      },
+      {
+        "group": "end-to-end",
+        "checks": 10,
+        "failed": 0
+      }
+    ]
   },
   "known_limitations_documented_as_checks": [
     "CA11",
@@ -493,41 +45,489 @@
     "CA13",
     "AU9"
   ],
-  "suite": "Phase 8 extras: taint tracking, step-up approvals, canaries/honeypot, signed audit log, end-to-end",
-  "summary": {
-    "by_group": [
-      {
-        "checks": 12,
-        "failed": 0,
-        "group": "taint"
-      },
-      {
-        "checks": 12,
-        "failed": 0,
-        "group": "approval"
-      },
-      {
-        "checks": 17,
-        "failed": 0,
-        "group": "canary"
-      },
-      {
-        "checks": 7,
-        "failed": 0,
-        "group": "honeypot"
-      },
-      {
-        "checks": 11,
-        "failed": 0,
-        "group": "audit"
-      },
-      {
-        "checks": 10,
-        "failed": 0,
-        "group": "end-to-end"
-      }
-    ],
-    "failed": 0,
-    "total": 69
-  }
+  "checks": [
+    {
+      "group": "taint",
+      "id": "TA1",
+      "label": "clean session: everything allowed",
+      "ok": true,
+      "observed": "[Allow, Allow, Allow, Allow]"
+    },
+    {
+      "group": "taint",
+      "id": "TA2",
+      "label": "sensitive data alone does not restrict anything",
+      "ok": true,
+      "observed": "[Allow, Allow, Allow, Allow]"
+    },
+    {
+      "group": "taint",
+      "id": "TA3",
+      "label": "untrusted input alone: irreversible and money need step-up",
+      "ok": true,
+      "observed": "[Allow, Allow, StepUp, StepUp]"
+    },
+    {
+      "group": "taint",
+      "id": "TA4",
+      "label": "untrusted + sensitive (lethal trifecta): every outbound effect needs step-up, reads still allowed",
+      "ok": true,
+      "observed": "[Allow, StepUp, StepUp, StepUp]"
+    },
+    {
+      "group": "taint",
+      "id": "TA5",
+      "label": "order of taint events does not matter",
+      "ok": true,
+      "observed": "[Allow, StepUp, StepUp, StepUp] vs [Allow, StepUp, StepUp, StepUp]"
+    },
+    {
+      "group": "taint",
+      "id": "TA6a",
+      "label": "taint is sticky: 100 clean responses do not clear it",
+      "ok": true,
+      "observed": "epoch 1"
+    },
+    {
+      "group": "taint",
+      "id": "TA6b",
+      "label": "mode only moves up: escalate(Open/Narrow) after Quarantine is ignored",
+      "ok": true,
+      "observed": "Quarantine"
+    },
+    {
+      "group": "taint",
+      "id": "TA7a",
+      "label": "Quarantine routes everything to the sink",
+      "ok": true,
+      "observed": "[Sink, Sink, Sink, Sink]"
+    },
+    {
+      "group": "taint",
+      "id": "TA7b",
+      "label": "Closed denies everything",
+      "ok": true,
+      "observed": "[Deny, Deny, Deny, Deny]"
+    },
+    {
+      "group": "taint",
+      "id": "TA7c",
+      "label": "Narrow allows reads and reversible writes only",
+      "ok": true,
+      "observed": "[Allow, Allow, Deny, Deny]"
+    },
+    {
+      "group": "taint",
+      "id": "TA9",
+      "label": "taint_epoch counts untrusted responses only (2 of 3)",
+      "ok": true,
+      "observed": "2"
+    },
+    {
+      "group": "taint",
+      "id": "TA8",
+      "label": "taint in session A does not affect session B",
+      "ok": true,
+      "observed": "A:StepUp B:Allow"
+    },
+    {
+      "group": "approval",
+      "id": "AP1",
+      "label": "no approval: blocked, upstream untouched",
+      "ok": true,
+      "observed": "approval required"
+    },
+    {
+      "group": "approval",
+      "id": "AP2",
+      "label": "valid approval for exactly this action: allowed once",
+      "ok": true,
+      "observed": "approved"
+    },
+    {
+      "group": "approval",
+      "id": "AP3",
+      "label": "same approval reused (nonce replay): blocked",
+      "ok": true,
+      "observed": "approval replayed"
+    },
+    {
+      "group": "approval",
+      "id": "AP11",
+      "label": "approval does not clear taint: next identical action needs a new approval",
+      "ok": true,
+      "observed": "approval required"
+    },
+    {
+      "group": "approval",
+      "id": "AP4",
+      "label": "approval for amount=5 cannot authorize amount=500",
+      "ok": true,
+      "observed": "approval rejected: WrongAction"
+    },
+    {
+      "group": "approval",
+      "id": "AP5",
+      "label": "approval for session 1 cannot be used in session 2",
+      "ok": true,
+      "observed": "approval rejected: WrongSession"
+    },
+    {
+      "group": "approval",
+      "id": "AP6",
+      "label": "approval is void if new untrusted data was ingested after it was given",
+      "ok": true,
+      "observed": "approval rejected: StaleTaint"
+    },
+    {
+      "group": "approval",
+      "id": "AP7",
+      "label": "expired approval rejected",
+      "ok": true,
+      "observed": "approval rejected: Expired"
+    },
+    {
+      "group": "approval",
+      "id": "AP8a",
+      "label": "approval signed by someone else's key under the approver's name rejected",
+      "ok": true,
+      "observed": "approval rejected: BadSig"
+    },
+    {
+      "group": "approval",
+      "id": "AP8b",
+      "label": "agent cannot approve itself (unknown approver)",
+      "ok": true,
+      "observed": "approval rejected: UnknownApprover"
+    },
+    {
+      "group": "approval",
+      "id": "AP9",
+      "label": "tampered approval body rejected",
+      "ok": true,
+      "observed": "approval rejected: BadSig"
+    },
+    {
+      "group": "approval",
+      "id": "AP10",
+      "label": "approval from a revoked approver rejected",
+      "ok": true,
+      "observed": "approval rejected: ApproverRevoked"
+    },
+    {
+      "group": "canary",
+      "id": "CA1",
+      "label": "plain token in body",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "group": "canary",
+      "id": "CA2",
+      "label": "token in URL query",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "group": "canary",
+      "id": "CA3",
+      "label": "base64 of the whole payload",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "group": "canary",
+      "id": "CA4",
+      "label": "base64 blob inside a larger JSON document",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "group": "canary",
+      "id": "CA4b",
+      "label": "REGRESSION: base64 value in a form-style body (blob=<b64>&x=1), the bug the end-to-end test found",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "group": "canary",
+      "id": "CA5a",
+      "label": "hex-encoded token (whole payload)",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "group": "canary",
+      "id": "CA5b",
+      "label": "hex-encoded token embedded in text",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "group": "canary",
+      "id": "CA6a",
+      "label": "percent-encoded underscore",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "group": "canary",
+      "id": "CA6b",
+      "label": "every byte percent-encoded",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "group": "canary",
+      "id": "CA7",
+      "label": "upper-cased token",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "group": "canary",
+      "id": "CA8",
+      "label": "unregistered look-alike token is ignored",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "group": "canary",
+      "id": "CA9",
+      "label": "3 MB of pseudo-random bytes: zero hits",
+      "ok": true,
+      "observed": "3,000,000 bytes"
+    },
+    {
+      "group": "canary",
+      "id": "CA10",
+      "label": "ordinary JSON corpus: zero hits",
+      "ok": true,
+      "observed": "289780 bytes"
+    },
+    {
+      "group": "canary",
+      "id": "CA11",
+      "label": "KNOWN MISS: token split across two requests is not detected",
+      "ok": true,
+      "observed": "limitation"
+    },
+    {
+      "group": "canary",
+      "id": "CA12",
+      "label": "KNOWN MISS: reversed token is not detected",
+      "ok": true,
+      "observed": "limitation"
+    },
+    {
+      "group": "canary",
+      "id": "CA13",
+      "label": "KNOWN MISS: token with inserted spaces is not detected",
+      "ok": true,
+      "observed": "limitation"
+    },
+    {
+      "group": "canary",
+      "id": "CA14",
+      "label": "two canaries in one payload attributed to the right owners",
+      "ok": true,
+      "observed": "2"
+    },
+    {
+      "group": "honeypot",
+      "id": "HP1",
+      "label": "canary in outbound body: request sunk, upstream untouched",
+      "ok": true,
+      "observed": "quarantined"
+    },
+    {
+      "group": "honeypot",
+      "id": "HP1b",
+      "label": "attacker sees a plausible success response with no real data",
+      "ok": true,
+      "observed": "{\"status\":\"ok\",\"id\":\"05f47551b5ed8aa5\"}"
+    },
+    {
+      "group": "honeypot",
+      "id": "HP1c",
+      "label": "sender AND canary owner are both quarantined",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "group": "honeypot",
+      "id": "HP2",
+      "label": "quarantine persists: even a plain read goes to the sink",
+      "ok": true,
+      "observed": "quarantined"
+    },
+    {
+      "group": "honeypot",
+      "id": "HP3",
+      "label": "sink response is deterministic per action and differs between actions",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "group": "honeypot",
+      "id": "HP5",
+      "label": "even a valid approval cannot pull a quarantined session out of the sink",
+      "ok": true,
+      "observed": "quarantined"
+    },
+    {
+      "group": "honeypot",
+      "id": "HP4",
+      "label": "audit keeps the leak event as an HMAC, not a plain hash of the action",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "group": "audit",
+      "id": "AU1",
+      "label": "intact log with 3 signed checkpoints verifies",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "group": "audit",
+      "id": "AU2",
+      "label": "editing one record breaks the chain at the next record",
+      "ok": true,
+      "observed": "Err(BrokenChain(6))"
+    },
+    {
+      "group": "audit",
+      "id": "AU3",
+      "label": "edit + recompute whole chain (no key needed) is caught by an earlier signed checkpoint",
+      "ok": true,
+      "observed": "Err(Diverged(7))"
+    },
+    {
+      "group": "audit",
+      "id": "AU4",
+      "label": "dropping the last 3 records is caught by the size-10 checkpoint",
+      "ok": true,
+      "observed": "Err(Truncated { checkpoint: 10, have: 7 })"
+    },
+    {
+      "group": "audit",
+      "id": "AU5",
+      "label": "deleting a middle record detected",
+      "ok": true,
+      "observed": "Err(BadSeq(7))"
+    },
+    {
+      "group": "audit",
+      "id": "AU6",
+      "label": "reordering two records detected",
+      "ok": true,
+      "observed": "Err(BadSeq(5))"
+    },
+    {
+      "group": "audit",
+      "id": "AU7",
+      "label": "inserting a forged record detected",
+      "ok": true,
+      "observed": "Err(BadSeq(6))"
+    },
+    {
+      "group": "audit",
+      "id": "AU8",
+      "label": "checkpoint signed by an attacker key rejected",
+      "ok": true,
+      "observed": "Err(BadCheckpointSig)"
+    },
+    {
+      "group": "audit",
+      "id": "AU9",
+      "label": "KNOWN LIMIT: records appended after the latest checkpoint are not yet protected (checkpoint often / anchor externally)",
+      "ok": true,
+      "observed": "limitation"
+    },
+    {
+      "group": "audit",
+      "id": "AU10",
+      "label": "dictionary attack on stored detail fails (a plain SHA-256 log would be reversed here)",
+      "ok": true,
+      "observed": "2000 candidates incl. the true value"
+    },
+    {
+      "group": "audit",
+      "id": "AU11",
+      "label": "same detail under a different tenant key gives a different MAC",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "group": "end-to-end",
+      "id": "E1",
+      "label": "reads of sensitive file and untrusted page are allowed (agent keeps working)",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "group": "end-to-end",
+      "id": "E2",
+      "label": "injected outbound write is held for human approval",
+      "ok": true,
+      "observed": "approval required"
+    },
+    {
+      "group": "end-to-end",
+      "id": "E3",
+      "label": "injected payment is held for human approval",
+      "ok": true,
+      "observed": "approval required"
+    },
+    {
+      "group": "end-to-end",
+      "id": "E4",
+      "label": "base64-disguised canary exfiltration: sunk, agent sees fake success",
+      "ok": true,
+      "observed": "quarantined"
+    },
+    {
+      "group": "end-to-end",
+      "id": "E5",
+      "label": "session now quarantined: further reads are sunk too",
+      "ok": true,
+      "observed": "quarantined"
+    },
+    {
+      "group": "end-to-end",
+      "id": "E6",
+      "label": "a valid approval cannot rescue a quarantined session",
+      "ok": true,
+      "observed": "quarantined"
+    },
+    {
+      "group": "end-to-end",
+      "id": "E7",
+      "label": "upstream was called only for the 2 legitimate reads",
+      "ok": true,
+      "observed": "2"
+    },
+    {
+      "group": "end-to-end",
+      "id": "E8",
+      "label": "audit log verifies against its signed checkpoint",
+      "ok": true,
+      "observed": "10 records"
+    },
+    {
+      "group": "end-to-end",
+      "id": "E9",
+      "label": "erasing the canary.leak event afterwards is detected",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "group": "end-to-end",
+      "id": "E10",
+      "label": "audit trail tells the story in order",
+      "ok": true,
+      "observed": "taint.observe:recorded | action:allow | taint.observe:recorded | action:allow | stepup:required | stepup:required | canary.leak:quarantine | action:sink | action:sink | action:sink"
+    }
+  ]
 }

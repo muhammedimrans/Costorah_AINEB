@@ -1,0 +1,2368 @@
+{
+ "what": "Every scripted phase 13 mutant (evidence/mutation/run_mutants.py; the 4 in-kernel ones run separately) re-applied to the phase 14 code and judged by the unchanged phase 7-13 suites. Patterns that phase 14 moved are re-anchored in run_mutants_p14.py LEGACY_PATCH with the same edit. Run in two parts: the 133 mutants in files phase 14 changed, then the 86 in unchanged files.",
+ "survivor_analysis": {
+  "M7": "Removes the trailing-bytes check in token decoding. The canonical re-encoding check rejects the same tokens, so the behaviour is unchanged; removing both is caught (same result as the phase 13 sweep)."
+ },
+ "total": 219,
+ "killed": 218,
+ "mutants": [
+  {
+   "id": "T1",
+   "mutation": "TLS 1.2 allowed",
+   "group": "p13:tls_and_admin_port",
+   "suite": "tls_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "TL5"
+   ]
+  },
+  {
+   "id": "T2",
+   "mutation": "client certificates never required",
+   "group": "p13:tls_and_admin_port",
+   "suite": "tls_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "TL8",
+    "TL9"
+   ]
+  },
+  {
+   "id": "T3",
+   "mutation": "admin port allowed on any address",
+   "group": "p13:tls_and_admin_port",
+   "suite": "tls_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "TL13"
+   ]
+  },
+  {
+   "id": "T4",
+   "mutation": "no per-request read timeout after the handshake",
+   "group": "p13:tls_and_admin_port",
+   "suite": "tls_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "TL2b",
+    "TL3",
+    "TL5"
+   ]
+  },
+  {
+   "id": "T5",
+   "mutation": "TLS configuration ignored (serves plain HTTP)",
+   "group": "p13:tls_and_admin_port",
+   "suite": "tls_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "tls_gateway"
+   ]
+  },
+  {
+   "id": "T6",
+   "mutation": "revocation kill skipped for connections",
+   "group": "p13:tls_and_admin_port",
+   "suite": "tls_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "TL7"
+   ]
+  },
+  {
+   "id": "Z1",
+   "mutation": "hybrid_required does not restrict the key exchange",
+   "group": "p13:post_quantum_tls",
+   "suite": "tls_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "PQ4"
+   ]
+  },
+  {
+   "id": "Z2",
+   "mutation": "hybrid group never offered by default",
+   "group": "p13:post_quantum_tls",
+   "suite": "tls_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "PQ1",
+    "PQ2"
+   ]
+  },
+  {
+   "id": "Z3",
+   "mutation": "hybrid handshakes counted as classical",
+   "group": "p13:post_quantum_tls",
+   "suite": "tls_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "PQ1",
+    "PQ2"
+   ]
+  },
+  {
+   "id": "Z4",
+   "mutation": "classical_only still offers the hybrid",
+   "group": "p13:post_quantum_tls",
+   "suite": "tls_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "PQ6"
+   ]
+  },
+  {
+   "id": "Z5",
+   "mutation": "no timeout during the TLS handshake",
+   "group": "p13:post_quantum_tls",
+   "suite": "tls_gateway",
+   "result": "KILLED",
+   "failed_checks": [
+    "TL6"
+   ]
+  },
+  {
+   "id": "R1",
+   "mutation": "vote granted to a candidate with a stale log",
+   "group": "p13:ha_revocation_authority",
+   "suite": "ra_cluster",
+   "result": "KILLED",
+   "failed_checks": [
+    "K8"
+   ]
+  },
+  {
+   "id": "R2",
+   "mutation": "commit with a minority (1 node) instead of a majority",
+   "group": "p13:ha_revocation_authority",
+   "suite": "ra_cluster",
+   "result": "KILLED",
+   "failed_checks": [
+    "K7",
+    "K7e",
+    "K13",
+    "K18"
+   ]
+  },
+  {
+   "id": "R3",
+   "mutation": "leader never steps down without a majority",
+   "group": "p13:ha_revocation_authority",
+   "suite": "ra_cluster",
+   "result": "KILLED",
+   "failed_checks": [
+    "K7b",
+    "K13b"
+   ]
+  },
+  {
+   "id": "R4",
+   "mutation": "votes not persisted",
+   "group": "p13:ha_revocation_authority",
+   "suite": "ra_cluster",
+   "result": "KILLED",
+   "failed_checks": [
+    "K11"
+   ]
+  },
+  {
+   "id": "R5",
+   "mutation": "log entries not persisted on append",
+   "group": "p13:ha_revocation_authority",
+   "suite": "ra_cluster",
+   "result": "KILLED",
+   "failed_checks": [
+    "ra_cluster"
+   ]
+  },
+  {
+   "id": "R6",
+   "mutation": "followers do not verify entry signature/epoch",
+   "group": "p13:ha_revocation_authority",
+   "suite": "ra_cluster",
+   "result": "KILLED",
+   "failed_checks": [
+    "K17"
+   ]
+  },
+  {
+   "id": "R7",
+   "mutation": "beats sent before the leader committed its no-op",
+   "group": "p13:ha_revocation_authority",
+   "suite": "ra_cluster",
+   "result": "KILLED",
+   "failed_checks": [
+    "K18"
+   ]
+  },
+  {
+   "id": "R8",
+   "mutation": "uncommitted entries pushed to gateways",
+   "group": "p13:ha_revocation_authority",
+   "suite": "ra_cluster",
+   "result": "KILLED",
+   "failed_checks": [
+    "K7e"
+   ]
+  },
+  {
+   "id": "R9",
+   "mutation": "node-to-node HMAC not verified",
+   "group": "p13:ha_revocation_authority",
+   "suite": "ra_cluster",
+   "result": "KILLED",
+   "failed_checks": [
+    "K9"
+   ]
+  },
+  {
+   "id": "R10",
+   "mutation": "revocation acknowledged before it is committed",
+   "group": "p13:ha_revocation_authority",
+   "suite": "ra_cluster",
+   "result": "KILLED",
+   "failed_checks": [
+    "K4",
+    "K5",
+    "K7",
+    "K8",
+    "K8c",
+    "K13"
+   ]
+  },
+  {
+   "id": "R11",
+   "mutation": "followers keep conflicting entries (no truncation)",
+   "group": "p13:ha_revocation_authority",
+   "suite": "ra_cluster",
+   "result": "KILLED",
+   "failed_checks": [
+    "ra_cluster"
+   ]
+  },
+  {
+   "id": "R12",
+   "mutation": "cluster nodes key gateway connections by id (same-id gateways starve)",
+   "group": "p13:ha_revocation_authority",
+   "suite": "ra_cluster",
+   "result": "KILLED",
+   "failed_checks": [
+    "K13c",
+    "K18b",
+    "K16"
+   ]
+  },
+  {
+   "id": "I16",
+   "mutation": "agent's trust domain not compared with ours",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "E23"
+   ]
+  },
+  {
+   "id": "I17",
+   "mutation": "delegated scope not required",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "E9"
+   ]
+  },
+  {
+   "id": "I18",
+   "mutation": "required claims (tenant, version) not checked",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "E11"
+   ]
+  },
+  {
+   "id": "I19",
+   "mutation": "human taken from `sub` instead of the configured subject claim",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E10",
+    "E17"
+   ]
+  },
+  {
+   "id": "I20",
+   "mutation": "exchange PoP signature not verified",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "E14",
+    "E15",
+    "E18"
+   ]
+  },
+  {
+   "id": "I21",
+   "mutation": "exchange PoP timestamp not checked",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "E16"
+   ]
+  },
+  {
+   "id": "I22",
+   "mutation": "exchange nonce replay not checked",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "E17"
+   ]
+  },
+  {
+   "id": "I23",
+   "mutation": "grant matched without the agent (any agent may act for the human)",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "E6",
+    "L4"
+   ]
+  },
+  {
+   "id": "I24",
+   "mutation": "issued token may outlive the human's token",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "E3",
+    "E5"
+   ]
+  },
+  {
+   "id": "I25",
+   "mutation": "issued token may outlive the agent's SVID",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "E4"
+   ]
+  },
+  {
+   "id": "I26",
+   "mutation": "stale keys used forever (no max_stale)",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "K7"
+   ]
+  },
+  {
+   "id": "I27",
+   "mutation": "unknown kid refetch not rate limited",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "K4"
+   ]
+  },
+  {
+   "id": "I28",
+   "mutation": "no early refresh for an unknown kid (rotation needs a restart or the schedule)",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "K3"
+   ]
+  },
+  {
+   "id": "I29",
+   "mutation": "repeated form parameters accepted (last wins)",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "E19"
+   ]
+  },
+  {
+   "id": "I30",
+   "mutation": "issuer name not prefixed to the human id",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "E1",
+    "E2",
+    "E22",
+    "G1",
+    "G4"
+   ]
+  },
+  {
+   "id": "I31",
+   "mutation": "weak cnf keys accepted",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "E28b"
+   ]
+  },
+  {
+   "id": "F1",
+   "mutation": "clear_route_cache never read (always treated as missing)",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC2",
+    "SC18",
+    "EL2"
+   ]
+  },
+  {
+   "id": "F2",
+   "mutation": "header-matching routes not detected",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC1",
+    "SC13",
+    "SC17",
+    "EL1"
+   ]
+  },
+  {
+   "id": "F3",
+   "mutation": "failure_mode_allow ignored",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC4",
+    "SC13",
+    "SC14",
+    "SC15",
+    "EL3"
+   ]
+  },
+  {
+   "id": "F4",
+   "mutation": "envoy.string filter state not flagged",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC5",
+    "SC12",
+    "EL7"
+   ]
+  },
+  {
+   "id": "F5",
+   "mutation": "shell redirection onto the RDS file not seen as an in-place write",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC6",
+    "EL5"
+   ]
+  },
+  {
+   "id": "F6",
+   "mutation": "mv onto the RDS file treated as in place",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC6",
+    "EL6"
+   ]
+  },
+  {
+   "id": "F7",
+   "mutation": "Python open(rds, 'w') not seen as an in-place write",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC6"
+   ]
+  },
+  {
+   "id": "F8",
+   "mutation": "revocation staleness limit raised to 50 s",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC7"
+   ]
+  },
+  {
+   "id": "F9",
+   "mutation": "gateway without revocation passes",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC7"
+   ]
+  },
+  {
+   "id": "F10",
+   "mutation": "replicas with an in-memory nonce store pass",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC8"
+   ]
+  },
+  {
+   "id": "F11",
+   "mutation": "group/world-readable signing key passes",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC9"
+   ]
+  },
+  {
+   "id": "F12",
+   "mutation": "signing key owned by the agent passes",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC9"
+   ]
+  },
+  {
+   "id": "F13",
+   "mutation": "any eBPF key counted as carrying identity",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC26",
+    "SC11"
+   ]
+  },
+  {
+   "id": "F14",
+   "mutation": "destination-only verdict maps reported as REVIEW, not FAIL",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC26"
+   ]
+  },
+  {
+   "id": "F15",
+   "mutation": "SARIF leaves out REVIEW findings",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC15"
+   ]
+  },
+  {
+   "id": "F16",
+   "mutation": "parse errors swallowed",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC14"
+   ]
+  },
+  {
+   "id": "F17",
+   "mutation": "identity service without TLS passes",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC10"
+   ]
+  },
+  {
+   "id": "A1",
+   "mutation": "2xx answers judged as denied (unexpected allows never alert)",
+   "group": "p13:synthetic_attacker",
+   "suite": "attacker",
+   "result": "KILLED",
+   "failed_checks": [
+    "A3",
+    "A4",
+    "A5"
+   ]
+  },
+  {
+   "id": "A2",
+   "mutation": "no answer judged as denied",
+   "group": "p13:synthetic_attacker",
+   "suite": "attacker",
+   "result": "KILLED",
+   "failed_checks": [
+    "A7"
+   ]
+  },
+  {
+   "id": "A3",
+   "mutation": "failed control request not alerted",
+   "group": "p13:synthetic_attacker",
+   "suite": "attacker",
+   "result": "KILLED",
+   "failed_checks": [
+    "A7"
+   ]
+  },
+  {
+   "id": "A4",
+   "mutation": "replicas never attacked",
+   "group": "p13:synthetic_attacker",
+   "suite": "attacker",
+   "result": "KILLED",
+   "failed_checks": [
+    "A5"
+   ]
+  },
+  {
+   "id": "A5",
+   "mutation": "revoked credentials never tried",
+   "group": "p13:synthetic_attacker",
+   "suite": "attacker",
+   "result": "KILLED",
+   "failed_checks": [
+    "A1",
+    "A2",
+    "A4",
+    "A10"
+   ]
+  },
+  {
+   "id": "A6",
+   "mutation": "tampering attacks send the untampered token",
+   "group": "p13:synthetic_attacker",
+   "suite": "attacker",
+   "result": "KILLED",
+   "failed_checks": [
+    "A1",
+    "A4",
+    "A5",
+    "A6",
+    "A8",
+    "A10"
+   ]
+  },
+  {
+   "id": "A7",
+   "mutation": "earlier canary tokens not kept (expired-token attack never runs)",
+   "group": "p13:synthetic_attacker",
+   "suite": "attacker",
+   "result": "KILLED",
+   "failed_checks": [
+    "A8"
+   ]
+  },
+  {
+   "id": "W1",
+   "mutation": "enforce: WAF block verdicts only logged",
+   "group": "p13:waf",
+   "suite": "waf",
+   "result": "KILLED",
+   "failed_checks": [
+    "W2",
+    "W3",
+    "W4",
+    "W5",
+    "W6",
+    "W11",
+    "R3",
+    "R4"
+   ]
+  },
+  {
+   "id": "W2",
+   "mutation": "enforce: WAF errors fail open",
+   "group": "p13:waf",
+   "suite": "waf",
+   "result": "KILLED",
+   "failed_checks": [
+    "C5",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F7",
+    "F8"
+   ]
+  },
+  {
+   "id": "W3",
+   "mutation": "route asking for a WAF starts without one",
+   "group": "p13:waf",
+   "suite": "waf",
+   "result": "KILLED",
+   "failed_checks": [
+    "C1",
+    "C2"
+   ]
+  },
+  {
+   "id": "W4",
+   "mutation": "unknown WAF mode accepted",
+   "group": "p13:waf",
+   "suite": "waf",
+   "result": "KILLED",
+   "failed_checks": [
+    "C3"
+   ]
+  },
+  {
+   "id": "W5",
+   "mutation": "non-loopback WAF address accepted",
+   "group": "p13:waf",
+   "suite": "waf",
+   "result": "KILLED",
+   "failed_checks": [
+    "C4"
+   ]
+  },
+  {
+   "id": "W6",
+   "mutation": "credentials sent to the WAF",
+   "group": "p13:waf",
+   "suite": "waf",
+   "result": "KILLED",
+   "failed_checks": [
+    "F1"
+   ]
+  },
+  {
+   "id": "W7",
+   "mutation": "no overall deadline on the WAF answer",
+   "group": "p13:waf",
+   "suite": "waf",
+   "result": "KILLED",
+   "failed_checks": [
+    "F5"
+   ]
+  },
+  {
+   "id": "W8",
+   "mutation": "WAF HTTP status not checked",
+   "group": "p13:waf",
+   "suite": "waf",
+   "result": "KILLED",
+   "failed_checks": [
+    "F2",
+    "F6"
+   ]
+  },
+  {
+   "id": "W9",
+   "mutation": "answer without a verdict treated as pass",
+   "group": "p13:waf",
+   "suite": "waf",
+   "result": "KILLED",
+   "failed_checks": [
+    "F3"
+   ]
+  },
+  {
+   "id": "W10",
+   "mutation": "waf.default_mode ignored",
+   "group": "p13:waf",
+   "suite": "waf",
+   "result": "KILLED",
+   "failed_checks": [
+    "C5",
+    "W8"
+   ]
+  },
+  {
+   "id": "W11",
+   "mutation": "enforce blocks not audited",
+   "group": "p13:waf",
+   "suite": "waf",
+   "result": "KILLED",
+   "failed_checks": [
+    "W11"
+   ]
+  },
+  {
+   "id": "W12",
+   "mutation": "monitor would-block not counted",
+   "group": "p13:waf",
+   "suite": "waf",
+   "result": "KILLED",
+   "failed_checks": [
+    "W7",
+    "W8"
+   ]
+  },
+  {
+   "id": "W13",
+   "mutation": "request body not sent to the WAF",
+   "group": "p13:waf",
+   "suite": "waf",
+   "result": "KILLED",
+   "failed_checks": [
+    "F1",
+    "W3",
+    "W11",
+    "R1",
+    "R4"
+   ]
+  },
+  {
+   "id": "F19",
+   "mutation": "APISIX allow_degradation ignored",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC22"
+   ]
+  },
+  {
+   "id": "F20",
+   "mutation": "APISIX auth plugins only REVIEW",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC22"
+   ]
+  },
+  {
+   "id": "F21",
+   "mutation": "Istio match-everything rule not detected",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC24"
+   ]
+  },
+  {
+   "id": "F22",
+   "mutation": "Istio PERMISSIVE mTLS ignored",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC24"
+   ]
+  },
+  {
+   "id": "F23",
+   "mutation": "Istio ext authz failOpen ignored",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC25"
+   ]
+  },
+  {
+   "id": "M1",
+   "mutation": "skip service-signature check",
+   "group": "p13:token_verifier_and_replay",
+   "suite": "rq_p7_02",
+   "result": "KILLED",
+   "failed_checks": []
+  },
+  {
+   "id": "M2",
+   "mutation": "skip tenant check",
+   "group": "p13:token_verifier_and_replay",
+   "suite": "rq_p7_02",
+   "result": "KILLED",
+   "failed_checks": []
+  },
+  {
+   "id": "M3",
+   "mutation": "skip replay check",
+   "group": "p13:token_verifier_and_replay",
+   "suite": "rq_p7_02",
+   "result": "KILLED",
+   "failed_checks": []
+  },
+  {
+   "id": "M4",
+   "mutation": "skip canonical-encoding check",
+   "group": "p13:token_verifier_and_replay",
+   "suite": "rq_p7_02",
+   "result": "KILLED",
+   "failed_checks": []
+  },
+  {
+   "id": "M5",
+   "mutation": "skip human-revocation check",
+   "group": "p13:token_verifier_and_replay",
+   "suite": "rq_p7_02",
+   "result": "KILLED",
+   "failed_checks": []
+  },
+  {
+   "id": "M6",
+   "mutation": "skip PoP signature check",
+   "group": "p13:token_verifier_and_replay",
+   "suite": "rq_p7_02",
+   "result": "KILLED",
+   "failed_checks": []
+  },
+  {
+   "id": "M7",
+   "mutation": "skip trailing-bytes check",
+   "group": "p13:token_verifier_and_replay",
+   "suite": "rq_p7_02",
+   "result": "SURVIVED",
+   "failed_checks": []
+  },
+  {
+   "id": "M8",
+   "mutation": "skip size cap",
+   "group": "p13:token_verifier_and_replay",
+   "suite": "rq_p7_02",
+   "result": "KILLED",
+   "failed_checks": []
+  },
+  {
+   "id": "M9",
+   "mutation": "allow duplicate headers",
+   "group": "p13:token_verifier_and_replay",
+   "suite": "rq_p7_02",
+   "result": "KILLED",
+   "failed_checks": []
+  },
+  {
+   "id": "M10",
+   "mutation": "skip audience check",
+   "group": "p13:token_verifier_and_replay",
+   "suite": "rq_p7_02",
+   "result": "KILLED",
+   "failed_checks": []
+  },
+  {
+   "id": "M11",
+   "mutation": "skip issuer check",
+   "group": "p13:token_verifier_and_replay",
+   "suite": "rq_p7_02",
+   "result": "KILLED",
+   "failed_checks": []
+  },
+  {
+   "id": "M12",
+   "mutation": "skip TTL cap",
+   "group": "p13:token_verifier_and_replay",
+   "suite": "rq_p7_02",
+   "result": "KILLED",
+   "failed_checks": []
+  },
+  {
+   "id": "M13",
+   "mutation": "skip agent-revocation check",
+   "group": "p13:token_verifier_and_replay",
+   "suite": "rq_p7_02",
+   "result": "KILLED",
+   "failed_checks": []
+  },
+  {
+   "id": "N1",
+   "mutation": "PoP not bound to gateway id",
+   "group": "p13:token_verifier_and_replay",
+   "suite": "rq_p7_02",
+   "result": "KILLED",
+   "failed_checks": []
+  },
+  {
+   "id": "N2",
+   "mutation": "nonce TTL too short (5 s)",
+   "group": "p13:token_verifier_and_replay",
+   "suite": "rq_p7_02",
+   "result": "KILLED",
+   "failed_checks": []
+  },
+  {
+   "id": "N3",
+   "mutation": "fail OPEN on store outage",
+   "group": "p13:token_verifier_and_replay",
+   "suite": "rq_p7_02",
+   "result": "KILLED",
+   "failed_checks": []
+  },
+  {
+   "id": "N4",
+   "mutation": "non-atomic nonce store",
+   "group": "p13:token_verifier_and_replay",
+   "suite": "rq_p7_02",
+   "result": "KILLED",
+   "failed_checks": []
+  },
+  {
+   "id": "N5",
+   "mutation": "nonce key ignores agent key",
+   "group": "p13:token_verifier_and_replay",
+   "suite": "rq_p7_02",
+   "result": "KILLED",
+   "failed_checks": []
+  },
+  {
+   "id": "N6",
+   "mutation": "record nonce BEFORE PoP verified",
+   "group": "p13:token_verifier_and_replay",
+   "suite": "rq_p7_02",
+   "result": "KILLED",
+   "failed_checks": []
+  },
+  {
+   "id": "X5",
+   "mutation": "approval not bound to action",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "approval"
+   ]
+  },
+  {
+   "id": "X6",
+   "mutation": "approval nonce not consumed",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "approval"
+   ]
+  },
+  {
+   "id": "X7",
+   "mutation": "approval not bound to taint state",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "approval"
+   ]
+  },
+  {
+   "id": "X8",
+   "mutation": "approval expiry ignored",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "approval"
+   ]
+  },
+  {
+   "id": "X9",
+   "mutation": "approval signature not verified",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "approval",
+    "approval",
+    "approval"
+   ]
+  },
+  {
+   "id": "X10",
+   "mutation": "approval not bound to session",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "approval"
+   ]
+  },
+  {
+   "id": "X11",
+   "mutation": "revoked approver still accepted",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "approval"
+   ]
+  },
+  {
+   "id": "X13",
+   "mutation": "sessions share one global state",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "taint",
+    "approval",
+    "approval",
+    "approval",
+    "approval",
+    "approval",
+    "approval",
+    "approval",
+    "approval",
+    "approval",
+    "approval",
+    "approval",
+    "approval",
+    "honeypot",
+    "honeypot",
+    "honeypot",
+    "honeypot",
+    "honeypot",
+    "end-to-end",
+    "end-to-end",
+    "end-to-end",
+    "end-to-end",
+    "end-to-end",
+    "end-to-end",
+    "end-to-end"
+   ]
+  },
+  {
+   "id": "X14",
+   "mutation": "canary hit does not quarantine sender",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "honeypot",
+    "honeypot",
+    "honeypot",
+    "honeypot",
+    "honeypot",
+    "honeypot"
+   ]
+  },
+  {
+   "id": "X15",
+   "mutation": "canary owner not quarantined",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "honeypot"
+   ]
+  },
+  {
+   "id": "X16",
+   "mutation": "sink returns the real upstream response",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "honeypot",
+    "honeypot",
+    "honeypot",
+    "honeypot",
+    "honeypot",
+    "end-to-end",
+    "end-to-end"
+   ]
+  },
+  {
+   "id": "S1",
+   "mutation": "skip the fence check",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "revocation"
+   ]
+  },
+  {
+   "id": "S2",
+   "mutation": "allow identity switch on a connection",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "auth"
+   ]
+  },
+  {
+   "id": "S3",
+   "mutation": "forward credentials to the upstream",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "auth"
+   ]
+  },
+  {
+   "id": "S4",
+   "mutation": "routing matches everything",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "gateway_e2e"
+   ]
+  },
+  {
+   "id": "S5",
+   "mutation": "connections not killable on revocation",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "revocation",
+    "revocation",
+    "revocation",
+    "revocation",
+    "revocation"
+   ]
+  },
+  {
+   "id": "S6",
+   "mutation": "responses never taint the session",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "gateway_e2e"
+   ]
+  },
+  {
+   "id": "S7",
+   "mutation": "no canary planted",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "story",
+    "story",
+    "story",
+    "story",
+    "story",
+    "story",
+    "story"
+   ]
+  },
+  {
+   "id": "S8",
+   "mutation": "admin token not checked (any token works)",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "story"
+   ]
+  },
+  {
+   "id": "S9",
+   "mutation": "per-agent rate limit off",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "limits"
+   ]
+  },
+  {
+   "id": "S10",
+   "mutation": "audit not persisted to disk",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "story"
+   ]
+  },
+  {
+   "id": "S11",
+   "mutation": "failed logins not audited",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "story"
+   ]
+  },
+  {
+   "id": "S12",
+   "mutation": "no signed checkpoints",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "story",
+    "story"
+   ]
+  },
+  {
+   "id": "S13",
+   "mutation": "no per-connection request budget",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "limits"
+   ]
+  },
+  {
+   "id": "S14",
+   "mutation": "no connection cap",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "limits"
+   ]
+  },
+  {
+   "id": "S15",
+   "mutation": "upstream errors not audited",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "limits"
+   ]
+  },
+  {
+   "id": "S16",
+   "mutation": "identity not checked for header injection",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "auth"
+   ]
+  },
+  {
+   "id": "S17",
+   "mutation": "no header timeout (slowloris)",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "http"
+   ]
+  },
+  {
+   "id": "S18",
+   "mutation": "PoP not bound to the request body",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "gateway_e2e"
+   ]
+  },
+  {
+   "id": "S19",
+   "mutation": "live revocation not wired into verification",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "revocation"
+   ]
+  },
+  {
+   "id": "S20",
+   "mutation": "malformed approval header ignored",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "story"
+   ]
+  },
+  {
+   "id": "S21",
+   "mutation": "audit flood protection off",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "limits"
+   ]
+  },
+  {
+   "id": "RN7",
+   "mutation": "store outage answered 401 instead of 503",
+   "group": "p13:redis_nonce_store",
+   "suite": "redis_replicas",
+   "result": "KILLED",
+   "failed_checks": [
+    "R6",
+    "R7",
+    "R10"
+   ]
+  },
+  {
+   "id": "R13",
+   "mutation": "gateways accept beats from a deposed (lower-term) leader",
+   "group": "p13:ha_revocation_authority",
+   "suite": "ra_cluster",
+   "result": "KILLED",
+   "failed_checks": [
+    "K14"
+   ]
+  },
+  {
+   "id": "R14",
+   "mutation": "single-node authority keys gateway connections by id",
+   "group": "p13:ha_revocation_authority",
+   "suite": "revocation_propagation",
+   "result": "KILLED",
+   "failed_checks": [
+    "duplicate_gateway_ids"
+   ]
+  },
+  {
+   "id": "I1",
+   "mutation": "algorithm allow list not enforced",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "J7"
+   ]
+  },
+  {
+   "id": "I2",
+   "mutation": "key-carrying headers (jwk, jku, x5u, x5c, crit) not refused",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "J18",
+    "J19",
+    "J20",
+    "J21"
+   ]
+  },
+  {
+   "id": "I3",
+   "mutation": "kid matching two keys accepted (first one wins)",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "J15"
+   ]
+  },
+  {
+   "id": "I4",
+   "mutation": "key's own alg ignored",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "J36"
+   ]
+  },
+  {
+   "id": "I5",
+   "mutation": "signature not verified",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "J6",
+    "J8",
+    "J16",
+    "J17",
+    "J37",
+    "E25"
+   ]
+  },
+  {
+   "id": "I6",
+   "mutation": "RSA exponent other than 65537 accepted",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "J17"
+   ]
+  },
+  {
+   "id": "I7",
+   "mutation": "expiry not checked",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "J24",
+    "J39"
+   ]
+  },
+  {
+   "id": "I8",
+   "mutation": "no cap on remaining token lifetime",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "J28"
+   ]
+  },
+  {
+   "id": "I9",
+   "mutation": "nbf not checked",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "J26"
+   ]
+  },
+  {
+   "id": "I10",
+   "mutation": "issuer not checked",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "J29"
+   ]
+  },
+  {
+   "id": "I11",
+   "mutation": "single-audience rule ignored for SVIDs",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "J32",
+    "E24"
+   ]
+  },
+  {
+   "id": "I12",
+   "mutation": "duplicate JSON members accepted (last wins)",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "J22",
+    "J23"
+   ]
+  },
+  {
+   "id": "I13",
+   "mutation": "configured leeway not capped",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "J39"
+   ]
+  },
+  {
+   "id": "I14",
+   "mutation": "SPIFFE bundle X.509 keys used for JWT-SVIDs",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "J41"
+   ]
+  },
+  {
+   "id": "I15",
+   "mutation": "SPIFFE ID dot segments accepted",
+   "group": "p13:identity_intake",
+   "suite": "identity",
+   "result": "KILLED",
+   "failed_checks": [
+    "S8"
+   ]
+  },
+  {
+   "id": "F18",
+   "mutation": "exit code ignores FAIL",
+   "group": "p13:fail_open_scanner",
+   "suite": "scan",
+   "result": "KILLED",
+   "failed_checks": [
+    "SC17"
+   ]
+  },
+  {
+   "id": "B1",
+   "mutation": "bundle signature not verified",
+   "group": "p13:bundle_deployer",
+   "suite": "deploy",
+   "result": "KILLED",
+   "failed_checks": [
+    "D4",
+    "D5",
+    "D8",
+    "D9",
+    "D10"
+   ]
+  },
+  {
+   "id": "B2",
+   "mutation": "file hashes not compared",
+   "group": "p13:bundle_deployer",
+   "suite": "deploy",
+   "result": "KILLED",
+   "failed_checks": [
+    "D2",
+    "D12",
+    "D14"
+   ]
+  },
+  {
+   "id": "B3",
+   "mutation": "files missing from the manifest accepted",
+   "group": "p13:bundle_deployer",
+   "suite": "deploy",
+   "result": "KILLED",
+   "failed_checks": [
+    "D3"
+   ]
+  },
+  {
+   "id": "B4",
+   "mutation": "symlinks and directories in the bundle accepted",
+   "group": "p13:bundle_deployer",
+   "suite": "deploy",
+   "result": "KILLED",
+   "failed_checks": [
+    "D6b"
+   ]
+  },
+  {
+   "id": "B5",
+   "mutation": "manifest file names not validated",
+   "group": "p13:bundle_deployer",
+   "suite": "deploy",
+   "result": "KILLED",
+   "failed_checks": [
+    "D7b"
+   ]
+  },
+  {
+   "id": "B6",
+   "mutation": "anti-rollback removed: older signed bundles re-applied",
+   "group": "p13:bundle_deployer",
+   "suite": "deploy",
+   "result": "KILLED",
+   "failed_checks": [
+    "D8"
+   ]
+  },
+  {
+   "id": "B7",
+   "mutation": "second, different bundle with the same version accepted",
+   "group": "p13:bundle_deployer",
+   "suite": "deploy",
+   "result": "KILLED",
+   "failed_checks": [
+    "D8"
+   ]
+  },
+  {
+   "id": "B8",
+   "mutation": "validation result ignored",
+   "group": "p13:bundle_deployer",
+   "suite": "deploy",
+   "result": "KILLED",
+   "failed_checks": [
+    "D9",
+    "D10",
+    "D11",
+    "D12",
+    "D14",
+    "DL3"
+   ]
+  },
+  {
+   "id": "B9",
+   "mutation": "failed health check does not roll back",
+   "group": "p13:bundle_deployer",
+   "suite": "deploy",
+   "result": "KILLED",
+   "failed_checks": [
+    "D10",
+    "D11",
+    "D12",
+    "D14",
+    "DL2",
+    "DL3"
+   ]
+  },
+  {
+   "id": "B10",
+   "mutation": "rollback does not re-verify the previous release",
+   "group": "p13:bundle_deployer",
+   "suite": "deploy",
+   "result": "KILLED",
+   "failed_checks": [
+    "D12",
+    "D14"
+   ]
+  },
+  {
+   "id": "B11",
+   "mutation": "deploy lock ignored",
+   "group": "p13:bundle_deployer",
+   "suite": "deploy",
+   "result": "KILLED",
+   "failed_checks": [
+    "D13",
+    "D14"
+   ]
+  },
+  {
+   "id": "B12",
+   "mutation": "rollback keeps the abandoned release as the next rollback target",
+   "group": "p13:bundle_deployer",
+   "suite": "deploy",
+   "result": "KILLED",
+   "failed_checks": [
+    "D11",
+    "D12",
+    "D14"
+   ]
+  },
+  {
+   "id": "B13",
+   "mutation": "symlink mode activates without rename (remove + create)",
+   "group": "p13:bundle_deployer",
+   "suite": "deploy",
+   "result": "KILLED",
+   "failed_checks": [
+    "DL2",
+    "DL3"
+   ]
+  },
+  {
+   "id": "B14",
+   "mutation": "file mode writes into the live file in place",
+   "group": "p13:bundle_deployer",
+   "suite": "deploy",
+   "result": "KILLED",
+   "failed_checks": [
+    "D16",
+    "DL5"
+   ]
+  },
+  {
+   "id": "B15",
+   "mutation": "leftovers of a crashed deploy not cleared",
+   "group": "p13:bundle_deployer",
+   "suite": "deploy",
+   "result": "KILLED",
+   "failed_checks": [
+    "D14"
+   ]
+  },
+  {
+   "id": "B16",
+   "mutation": "old releases never pruned",
+   "group": "p13:bundle_deployer",
+   "suite": "deploy",
+   "result": "KILLED",
+   "failed_checks": [
+    "D15"
+   ]
+  },
+  {
+   "id": "A8",
+   "mutation": "on-alert hook never run",
+   "group": "p13:synthetic_attacker",
+   "suite": "attacker",
+   "result": "KILLED",
+   "failed_checks": [
+    "A3"
+   ]
+  },
+  {
+   "id": "A9",
+   "mutation": "exit code ignores alerts",
+   "group": "p13:synthetic_attacker",
+   "suite": "attacker",
+   "result": "KILLED",
+   "failed_checks": [
+    "A3",
+    "A7"
+   ]
+  },
+  {
+   "id": "V1",
+   "mutation": "accept unsigned/forged revocation entries",
+   "group": "p13:revocation_control_plane",
+   "suite": "revocation_propagation",
+   "result": "KILLED",
+   "failed_checks": [
+    "forged_replayed_and_gap"
+   ]
+  },
+  {
+   "id": "V2",
+   "mutation": "do not kill established connections",
+   "group": "p13:revocation_control_plane",
+   "suite": "revocation_propagation",
+   "result": "KILLED",
+   "failed_checks": [
+    "forged_replayed_and_gap",
+    "partition_fence_and_heal",
+    "propagation_and_kill_latency",
+    "selectivity_and_reconnect"
+   ]
+  },
+  {
+   "id": "V3",
+   "mutation": "over-kill: agent revocation closes everyone",
+   "group": "p13:revocation_control_plane",
+   "suite": "revocation_propagation",
+   "result": "KILLED",
+   "failed_checks": [
+    "partition_fence_and_heal",
+    "propagation_and_kill_latency"
+   ]
+  },
+  {
+   "id": "V4",
+   "mutation": "no staleness fencing",
+   "group": "p13:revocation_control_plane",
+   "suite": "revocation_propagation",
+   "result": "KILLED",
+   "failed_checks": [
+    "partition_fence_and_heal"
+   ]
+  },
+  {
+   "id": "V5",
+   "mutation": "fenced gateway still admits new connections",
+   "group": "p13:revocation_control_plane",
+   "suite": "revocation_propagation",
+   "result": "KILLED",
+   "failed_checks": [
+    "partition_fence_and_heal"
+   ]
+  },
+  {
+   "id": "V6",
+   "mutation": "replayed/delayed beats refresh liveness",
+   "group": "p13:revocation_control_plane",
+   "suite": "revocation_propagation",
+   "result": "KILLED",
+   "failed_checks": [
+    "forged_replayed_and_gap",
+    "ra_restart_and_rollback"
+   ]
+  },
+  {
+   "id": "V7",
+   "mutation": "accept unsigned heartbeats",
+   "group": "p13:revocation_control_plane",
+   "suite": "revocation_propagation",
+   "result": "KILLED",
+   "failed_checks": [
+    "forged_replayed_and_gap"
+   ]
+  },
+  {
+   "id": "V8",
+   "mutation": "apply only contiguous epochs (delay out-of-order)",
+   "group": "p13:revocation_control_plane",
+   "suite": "revocation_propagation",
+   "result": "KILLED",
+   "failed_checks": [
+    "forged_replayed_and_gap"
+   ]
+  },
+  {
+   "id": "V9",
+   "mutation": "human revocation matches on agent field",
+   "group": "p13:revocation_control_plane",
+   "suite": "revocation_propagation",
+   "result": "KILLED",
+   "failed_checks": [
+    "selectivity_and_reconnect"
+   ]
+  },
+  {
+   "id": "V10",
+   "mutation": "admission ignores revocation sets",
+   "group": "p13:revocation_control_plane",
+   "suite": "revocation_propagation",
+   "result": "KILLED",
+   "failed_checks": [
+    "partition_fence_and_heal",
+    "selectivity_and_reconnect"
+   ]
+  },
+  {
+   "id": "V11",
+   "mutation": "no duplicate-entry detection",
+   "group": "p13:revocation_control_plane",
+   "suite": "revocation_propagation",
+   "result": "KILLED",
+   "failed_checks": [
+    "forged_replayed_and_gap"
+   ]
+  },
+  {
+   "id": "V12",
+   "mutation": "credential revocation matches on agent",
+   "group": "p13:revocation_control_plane",
+   "suite": "revocation_propagation",
+   "result": "KILLED",
+   "failed_checks": [
+    "selectivity_and_reconnect"
+   ]
+  },
+  {
+   "id": "X1",
+   "mutation": "trifecta rule removed",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "taint",
+    "taint",
+    "taint",
+    "end-to-end",
+    "end-to-end"
+   ]
+  },
+  {
+   "id": "X2",
+   "mutation": "untrusted-irreversible rule removed",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "taint",
+    "taint",
+    "approval",
+    "approval",
+    "approval",
+    "approval",
+    "approval",
+    "approval",
+    "approval",
+    "approval",
+    "approval",
+    "approval",
+    "approval",
+    "approval",
+    "end-to-end",
+    "end-to-end"
+   ]
+  },
+  {
+   "id": "X3",
+   "mutation": "clean responses clear taint",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "taint"
+   ]
+  },
+  {
+   "id": "X4",
+   "mutation": "mode can be lowered",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "taint"
+   ]
+  },
+  {
+   "id": "X12",
+   "mutation": "quarantine allows instead of sinks",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "taint",
+    "honeypot",
+    "honeypot",
+    "honeypot",
+    "honeypot",
+    "honeypot",
+    "end-to-end",
+    "end-to-end",
+    "end-to-end",
+    "end-to-end",
+    "end-to-end"
+   ]
+  },
+  {
+   "id": "X17",
+   "mutation": "canary scan skips base64 parts",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "extras_matrix"
+   ]
+  },
+  {
+   "id": "X18",
+   "mutation": "canary scan skips percent-decoding",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "canary",
+    "canary"
+   ]
+  },
+  {
+   "id": "X19",
+   "mutation": "canary match is case-sensitive",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "canary"
+   ]
+  },
+  {
+   "id": "X20",
+   "mutation": "audit chain links not checked",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "audit",
+    "end-to-end"
+   ]
+  },
+  {
+   "id": "X21",
+   "mutation": "audit truncation not checked",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "extras_matrix"
+   ]
+  },
+  {
+   "id": "X22",
+   "mutation": "audit detail stored as plain SHA-256",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "honeypot",
+    "audit",
+    "audit"
+   ]
+  },
+  {
+   "id": "X23",
+   "mutation": "checkpoint signature not verified",
+   "group": "p13:extras_taint_approval_canary_audit",
+   "suite": "extras",
+   "result": "KILLED",
+   "failed_checks": [
+    "audit"
+   ]
+  },
+  {
+   "id": "P1",
+   "mutation": "allow Transfer-Encoding",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "http"
+   ]
+  },
+  {
+   "id": "P2",
+   "mutation": "allow duplicate Content-Length",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "http"
+   ]
+  },
+  {
+   "id": "P3",
+   "mutation": "accept bare-LF line endings",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "http"
+   ]
+  },
+  {
+   "id": "P4",
+   "mutation": "skip dot-segment check",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "http",
+    "http",
+    "http"
+   ]
+  },
+  {
+   "id": "P5",
+   "mutation": "skip encoded-slash/NUL check",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "http",
+    "http"
+   ]
+  },
+  {
+   "id": "P6",
+   "mutation": "accept HTTP/1.0",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "http"
+   ]
+  },
+  {
+   "id": "P7",
+   "mutation": "skip body size limit",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "http"
+   ]
+  },
+  {
+   "id": "P8",
+   "mutation": "skip header block size limit",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "http"
+   ]
+  },
+  {
+   "id": "P9",
+   "mutation": "skip header count limit",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "http"
+   ]
+  },
+  {
+   "id": "P10",
+   "mutation": "accept two Host headers",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "http"
+   ]
+  },
+  {
+   "id": "P11",
+   "mutation": "accept absolute-form/double-slash targets",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "http",
+    "http"
+   ]
+  },
+  {
+   "id": "P12",
+   "mutation": "accept +5 as Content-Length",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "http"
+   ]
+  },
+  {
+   "id": "P13",
+   "mutation": "accept control chars in header values",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "http"
+   ]
+  },
+  {
+   "id": "P14",
+   "mutation": "accept spaces in header names",
+   "group": "p13:gateway_http_server",
+   "suite": "gateway_e2e",
+   "result": "KILLED",
+   "failed_checks": [
+    "http"
+   ]
+  },
+  {
+   "id": "Q1",
+   "mutation": "authority ignores its log on restart",
+   "group": "p13:revocation_authority_persistence_rollback",
+   "suite": "revocation_propagation",
+   "result": "KILLED",
+   "failed_checks": [
+    "ra_restart_and_rollback"
+   ]
+  },
+  {
+   "id": "Q2",
+   "mutation": "log signatures not verified on load",
+   "group": "p13:revocation_authority_persistence_rollback",
+   "suite": "revocation_propagation",
+   "result": "KILLED",
+   "failed_checks": [
+    "ra_restart_and_rollback"
+   ]
+  },
+  {
+   "id": "Q3",
+   "mutation": "log epoch sequence not checked on load",
+   "group": "p13:revocation_authority_persistence_rollback",
+   "suite": "revocation_propagation",
+   "result": "KILLED",
+   "failed_checks": [
+    "ra_restart_and_rollback"
+   ]
+  },
+  {
+   "id": "Q4",
+   "mutation": "no rollback detection in the gateway",
+   "group": "p13:revocation_authority_persistence_rollback",
+   "suite": "revocation_propagation",
+   "result": "KILLED",
+   "failed_checks": [
+    "forged_replayed_and_gap",
+    "ra_restart_and_rollback"
+   ]
+  },
+  {
+   "id": "Q5",
+   "mutation": "revocations not written to the log",
+   "group": "p13:revocation_authority_persistence_rollback",
+   "suite": "revocation_propagation",
+   "result": "KILLED",
+   "failed_checks": [
+    "ra_restart_and_rollback"
+   ]
+  },
+  {
+   "id": "Q6",
+   "mutation": "unfence without exact catch-up",
+   "group": "p13:revocation_authority_persistence_rollback",
+   "suite": "revocation_propagation",
+   "result": "KILLED",
+   "failed_checks": [
+    "ra_restart_and_rollback"
+   ]
+  },
+  {
+   "id": "RN1",
+   "mutation": "Redis error treated as fresh nonce (fail open)",
+   "group": "p13:redis_nonce_store",
+   "suite": "redis_replicas",
+   "result": "KILLED",
+   "failed_checks": [
+    "R10"
+   ]
+  },
+  {
+   "id": "RN2",
+   "mutation": "Redis restart not detected",
+   "group": "p13:redis_nonce_store",
+   "suite": "redis_replicas",
+   "result": "KILLED",
+   "failed_checks": [
+    "R7",
+    "R7c"
+   ]
+  },
+  {
+   "id": "RN3",
+   "mutation": "SET NX miss (key exists) treated as fresh",
+   "group": "p13:redis_nonce_store",
+   "suite": "redis_replicas",
+   "result": "KILLED",
+   "failed_checks": [
+    "R1",
+    "R3"
+   ]
+  },
+  {
+   "id": "RN4",
+   "mutation": "AUTH never sent",
+   "group": "p13:redis_nonce_store",
+   "suite": "redis_replicas",
+   "result": "KILLED",
+   "failed_checks": [
+    "R8"
+   ]
+  },
+  {
+   "id": "RN5",
+   "mutation": "nonce keys live 10 minutes instead of seconds",
+   "group": "p13:redis_nonce_store",
+   "suite": "redis_replicas",
+   "result": "KILLED",
+   "failed_checks": [
+    "R4"
+   ]
+  },
+  {
+   "id": "RN6",
+   "mutation": "restart blackout has zero length",
+   "group": "p13:redis_nonce_store",
+   "suite": "redis_replicas",
+   "result": "KILLED",
+   "failed_checks": [
+    "R7",
+    "R7c"
+   ]
+  }
+ ]
+}

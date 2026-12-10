@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { api, Me } from '../api.ts';
 import { usePoll } from '../hooks.ts';
-import { ago, Button, Drawer, Empty, Field, inputCls, Problem, Title, useNow } from '../ui.tsx';
+import { Bot, ShieldAlert, ShieldCheck, Unplug } from 'lucide-react';
+import { ago, Button, Card, Drawer, Empty, Field, IconDot, inputCls, Problem, Status, Title, useNow } from '../ui.tsx';
 
 interface Bypass {
   remote: string;
@@ -53,7 +54,7 @@ function Copy({ text }: { text: string }) {
   const [done, setDone] = useState(false);
   return (
     <div className="mt-2 flex items-start gap-2">
-      <code className="mono max-h-80 min-w-0 flex-1 overflow-auto rounded-md border border-line bg-ink px-3 py-2 text-xs whitespace-pre">{text}</code>
+      <code className="mono max-h-80 min-w-0 flex-1 overflow-auto rounded-2xl bg-ink-3 px-4 py-2.5 text-xs whitespace-pre">{text}</code>
       <Button
         onClick={() =>
           navigator.clipboard?.writeText(text).then(
@@ -114,21 +115,24 @@ function StopDrawer({ host, a, onClose, onDone }: { host: string; a: HostAgentRo
 
 function AgentCard({ me, host, a, canStop, onStop }: { me: Me; host: string; a: HostAgentRow; canStop: boolean; onStop: () => void }) {
   return (
-    <li className={`rounded-lg border bg-ink-2 p-4 ${a.bypass.length ? 'border-deny/60' : a.confined ? 'border-line' : 'border-signal/50'}`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <p>
-          <span className="font-display text-lg font-semibold">{a.label}</span>
-          <span className="ml-2 text-sm text-quiet">
-            process {a.pid}, user {a.uid}
-          </span>
-        </p>
-        <p className={`text-sm font-medium ${a.confined ? 'text-tether' : 'text-signal'}`}>{a.confined ? `Confined by aineb-run (launcher ${a.launcher_pid})` : 'Not confined'}</p>
+    <li className={`panel p-6 ${a.bypass.length ? 'ring-1 ring-deny/50' : ''}`}>
+      <div className="flex items-start gap-4">
+        <IconDot tone={a.confined ? 'lime' : 'dark'}>{a.confined ? <ShieldCheck size={21} /> : <Bot size={21} />}</IconDot>
+        <div className="min-w-0 flex-1">
+          <p>
+            <span className="font-display text-[1.25rem] font-medium">{a.label}</span>
+            <span className="ml-2 text-sm text-quiet">
+              process {a.pid}, user {a.uid}
+            </span>
+          </p>
+          <p className="mono mt-0.5 truncate text-xs text-quiet" title={a.cmdline}>
+            {a.cmdline}
+          </p>
+        </div>
+        <Status tone={a.confined ? 'good' : a.bypass.length ? 'bad' : 'warn'}>{a.confined ? `Confined by aineb-run (launcher ${a.launcher_pid})` : 'Not confined'}</Status>
       </div>
-      <p className="mono mt-1 truncate text-xs text-quiet" title={a.cmdline}>
-        {a.cmdline}
-      </p>
       {a.bypass.length > 0 && (
-        <p className="mt-3 text-sm text-deny">
+        <p className="mt-4 rounded-2xl bg-deny/10 px-4 py-2.5 text-sm text-deny">
           Talking straight to {[...new Set(a.bypass.map((b) => b.host))].join(', ')} ({a.bypass.map((b) => b.remote).join(', ')}), not through the gateway.
         </p>
       )}
@@ -216,7 +220,7 @@ export default function Hosts({ me, onSignedOut }: { me: Me; onSignedOut: () => 
         right={
           <div className="flex items-center gap-3">
             {me.hosts.length > 1 && (
-              <select aria-label="Host" className="rounded-md border border-line bg-ink px-2 py-1.5 text-paper" value={h} onChange={(e) => setH(e.target.value)}>
+              <select aria-label="Host" className="rounded-full bg-ink-2 px-4 py-2 text-paper ring-1 ring-line" value={h} onChange={(e) => setH(e.target.value)}>
                 {me.hosts.map((x) => (
                   <option key={x}>{x}</option>
                 ))}
@@ -244,25 +248,43 @@ export default function Hosts({ me, onSignedOut }: { me: Me; onSignedOut: () => 
             <span className="text-paper">{s.host}</span>: {s.counts.agents} agent{s.counts.agents === 1 ? '' : 's'} among {s.processes} processes, scanned {ago(s.scanned_at / 1000, now)}
             {health.data?.interval_secs ? `, every ${health.data.interval_secs} s` : ''}.
           </p>
-          <div className="mb-6 grid gap-3 sm:grid-cols-3">
-            <div className="rounded-lg border border-line bg-ink-2 px-4 py-3">
-              <p className="font-display text-2xl font-semibold text-signal">{s.counts.unconfined}</p>
-              <p className="text-sm text-quiet">not confined</p>
-            </div>
-            <div className="rounded-lg border border-line bg-ink-2 px-4 py-3">
-              <p className={`font-display text-2xl font-semibold ${s.counts.bypass ? 'text-deny' : ''}`}>{s.counts.bypass}</p>
-              <p className="text-sm text-quiet">connections around the gateway</p>
-            </div>
-            <div className="rounded-lg border border-line bg-ink-2 px-4 py-3">
-              <p className="font-display text-2xl font-semibold text-tether">{s.counts.confined}</p>
-              <p className="text-sm text-quiet">confined</p>
-            </div>
+          <div className="stagger mb-8 grid gap-4 md:grid-cols-3">
+            <Card tone="dark">
+              <div className="flex items-start justify-between">
+                <p className="text-snow/60">Not confined</p>
+                <IconDot tone="lime" size={40}>
+                  <ShieldAlert size={18} />
+                </IconDot>
+              </div>
+              <p className="num mt-3 font-display text-[2.4rem] leading-none font-medium">{s.counts.unconfined}</p>
+              <p className="mt-2 text-sm text-snow/60">of {s.counts.agents} agents on this machine</p>
+            </Card>
+            <Card>
+              <div className="flex items-start justify-between">
+                <p className="text-quiet">Around the gateway</p>
+                <IconDot tone="light" size={40}>
+                  <Unplug size={18} />
+                </IconDot>
+              </div>
+              <p className={`num mt-3 font-display text-[2.4rem] leading-none font-medium ${s.counts.bypass ? 'text-deny' : ''}`}>{s.counts.bypass}</p>
+              <p className="mt-2 text-sm text-quiet">connections straight to a model API</p>
+            </Card>
+            <Card tone="lime">
+              <div className="flex items-start justify-between">
+                <p className="opacity-70">Confined by aineb-run</p>
+                <span className="grid h-10 w-10 place-items-center rounded-full bg-white/70">
+                  <ShieldCheck size={18} />
+                </span>
+              </div>
+              <p className="num mt-3 font-display text-[2.4rem] leading-none font-medium">{s.counts.confined}</p>
+              <p className="mt-2 text-sm opacity-70">own network namespace, seccomp, no new privileges</p>
+            </Card>
           </div>
           {s.agents.length === 0 && <Empty title="No agents running here">The host agent looks for Claude Code, Cursor, Codex, Aider, Gemini CLI, MCP servers and agent frameworks.</Empty>}
           {unconfined.length > 0 && (
             <section className="mb-8">
-              <h2 className="mb-3 font-display text-xl font-semibold">Not confined</h2>
-              <ul className="space-y-3">
+              <h2 className="mb-3 font-display text-2xl font-medium">Not confined</h2>
+              <ul className="stagger space-y-4">
                 {unconfined.map((a) => (
                   <AgentCard key={a.pid} me={me} host={h} a={a} canStop={!!health.data?.allow_stop} onStop={() => setStopping(a)} />
                 ))}
@@ -272,8 +294,8 @@ export default function Hosts({ me, onSignedOut }: { me: Me; onSignedOut: () => 
           )}
           {confined.length > 0 && (
             <section className="mb-8">
-              <h2 className="mb-3 font-display text-xl font-semibold">Confined</h2>
-              <ul className="space-y-3">
+              <h2 className="mb-3 font-display text-2xl font-medium">Confined</h2>
+              <ul className="stagger space-y-4">
                 {confined.map((a) => (
                   <AgentCard key={a.pid} me={me} host={h} a={a} canStop={false} onStop={() => {}} />
                 ))}
@@ -283,7 +305,7 @@ export default function Hosts({ me, onSignedOut }: { me: Me; onSignedOut: () => 
         </>
       )}
       <section className="mb-8 max-w-[80ch]">
-        <h2 className="mb-3 font-display text-xl font-semibold">What changed</h2>
+        <h2 className="mb-3 font-display text-2xl font-medium">What changed</h2>
         {events.data && events.data.events.length === 0 && <p className="text-sm text-quiet">Nothing yet.</p>}
         <ol className="space-y-1.5 text-sm">
           {(events.data?.events || [])
@@ -308,7 +330,7 @@ export default function Hosts({ me, onSignedOut }: { me: Me; onSignedOut: () => 
       </section>
       {me.role === 'admin' && (
         <section className="max-w-[80ch]">
-          <h2 className="font-display text-xl font-semibold">Confine agent pods in Kubernetes</h2>
+          <h2 className="font-display text-2xl font-medium">Confine agent pods in Kubernetes</h2>
           <p className="mt-1 text-sm text-quiet">aineb-run confines an agent it starts. For agents in pods, a Tetragon policy enforces in the kernel: writes only under the allowed folders, no reading secrets, no shells or network tools.</p>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <Field label="Pod labels" hint="key=value, comma separated">

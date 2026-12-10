@@ -48,12 +48,15 @@ const shot = async (p, name) => p.screenshot({ path: `${E}/shots/${name}.png`, f
   await ssoAs('Ana Ruiz');
   check('S3', 'groups overage without an app role is refused', await p.isVisible('text=not assigned') || await p.isVisible('text=too many groups'), p.url());
   await ssoAs('Sam Okafor');
-  await p.waitForSelector('text=read-only');
-  check('S4', 'AINEB.Viewer signs in read-only', await p.isVisible('text=sam@acme.test'));
-  await p.click('text=Sign out');
+  await p.click('[aria-label="Your account"]');
+  await p.waitForSelector('[role=menu] >> text=read-only');
+  check('S4', 'AINEB.Viewer signs in read-only', await p.isVisible('[role=menu] >> text=sam@acme.test'));
+  await p.click('[role=menu] >> text=Sign out');
   await ssoAs('Priya Shah');
-  await p.waitForSelector('text=administrator');
-  check('S5', 'AINEB.Admin signs in as administrator', await p.isVisible('text=priya@acme.test'));
+  await p.click('[aria-label="Your account"]');
+  await p.waitForSelector('[role=menu] >> text=administrator');
+  check('S5', 'AINEB.Admin signs in as administrator', await p.isVisible('[role=menu] >> text=priya@acme.test'));
+  await p.keyboard.press('Escape');
 
   // ---------------------------------------------------------------- 1. connect the identity provider
   await p.goto('http://127.0.0.1:8080/#/setup');
@@ -155,7 +158,7 @@ const shot = async (p, name) => p.screenshot({ path: `${E}/shots/${name}.png`, f
   const w2 = send('priya', 'POST', '/invoices/pay/7', '{"to":"Halden Office Supplies","amount_eur":420}');
   check('W1', 'watch-only: an unlisted destination and a payment after outside content go through', w1.status === 200 && w2.status === 200, `${w1.status} ${w2.status}`);
   await p.goto('http://127.0.0.1:8080/#/live');
-  await p.click('text=Would be refused (watch-only)');
+  await p.click('[role=group][aria-label=Show] >> text=Watch-only');
   await p.getByText('/hr/salaries').first().waitFor();
   check('W2', 'Live shows them as would be refused / would be held', (await p.isVisible('text=Would be refused')) && (await p.isVisible('text=Would be held')));
   await shot(p, '05-watch-only-live');
@@ -173,6 +176,7 @@ const shot = async (p, name) => p.screenshot({ path: `${E}/shots/${name}.png`, f
   const arg = (k) => cmd.match(new RegExp(`--${k} (\\S+)`))[1];
   await p.fill('textarea', tool('approve', '--sk', `${E}/priya-laptop.key`, '--approver', 'priya-laptop', '--session', arg('session'), '--action-hash', arg('action-hash'), '--epoch', arg('epoch'), '--ttl', '300'));
   await p.click('text=Submit the approval');
+  await p.click('[role=tab]:has-text("Decided")');
   await p.waitForSelector('text=Approved, waiting for the agent to retry');
   const paid = send('priya', 'POST', '/invoices/pay/8', '{"to":"Halden Office Supplies","amount_eur":980}');
   check('A1', 'the newly enrolled approver approves; the agent retry goes through', paid.status === 200, paid.status);
@@ -180,7 +184,8 @@ const shot = async (p, name) => p.screenshot({ path: `${E}/shots/${name}.png`, f
   // ---------------------------------------------------------------- 7. emergency password
   await p.goto('http://127.0.0.1:8080/#/setup');
   check('E0', 'the wizard shows single sign-on as done', await p.waitForSelector('text=Single sign-on is on', { timeout: 10000 }).then(() => true, () => false));
-  await p.click('text=Sign out');
+  await p.click('[aria-label="Your account"]');
+  await p.click('[role=menu] >> text=Sign out');
   await p.click('text=Emergency access with the console password');
   await p.fill('input[type=password]', 'e2e-emergency-password');
   await p.click('button[type=submit]');

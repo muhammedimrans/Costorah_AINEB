@@ -1,7 +1,8 @@
 import { ReactNode } from 'react';
 import { api, Me } from '../api.ts';
 import { usePoll } from '../hooks.ts';
-import { Problem, Title } from '../ui.tsx';
+import { Crosshair, Fingerprint, Laptop, Router, ShieldOff } from 'lucide-react';
+import { IconDot, Problem, Status, Title } from '../ui.tsx';
 
 interface Overview {
   gateways: Array<{ name: string; status: number; body: any }>;
@@ -19,20 +20,28 @@ function since(s: number) {
 
 function Row({ k, children, bad }: { k: string; children: ReactNode; bad?: boolean }) {
   return (
-    <div className="flex justify-between gap-4 border-t border-line/60 py-1.5 first:border-t-0">
+    <div className="flex justify-between gap-4 border-t border-line/70 py-2 first:border-t-0">
       <dt className="text-quiet">{k}</dt>
       <dd className={`text-right ${bad ? 'text-deny' : ''}`}>{children}</dd>
     </div>
   );
 }
 
-function Card({ title, state, children }: { title: string; state: 'ok' | 'warn' | 'down'; children: ReactNode }) {
-  const s = { ok: ['Working', 'text-tether', 'border-line'], warn: ['Needs attention', 'text-signal', 'border-signal/50'], down: ['Not answering', 'text-deny', 'border-deny/50'] }[state];
+const KINDS = { gateway: [Router, 'gateway'], idsvc: [Fingerprint, 'identity service'], ra: [ShieldOff, 'revocation authority'], attack: [Crosshair, 'attack runner'], host: [Laptop, 'host agent'] } as const;
+function Card({ kind, name, state, children }: { kind: keyof typeof KINDS; name: string; state: 'ok' | 'warn' | 'down'; children: ReactNode }) {
+  const s = { ok: ['Working', 'good'], warn: ['Needs attention', 'warn'], down: ['Not answering', 'bad'] }[state] as [string, 'good' | 'warn' | 'bad'];
+  const [Icon, what] = KINDS[kind];
   return (
-    <section className={`rounded-lg border ${s[2]} bg-ink-2 p-5`}>
-      <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h2 className="mono text-[0.95rem] break-all">{title}</h2>
-        <span className={`text-sm font-medium ${s[1]}`}>{s[0]}</span>
+    <section className={`panel p-6 ${state === 'down' ? 'ring-1 ring-deny/40' : ''}`}>
+      <div className="mb-4 flex items-start gap-4">
+        <IconDot tone={state === 'ok' ? 'dark' : 'light'} size={46}>
+          <Icon size={20} />
+        </IconDot>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate font-display text-[1.2rem] font-medium">{name}</h2>
+          <p className="text-sm text-quiet">{what}</p>
+        </div>
+        <Status tone={s[1]}>{s[0]}</Status>
       </div>
       <dl className="text-sm">{children}</dl>
     </section>
@@ -46,19 +55,19 @@ export default function Health({ me, onSignedOut }: { me: Me; onSignedOut: () =>
       <Title sub="Every part of the checkpoint. A gateway cut off from the revocation authority refuses everything until it is back; that is on purpose.">Health</Title>
       <Problem error={error} />
       {data && (
-        <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+        <div className="stagger grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
           {data.gateways.map((g) => {
             const h = g.body;
             if (g.status !== 200)
               return (
-                <Card key={g.name} title={`gateway ${g.name}`} state="down">
+                <Card key={g.name} kind="gateway" name={g.name} state="down">
                   <Row k="Problem">{h?.detail || h?.error || `HTTP ${g.status}`}</Row>
                 </Card>
               );
             const fenced = h.status === 'fenced';
             const warn = fenced || h.nonce_store.unavailable_total > 0 || h.waf.errors_total > 0;
             return (
-              <Card key={g.name} title={`gateway ${g.name}`} state={fenced ? 'down' : warn ? 'warn' : 'ok'}>
+              <Card key={g.name} kind="gateway" name={g.name} state={fenced ? 'down' : warn ? 'warn' : 'ok'}>
                 <Row k="Revocation authority" bad={fenced}>{!h.revocation.configured ? 'not configured' : fenced ? 'cut off: refusing everything' : `connected, ${h.revocation.registered_connections} connections registered`}</Row>
                 <Row k="Replay protection" bad={h.nonce_store.unavailable_total > 0}>
                   {h.nonce_store.kind}
@@ -81,7 +90,7 @@ export default function Health({ me, onSignedOut }: { me: Me; onSignedOut: () =>
             );
           })}
           {me.idsvc && data.idsvc && (
-            <Card title="identity service" state={data.idsvc.status !== 200 ? 'down' : 'ok'}>
+            <Card kind="idsvc" name="Identity service" state={data.idsvc.status !== 200 ? 'down' : 'ok'}>
               {data.idsvc.status === 200 ? (
                 <>
                   <Row k="Passes issued">{data.idsvc.body.issued}</Row>
@@ -103,7 +112,7 @@ export default function Health({ me, onSignedOut }: { me: Me; onSignedOut: () =>
             </Card>
           )}
           {data.ra.map((r) => (
-            <Card key={r.name} title={`revocation authority ${r.name}`} state={r.status === 200 ? 'ok' : 'down'}>
+            <Card key={r.name} kind="ra" name={r.name} state={r.status === 200 ? 'ok' : 'down'}>
               {r.status === 200 ? (
                 <>
                   {r.body.role && <Row k="Role">{r.body.role}{r.body.leader ? `, leader is node ${r.body.leader}` : ''}</Row>}
@@ -116,7 +125,7 @@ export default function Health({ me, onSignedOut }: { me: Me; onSignedOut: () =>
             </Card>
           ))}
           {data.attack && (
-            <Card title="attack runner" state={data.attack.status !== 200 ? 'down' : data.attack.body.last && (!data.attack.body.last.control_ok || data.attack.body.last.alerts?.length) ? 'warn' : 'ok'}>
+            <Card kind="attack" name="Attack runner" state={data.attack.status !== 200 ? 'down' : data.attack.body.last && (!data.attack.body.last.control_ok || data.attack.body.last.alerts?.length) ? 'warn' : 'ok'}>
               {data.attack.status === 200 ? (
                 <>
                   <Row k="Target">{data.attack.body.target}</Row>
@@ -131,7 +140,7 @@ export default function Health({ me, onSignedOut }: { me: Me; onSignedOut: () =>
             </Card>
           )}
           {(data.hosts || []).map((h) => (
-            <Card key={h.name} title={`host ${h.name}`} state={h.status !== 200 ? 'down' : h.body.counts?.unconfined || h.body.counts?.bypass ? 'warn' : 'ok'}>
+            <Card key={h.name} kind="host" name={h.name} state={h.status !== 200 ? 'down' : h.body.counts?.unconfined || h.body.counts?.bypass ? 'warn' : 'ok'}>
               {h.status === 200 ? (
                 <>
                   <Row k="Agents">{h.body.counts?.agents ?? 'not scanned yet'}</Row>

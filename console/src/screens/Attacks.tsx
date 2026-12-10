@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { api, Me } from '../api.ts';
 import { usePoll } from '../hooks.ts';
-import { ago, Button, Drawer, Empty, Problem, Title, useNow } from '../ui.tsx';
+import { Check, Crosshair, ListChecks, Timer, X } from 'lucide-react';
+import { ago, Button, Card, Drawer, Empty, IconDot, Problem, Title, useNow } from '../ui.tsx';
 
 interface RunSummary {
   id: number;
@@ -62,14 +63,14 @@ function RunDetail({ id, onClose }: { id: number; onClose: () => void }) {
           {data.alerts.length > 0 && (
             <ul className="mt-4 space-y-2">
               {data.alerts.map((a, i) => (
-                <li key={i} className="rounded-md border border-deny/40 bg-deny/10 px-3 py-2 text-sm text-[#ffbcb7]">
+                <li key={i} className="rounded-2xl bg-deny/10 px-3 py-2 text-sm text-deny">
                   {a}
                 </li>
               ))}
             </ul>
           )}
           <div className="mt-6 flex items-baseline justify-between gap-3">
-            <h3 className="font-display font-semibold">Every attack</h3>
+            <h3 className="font-display text-lg font-medium">Every attack</h3>
             <label className="text-sm text-quiet">
               <input type="checkbox" className="mr-2 accent-seal" checked={only} onChange={(e) => setOnly(e.target.checked)} />
               Only attacks that got through or got an unexpected answer
@@ -140,7 +141,7 @@ export default function Attacks({ me, onSignedOut }: { me: Me; onSignedOut: () =
         sub="A synthetic attacker that holds only a canary pass and tries forged, replayed, stolen, cancelled and malformed passes, and requests no route allows. Every attempt must be refused, and the normal request must pass."
         right={
           me.role === 'admin' && (
-            <Button kind="go" disabled={busy || h?.running} onClick={run}>
+            <Button kind="go" size="lg" disabled={busy || h?.running} onClick={run}>
               {busy || h?.running ? 'Running…' : 'Run a round now'}
             </Button>
           )
@@ -150,19 +151,53 @@ export default function Attacks({ me, onSignedOut }: { me: Me; onSignedOut: () =
       </Title>
       <Problem error={err || health.error || runs.error} />
       {h && (
-        <p className="mb-5 text-sm text-quiet">
-          Attacking <span className="mono text-paper">{h.target}</span> as gateway <span className="mono text-paper">{h.gw_id}</span>. {h.interval_secs ? `A round every ${h.interval_secs >= 60 ? `${Math.round(h.interval_secs / 60)} min` : `${h.interval_secs} s`}.` : 'Rounds run only when started here.'}
-          {h.agentic && ' Agent attacks (tool misuse, prompt injection) included.'}
-        </p>
+        <section className="stagger mb-8 grid gap-4 md:grid-cols-3">
+          <Card tone="dark">
+            <div className="flex items-start justify-between">
+              <p className="text-snow/60">Last round</p>
+              <IconDot tone="lime" size={40}>
+                <Crosshair size={18} />
+              </IconDot>
+            </div>
+            <p className="mt-3 font-display text-[1.9rem] leading-tight font-medium">{h.last ? state(h.last)[1] : 'None yet'}</p>
+            <p className="mt-1 text-sm text-snow/60">{h.last ? `${ago(h.last.started, now)}, ${h.last.ms} ms` : 'run one to see how the gateway answers'}</p>
+          </Card>
+          <Card>
+            <div className="flex items-start justify-between">
+              <p className="text-quiet">Rounds kept</p>
+              <IconDot tone="light" size={40}>
+                <ListChecks size={18} />
+              </IconDot>
+            </div>
+            <p className="num mt-3 font-display text-[2.4rem] leading-none font-medium">{runs.data?.runs.length ?? 0}</p>
+            <p className="mt-2 text-sm text-quiet">{(runs.data?.runs || []).filter((r) => state(r)[0] !== 'ok').length} needed a look</p>
+          </Card>
+          <Card tone="lime">
+            <div className="flex items-start justify-between">
+              <p className="opacity-70">Target</p>
+              <span className="grid h-10 w-10 place-items-center rounded-full bg-white/70">
+                <Timer size={18} />
+              </span>
+            </div>
+            <p className="mono mt-3 truncate text-lg font-medium">{h.target}</p>
+            <p className="mt-1 text-sm opacity-70">
+              gateway {h.gw_id}, {h.interval_secs ? `a round every ${h.interval_secs >= 60 ? `${Math.round(h.interval_secs / 60)} min` : `${h.interval_secs} s`}` : 'rounds only when started here'}
+              {h.agentic && ', with agent attacks'}
+            </p>
+          </Card>
+        </section>
       )}
       {runs.data && runs.data.runs.length === 0 && <Empty title="No rounds yet">{me.role === 'admin' ? 'Run one now to see how the gateway answers.' : 'An administrator can start one, or wait for the schedule.'}</Empty>}
       {runs.data && runs.data.runs.length > 0 && (
-        <ol className="divide-y divide-line/70 rounded-lg border border-line">
+        <ol className="panel divide-y divide-line/60 overflow-hidden">
           {runs.data.runs.map((r) => {
             const [s, text] = state(r);
             return (
               <li key={r.id}>
-                <button className="grid w-full grid-cols-[4.5rem_1fr_auto] items-baseline gap-4 px-4 py-3 text-left hover:bg-ink-3/50" onClick={() => setOpen(r.id)}>
+                <button className="grid w-full grid-cols-[auto_4rem_1fr_auto] items-center gap-4 px-5 py-3.5 text-left hover:bg-ink-3/50" onClick={() => setOpen(r.id)}>
+                  <IconDot tone={s === 'ok' ? 'lime' : 'dark'} size={38}>
+                    {s === 'ok' ? <Check size={17} /> : <X size={17} />}
+                  </IconDot>
                   <span className="mono text-quiet">#{r.id}</span>
                   <span>
                     <span className={`font-medium ${TONE[s]}`}>{text}</span>

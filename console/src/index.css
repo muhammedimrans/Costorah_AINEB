@@ -1,34 +1,111 @@
 @import "tailwindcss";
 
-/* The website's design language: aubergine ink, the night shift at a checkpoint. Mint is the bond between a person
-   and their agent (allowed), amber is "being checked" (held for approval), stamp red is "refused", seal violet marks
-   records and administrator actions. */
+/* Light by default: warm paper page, white floating panels, lime for "good / selected", coal for primary actions and
+   the one dark card per page, orange for "needs a person". A dark theme overrides the same tokens.
+   Token names are kept from the first console so every screen follows the theme:
+   ink = page, ink-2 = panel, ink-3 = sunken, line = hairline, paper = text, quiet / dim = secondary text. */
 @theme {
-  --color-ink: #12101c;
-  --color-ink-2: #1b1828;
-  --color-ink-3: #241f35;
-  --color-line: #3a344f;
-  --color-paper: #ece9f4;
-  --color-quiet: #a7a0bd;
-  --color-dim: #857e9c;
-  --color-tether: #5ed6b9;
-  --color-signal: #f3b649;
-  --color-deny: #ff6159;
-  --color-seal: #b3a2ff;
-  --font-display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
-  --font-sans: 'Lexend Variable', system-ui, sans-serif;
+  --color-ink: #eeeee7;
+  --color-ink-2: #fafcfc;
+  --color-ink-3: #f2f2ee;
+  --color-line: #e2e2da;
+  --color-paper: #121414;
+  --color-quiet: #6b6c66;
+  --color-dim: #9a9b93;
+  --color-tether: #4e7a12;
+  --color-signal: #d06a12;
+  --color-deny: #d23f2a;
+  --color-seal: #5a4bc4;
+  --color-lime: #c1eb5a;
+  --color-lime-soft: #e4f2c0;
+  --color-olive: #7e9b3a;
+  --color-orange: #ec8a2c;
+  --color-coal: #121414;
+  --color-snow: #fafcfc;
+  --font-display: 'Outfit Variable', system-ui, sans-serif;
+  --font-sans: 'Outfit Variable', system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --radius-card: 1.5rem;
+}
+
+[data-theme='dark'] {
+  --color-ink: #0f1110;
+  --color-ink-2: #181b1a;
+  --color-ink-3: #212524;
+  --color-line: #2c312f;
+  --color-paper: #edede6;
+  --color-quiet: #a5a8a0;
+  --color-dim: #7b7e78;
+  --color-tether: #a8d94a;
+  --color-signal: #f2a54a;
+  --color-deny: #ff6b5b;
+  --color-seal: #b3a2ff;
+  --color-lime-soft: #2b3714;
+  --color-olive: #a8d94a;
+  --color-coal: #050606;
 }
 
 @layer base {
-  html { background: var(--color-ink); }
-  body { font-family: var(--font-sans); color: var(--color-paper); font-size: 15px; line-height: 1.55; }
+  html { background: var(--color-ink); color-scheme: light; }
+  html[data-theme='dark'] { color-scheme: dark; }
+  body { font-family: var(--font-sans); color: var(--color-paper); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
   code, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-  :focus-visible { outline: 2px solid var(--color-seal); outline-offset: 2px; border-radius: 4px; }
-  ::selection { background: #45388a; }
+  .num { font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  :focus-visible { outline: 2px solid var(--color-paper); outline-offset: 2px; border-radius: 10px; }
+  ::selection { background: var(--color-lime); color: #121414; }
+  input[type='checkbox'] { accent-color: var(--color-coal); }
 }
 
-/* the one moment of motion: a new decision arrives at the top of the tape */
+/* a panel: white, softly rounded, no visible border in light mode, a hairline in dark */
+.panel { background: var(--color-ink-2); border-radius: var(--radius-card); box-shadow: 0 1px 0 rgb(0 0 0 / 0.02); }
+[data-theme='dark'] .panel { box-shadow: inset 0 0 0 1px var(--color-line); }
+.panel-dark { background: var(--color-coal); color: var(--color-snow); border-radius: var(--radius-card); }
+.panel-glow { background: linear-gradient(160deg, #f5975a 0%, #f3b63e 42%, #f1cf3c 62%, #cfe24c 100%); color: #121414; border-radius: var(--radius-card); }
+
+/* ---------------------------------------------------------------- motion (all of it off for reduced motion) */
+
+/* a page arrives: its parts rise in, one after another */
+@keyframes rise { from { opacity: 0; transform: translateY(10px); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
+.page > * { animation: rise 460ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.page > *:nth-child(1) { animation-delay: 0ms; }
+.page > *:nth-child(2) { animation-delay: 50ms; }
+.page > *:nth-child(3) { animation-delay: 100ms; }
+.page > *:nth-child(4) { animation-delay: 150ms; }
+.page > *:nth-child(n + 5) { animation-delay: 190ms; }
+.stagger > * { animation: rise 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.stagger > *:nth-child(1) { animation-delay: 120ms; }
+.stagger > *:nth-child(2) { animation-delay: 170ms; }
+.stagger > *:nth-child(3) { animation-delay: 220ms; }
+.stagger > *:nth-child(4) { animation-delay: 270ms; }
+.stagger > *:nth-child(5) { animation-delay: 310ms; }
+.stagger > *:nth-child(6) { animation-delay: 350ms; }
+.stagger > *:nth-child(n + 7) { animation-delay: 390ms; }
+/* ... and the old page fades out first */
+.leaving { opacity: 0; transform: translateY(-4px); transition: opacity 140ms ease-in, transform 140ms ease-in; }
+
+/* the page title slides up into view, as if from behind a line */
+@keyframes title-up { from { transform: translateY(105%); } to { transform: none; } }
+.title-mask { display: block; overflow: hidden; padding-bottom: 0.08em; }
+.title-mask > span { display: inline-block; animation: title-up 560ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+/* the selected item's lime pill glides to the new item */
+.nav-pill { transition: transform 360ms cubic-bezier(0.3, 0.7, 0.15, 1), height 360ms cubic-bezier(0.3, 0.7, 0.15, 1), opacity 200ms; }
+
+/* a new decision arrives at the top of the feed */
 @keyframes arrive { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 .arrive { animation: arrive 260ms ease-out; }
-@media (prefers-reduced-motion: reduce) { .arrive { animation: none; } }
+
+/* bars grow from the bottom */
+@keyframes grow { from { transform: scaleY(0.15); opacity: 0.3; } to { transform: none; opacity: 1; } }
+.grow { transform-origin: bottom; animation: grow 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+/* side sheet */
+@keyframes sheet-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.sheet { animation: sheet-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+.fade-in { animation: fade-in 200ms ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .page > *, .stagger > *, .title-mask > span, .arrive, .grow, .sheet, .fade-in { animation: none !important; }
+  .nav-pill, .leaving { transition: none !important; }
+}

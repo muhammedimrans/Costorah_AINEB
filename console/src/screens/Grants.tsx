@@ -28,15 +28,15 @@ export default function Grants({ me, onSignedOut }: { me: Me; onSignedOut: () =>
       {data && (
         <>
           {!data.persisted && <p className="mb-4 text-sm text-signal">The identity service has no grants file: grants added here last until it restarts.</p>}
-          <div className="overflow-x-auto rounded-lg border border-line">
+          <div className="panel overflow-x-auto px-2">
             <table className="w-full min-w-[760px] text-sm">
-              <thead className="bg-ink-2 text-left text-quiet">
+              <thead className="text-left text-quiet">
                 <tr>
-                  <th className="px-4 py-2.5 font-normal">Who</th>
-                  <th className="px-4 py-2.5 font-normal">May use</th>
-                  <th className="px-4 py-2.5 font-normal">Rights</th>
-                  <th className="px-4 py-2.5 font-normal">Where it comes from</th>
-                  <th className="px-4 py-2.5" />
+                  <th className="px-4 py-3.5 font-normal">Who</th>
+                  <th className="px-4 py-3.5 font-normal">May use</th>
+                  <th className="px-4 py-3.5 font-normal">Rights</th>
+                  <th className="px-4 py-3.5 font-normal">Where it comes from</th>
+                  <th className="px-4 py-3.5" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-line/70">
@@ -113,7 +113,7 @@ function AddGrant({ issuers, groupIssuers, onDone }: { issuers: string[]; groupI
   };
   return (
     <form onSubmit={submit} className="space-y-4">
-      <h2 className="font-display text-lg font-semibold">Add a grant</h2>
+      <h2 className="font-display text-xl font-medium">Add a grant</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Identity provider">
           <select className={inputCls} value={f.issuer} onChange={(e) => set('issuer', e.target.value)}>
@@ -178,7 +178,7 @@ function Explain({ issuers }: { issuers: string[] }) {
   };
   return (
     <form onSubmit={submit} className="space-y-4">
-      <h2 className="font-display text-lg font-semibold">Why would this be allowed?</h2>
+      <h2 className="font-display text-xl font-medium">Why would this be allowed?</h2>
       <p className="text-sm text-quiet">Check which grant a person would get for an agent. Nothing is issued.</p>
       <Field label="Identity provider">
         <input className={inputCls} value={f.issuer} onChange={(e) => setF({ ...f, issuer: e.target.value })} />
@@ -194,7 +194,7 @@ function Explain({ issuers }: { issuers: string[] }) {
       </Field>
       <Button type="submit">Check</Button>
       {r && (
-        <div role="status" className={`rounded-md border p-3 text-sm ${r.decision === 'grant' ? 'border-tether/50' : 'border-deny/50'}`}>
+        <div role="status" className={`rounded-2xl p-4 text-sm ${r.decision === 'grant' ? 'bg-lime-soft/70' : 'bg-deny/10'}`}>
           {r.decision === 'grant' && (
             <p>
               Allowed by <span className="mono">{r.grant.id}</span> ({r.grant.group ? `group ${r.grant.group}` : 'their own grant'}): tenant {r.grant.tenant}, policy {r.grant.policy_class}.

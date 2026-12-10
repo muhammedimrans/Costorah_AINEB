@@ -14,6 +14,7 @@ It is built only on the engine's management API ([aineb/docs/management-api.md](
 | Approvals | Held requests with the body being approved. Deny here. Approve with the approver's own signature (see below). |
 | Grants | Who may delegate to which agents, by person or by Entra ID / Okta group, and why a person would be allowed. Needs the identity service. |
 | Health | Each gateway (revocation link, replay protection, WAF, audit, blocks, approvals, config version), the identity service and the revocation authority. |
+| Setup | The setup wizard, in order: (1) connect Entra ID, Okta or another OpenID Connect provider and test it with a real token; (2) map groups to agents, with a preview of who gains access; (3) key fingerprints, a check that every gateway trusts the identity service's key, and approver enrollment with proof of possession; (4) live dependency checks with fixes; (5) route templates; (6) watch-only rollout; (7) console sign-in with your organisation accounts. |
 
 ## Security
 
@@ -25,6 +26,29 @@ It is built only on the engine's management API ([aineb/docs/management-api.md](
   - pages are served with a strict Content-Security-Policy and refuse to be framed
 - **The console cannot approve a payment.** An approval is the approver's own Ed25519 signature over exactly one request, so a stolen console password cannot approve one. The Approvals screen shows a one-line `aineb-tool approve ...` command for the approver to run where their key is; they paste the printed approval back. A phone app or a security key can replace this step later.
 - **Blocks go to every configured gateway.** The answer names any gateway where a block did not apply. Cancelling (revocation) goes to the revocation authority and cannot be undone.
+
+## Sign-in with Entra ID (or another OpenID Connect provider)
+
+Set `CONSOLE_OIDC` and people sign in with their organisation account:
+- **Flow:** authorization code with PKCE (S256), with a client secret read from a file.
+- **The ID token is checked for:** its signature against the provider's published keys, the exact issuer (one tenant), the audience (this console's client id), the nonce, the expiry, and the tenant (`tid`).
+- **Roles:** the app roles `AINEB.Admin` and `AINEB.Viewer` decide the role, as Microsoft recommends, because app roles avoid groups overage. Group ids can be used instead (`admin_groups`, `viewer_groups`), but groups left out of a token never count. A person with no matching role is refused.
+- **Separate registration:** register the console as its own web application in Entra ID, apart from the AINEB API registration, so a console sign-in can never be used as an agent's delegation.
+
+```json
+CONSOLE_OIDC={"issuer": "https://login.microsoftonline.com/<tenant id>/v2.0", "client_id": "<console app id>",
+  "client_secret_file": "/secrets/console_oidc_secret.txt", "redirect_uri": "https://console.example/api/sso/callback",
+  "tenant": "<tenant id>", "admin_roles": ["AINEB.Admin"], "viewer_roles": ["AINEB.Viewer"]}
+```
+
+**Emergency access.** With `CONSOLE_OIDC` set, the console password becomes emergency access (`CONSOLE_PASSWORD_MODE=emergency`):
+- The sign-in page hides it behind a link.
+- Every use is logged as `emergency_sign_in`.
+- The console shows a banner while it is in use.
+
+Keep the password somewhere safe: it is how you get in when the provider is down or misconfigured. `CONSOLE_PASSWORD_MODE=off` removes it entirely.
+
+**Private CA.** For a provider on a private PKI, give the console `NODE_EXTRA_CA_CERTS`, and the identity service the provider's `ca_file`.
 
 ## Run it
 
@@ -41,6 +65,8 @@ On its own, configuration comes from the environment. Secrets are always read fr
 | `CONSOLE_RA` | `[{"name":"ra-1","url":"http://10.0.0.11:7001","token_file":"/secrets/ra_admin.txt"}, ...]` (optional; enables cancelling) |
 | `CONSOLE_LISTEN` | default `0.0.0.0:8080` |
 | `CONSOLE_SECURE_COOKIE` | `1` when the console is served over HTTPS (put a TLS proxy in front) |
+| `CONSOLE_OIDC` | sign-in with Entra ID / Okta / OpenID Connect (above) |
+| `CONSOLE_PASSWORD_MODE` | `always` (default without OIDC), `emergency` (default with OIDC) or `off` |
 
 ```sh
 npm ci && npm run build
@@ -49,7 +75,12 @@ CONSOLE_PASSWORD_FILE=pw.txt CONSOLE_GATEWAYS='[...]' npm start
 
 For development, `npm run dev` serves the pages on :5173 and sends `/api` to a console server on :8080.
 
-Checks: `npm run lint` (types), `npm test` (the server's security rules against fake services), `npm run build`.
+Checks:
+- `npm run lint`: types
+- `npm test`: the server's security rules, sign-in against a fake identity provider, and the wizard against fake gateways
+- `npm run build`
+
+`e2e/` holds the end-to-end browser test of the wizard and sign-in against the real engine binaries and a stand-in Entra ID.
 
 ## Image
 
@@ -61,7 +92,6 @@ It runs as uid 10001, like the engine images.
 
 ## Not done yet
 
-- **Single sign-on** (Entra ID / Okta) instead of the console passwords. This belongs with the setup wizard (item 4).
 - **Approving from a phone or security key** instead of pasting a signed approval.
 - **Editing configuration** (routes, WAF modes) in the console. The API supports validate and apply; the console only reads configuration so far.
 - **Fleet views:** pending approvals are per gateway, in memory.

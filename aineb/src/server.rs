@@ -301,6 +301,12 @@ pub struct Config {
     /// management API: event stream, blocks, approvals inbox, configuration apply
     #[serde(default)]
     pub management: crate::mgmt::MgmtCfg,
+    // ---- phase 19
+    /// watch-only (rollout): route, WAF, DLP, policy-point and taint decisions are recorded as would_deny /
+    /// would_hold and the request goes through. Identity is still enforced: credentials, proof of possession,
+    /// replay, revocation, blocks, rate limits, audiences, MCP rules and platform tiers.
+    #[serde(default)]
+    pub watch_only: bool,
 }
 
 pub struct Secrets {
@@ -339,6 +345,7 @@ impl Secrets {
 
 #[derive(Default)]
 struct Metrics {
+    watch_passed: AtomicU64,
     requests: AtomicU64,
     auth_fail: AtomicU64,
     allowed: AtomicU64,
@@ -532,7 +539,7 @@ fn ev(f: impl FnOnce(&mut EvCtx)) {
 pub const REDACTED: &str = "<redacted>";
 /// Top-level configuration fields that `POST /v1/config/apply` may change without a restart. Inside `limits` only
 /// `per_agent_rps`, inside `waf` only `default_mode`.
-pub const RELOADABLE: &[&str] = &["routes", "route_policies", "approvers", "verbose_errors", "dlp", "limits.per_agent_rps", "waf.default_mode"];
+pub const RELOADABLE: &[&str] = &["routes", "route_policies", "approvers", "verbose_errors", "dlp", "limits.per_agent_rps", "waf.default_mode", "watch_only"];
 
 /// The configuration as the API shows it: secrets replaced.
 fn redacted(c: &Config) -> Value {
@@ -628,7 +635,7 @@ fn restart_fields(old: &Config, new: &Config, old_d: &[String], new_d: &[String]
     let strip = |c: &Config| {
         let mut v = serde_json::to_value(c).unwrap();
         let m = v.as_object_mut().unwrap();
-        for k in ["routes", "route_policies", "approvers", "verbose_errors", "dlp"] {
+        for k in ["routes", "route_policies", "approvers", "verbose_errors", "dlp", "watch_only"] {
             m.remove(k);
         }
         if let Some(l) = m.get_mut("limits").and_then(|l| l.as_object_mut()) {
@@ -1244,6 +1251,23 @@ impl St {
         });
     }
 
+    /// Phase 19 watch-only: record what would have been refused or held, and let the request continue. False when
+    /// the gateway enforces (the caller refuses as usual).
+    fn watching(&self, live: &Live, now: u64, sess: &[u8; 32], target: &str, kind: &str, reason: &str) -> bool {
+        if !live.config.watch_only {
+            return false;
+        }
+        self.m.watch_passed.fetch_add(1, SeqCst);
+        self.engine.audit.lock().unwrap().append(now, &hex(&sess[..4]), "watch", &format!("{kind}:{reason}"), target.as_bytes());
+        ev(|e| {
+            if !e.decision.starts_with("would_") {
+                e.decision = kind.into();
+                e.reason = reason.into();
+            }
+        });
+        true
+    }
+
     fn live(&self) -> Arc<Live> {
         self.live.read().unwrap().clone()
     }
@@ -1568,10 +1592,19 @@ impl St {
 
         // 5. route (default deny)
         let live = self.live();
-        let Some(route) = live.config.routes.iter().find(|r| route_matches(&r.prefix, req.path()) && (r.methods.is_empty() || r.methods.iter().any(|m| *m == req.method))) else {
-            self.m.no_route.fetch_add(1, SeqCst);
-            self.engine.audit.lock().unwrap().append(now, &hex(&sess[..4]), "route", "deny:no_route", req.target.as_bytes());
-            return jr(404, json!({"error":"no_route"}));
+        let fallback;
+        let route = match live.config.routes.iter().find(|r| route_matches(&r.prefix, req.path()) && (r.methods.is_empty() || r.methods.iter().any(|m| *m == req.method))) {
+            Some(r) => r,
+            None => {
+                self.m.no_route.fetch_add(1, SeqCst);
+                self.engine.audit.lock().unwrap().append(now, &hex(&sess[..4]), "route", "deny:no_route", req.target.as_bytes());
+                if !self.watching(&live, now, &sess, &req.target, "would_deny", "no_route") {
+                    return jr(404, json!({"error":"no_route"}));
+                }
+                // watch-only: an unlisted destination is treated as a plain read, so its traffic can be seen
+                fallback = Route { prefix: "/".into(), methods: vec![], effect: "read".into(), response_untrusted: false, response_sensitive: false, plant_canary: false, waf: Some("off".into()) };
+                &fallback
+            }
         };
         ev(|e| e.route = route.prefix.clone());
         let mut effect = parse_effect(&route.effect).unwrap();
@@ -1616,12 +1649,16 @@ impl St {
                 ("enforce", Ok(Some((status, rule)))) => {
                     self.m.waf_blocked.fetch_add(1, SeqCst);
                     audit("waf", format!("block:{rule}"));
-                    return jr(status, json!({"error":"waf_blocked","rule_id":rule}));
+                    if !self.watching(&live, now, &sess, &req.target, "would_deny", "waf_blocked") {
+                        return jr(status, json!({"error":"waf_blocked","rule_id":rule}));
+                    }
                 }
                 ("enforce", Err(why)) => {
                     self.m.waf_errors.fetch_add(1, SeqCst);
                     audit("waf", format!("error:{why}"));
-                    return jr(503, json!({"error":"waf_unavailable"}));
+                    if !self.watching(&live, now, &sess, &req.target, "would_deny", "waf_unavailable") {
+                        return jr(503, json!({"error":"waf_unavailable"}));
+                    }
                 }
                 (_, Ok(Some((_, rule)))) => {
                     self.m.waf_would_block.fetch_add(1, SeqCst);
@@ -1699,9 +1736,11 @@ impl St {
             };
             if let Err(e) = crate::delegation::authorize(b, &op, req.path(), tool.as_deref(), mcp_meta, now) {
                 audit("delegation", "deny:not_authorized".into());
-                self.m.deny.fetch_add(1, SeqCst);
                 let _ = e;
-                return jr(403, json!({"error":"delegation_denied"}));
+                if !self.watching(&live, now, &sess, &req.target, "would_deny", "delegation_denied") {
+                    self.m.deny.fetch_add(1, SeqCst);
+                    return jr(403, json!({"error":"delegation_denied"}));
+                }
             }
         }
 
@@ -1727,12 +1766,16 @@ impl St {
                     Ok(false) => {
                         self.m.pdp_denied.fetch_add(1, SeqCst);
                         audit("pdp", "deny".into());
-                        return jr(403, json!({"error":"pdp_denied"}));
+                        if !self.watching(&live, now, &sess, &req.target, "would_deny", "pdp_denied") {
+                            return jr(403, json!({"error":"pdp_denied"}));
+                        }
                     }
                     Err(e) => {
                         self.m.pdp_errors.fetch_add(1, SeqCst);
                         audit("pdp", format!("error:{}", e.chars().take(60).collect::<String>()));
-                        return jr(403, json!({"error":"pdp_unavailable"}));
+                        if !self.watching(&live, now, &sess, &req.target, "would_deny", "pdp_unavailable") {
+                            return jr(403, json!({"error":"pdp_unavailable"}));
+                        }
                     }
                 }
             }
@@ -1770,13 +1813,17 @@ impl St {
                         None => {
                             self.m.dlp_blocked.fetch_add(1, SeqCst);
                             audit("dlp", format!("block:{rules}"));
-                            return jr(403, json!({"error":"dlp_blocked","rules":high}));
+                            if !self.watching(&live, now, &sess, &req.target, "would_deny", "dlp_blocked") {
+                                return jr(403, json!({"error":"dlp_blocked","rules":high}));
+                            }
                         }
                     },
                     _ => {
                         self.m.dlp_blocked.fetch_add(1, SeqCst);
                         audit("dlp", format!("block:{rules}"));
-                        return jr(403, json!({"error":"dlp_blocked","rules":high}));
+                        if !self.watching(&live, now, &sess, &req.target, "would_deny", "dlp_blocked") {
+                            return jr(403, json!({"error":"dlp_blocked","rules":high}));
+                        }
                     }
                 }
             }
@@ -1809,10 +1856,12 @@ impl St {
             Some(a) => Some(a),
             None => {
                 if let Some(id) = self.mgmt.inbox.denied_for(&sess, &ah, epoch) {
-                    self.m.deny.fetch_add(1, SeqCst);
                     audit("stepup", format!("denied_in_inbox:{id}"));
                     ev(|e| e.approval_id = Some(id.clone()));
-                    return jr(403, json!({"error":"approval_denied","approval_id":id}));
+                    if !self.watching(&live, now, &sess, &req.target, "would_hold", "approval_denied") {
+                        self.m.deny.fetch_add(1, SeqCst);
+                        return jr(403, json!({"error":"approval_denied","approval_id":id}));
+                    }
                 }
                 match self.mgmt.inbox.approved_for(&sess, &ah, epoch, now) {
                     Some((id, a)) => {
@@ -1831,8 +1880,15 @@ impl St {
         }
         match out.decision {
             Decision::Allow if out.forwarded => {
-                ev(|e| e.reason = out.reason.clone());
+                ev(|e| {
+                    if !e.decision.starts_with("would_") {
+                        e.reason = out.reason.clone();
+                    }
+                });
             }
+            Decision::Sink if self.watching(&live, now, &sess, &req.target, "would_deny", "quarantined") => {}
+            Decision::StepUp if self.watching(&live, now, &sess, &req.target, "would_hold", "approval_required") => {}
+            Decision::Deny if self.watching(&live, now, &sess, &req.target, "would_deny", "denied") => {}
             Decision::Sink => {
                 self.m.sink.fetch_add(1, SeqCst);
                 ev(|e| {
@@ -2148,7 +2204,7 @@ impl St {
                         "dlp_blocked":m.dlp_blocked.load(SeqCst),"dlp_redacted":m.dlp_redacted.load(SeqCst),"dlp_monitored":m.dlp_monitored.load(SeqCst),"injection_flagged":m.injection_flagged.load(SeqCst),
                         "pdp_denied":m.pdp_denied.load(SeqCst),"pdp_errors":m.pdp_errors.load(SeqCst),"delegated_requests":m.delegated_requests.load(SeqCst),"wimse_requests":m.wimse_requests.load(SeqCst),
                         "txn_minted":m.txn_minted.load(SeqCst),"anchors_ok":m.anchors_ok.load(SeqCst),"anchor_errors":m.anchor_errors.load(SeqCst),
-                        "platform_requests":m.platform_requests.load(SeqCst),"platform_denied":m.platform_denied.load(SeqCst),"clf_flagged":m.clf_flagged.load(SeqCst),"clf_unavailable":m.clf_unavailable.load(SeqCst)})
+                        "platform_requests":m.platform_requests.load(SeqCst),"platform_denied":m.platform_denied.load(SeqCst),"clf_flagged":m.clf_flagged.load(SeqCst),"clf_unavailable":m.clf_unavailable.load(SeqCst),"watch_passed":m.watch_passed.load(SeqCst)})
     }
 
     // ---------------------------------------------------------------- admin (separate port, bearer token)
@@ -2265,6 +2321,9 @@ fn config_changes(old: &Config, new: &Config) -> Value {
     if old.limits.per_agent_rps != new.limits.per_agent_rps {
         other.push("limits.per_agent_rps");
     }
+    if old.watch_only != new.watch_only {
+        other.push("watch_only");
+    }
     if old.waf.as_ref().map(|w| &w.default_mode) != new.waf.as_ref().map(|w| &w.default_mode) {
         other.push("waf.default_mode");
     }
@@ -2322,6 +2381,7 @@ impl St {
         let seg: Vec<&str> = path.trim_start_matches("/v1/").split('/').collect();
         match (req.method.as_str(), seg.as_slice()) {
             ("GET", ["health"]) => self.v1_health(now),
+            ("GET", ["checks"]) => self.v1_checks(now),
             ("GET", ["metrics"]) => jr(200, self.metrics_json()),
             ("GET", ["events"]) => {
                 let q = query(req);
@@ -2408,6 +2468,77 @@ impl St {
             "open_connections": self.nconns.load(SeqCst),
             "events_last_seq": self.mgmt.events.last_seq(),
         }))
+    }
+
+    /// Phase 19 (setup wizard): try every dependency for real and flag risky settings.
+    /// Each check: id, level (ok | warn | fail), what was found, and what to do.
+    fn v1_checks(&self, now: u64) -> Resp {
+        let live = self.live();
+        let c = &live.config;
+        let mut out: Vec<Value> = Vec::new();
+        let mut add = |id: &str, level: &str, detail: String, fix: &str| out.push(json!({"id": id, "level": level, "detail": detail, "fix": fix}));
+        match &self.rev {
+            None => add("revocation", "fail", "no revocation authority: a cancelled agent keeps working until its pass expires".into(), "configure revocation.ra_addrs"),
+            Some(r) if r.is_fenced() => add("revocation", "fail", format!("cut off from the authority (last heartbeat {} ms ago): every request is refused", r.heartbeat_age_ms()), "check the authority is running and reachable on its gateway port"),
+            Some(r) => add("revocation", "ok", format!("heartbeat {} ms ago, revocation epoch {}", r.heartbeat_age_ms(), r.last_epoch()), ""),
+        }
+        let mut k = [0u8; 48];
+        crate::idsvc::fill_random(&mut k);
+        k[..12].copy_from_slice(b"aineb-check:");
+        let t0 = std::time::Instant::now();
+        match self.gw.store.insert_if_absent(k, now, 2) {
+            Ok(true) if c.nonce_store.kind == "memory" => add("replay_store", "warn", "in-memory replay protection works, but replicas of this gateway would not share it".into(), "use nonce_store.kind = redis when you run more than one replica"),
+            Ok(true) => add("replay_store", "ok", format!("{} answered a write in {} ms", c.nonce_store.kind, t0.elapsed().as_millis()), ""),
+            Ok(false) => add("replay_store", "fail", "a fresh key was reported as already used".into(), "check nothing else writes under nonce_store.prefix"),
+            Err(_) => add("replay_store", "fail", format!("{} at {} did not accept a write: every request is refused", c.nonce_store.kind, c.nonce_store.addr), "check Redis is running, the password, and maxmemory-policy noeviction"),
+        }
+        if self.waf.is_some() {
+            let probe = |target: &str| Request { method: "GET".into(), target: target.into(), headers: vec![("host".into(), "aineb-check".into()), ("user-agent".into(), "aineb-check".into()), ("accept".into(), "*/*".into())], body: Vec::new() };
+            let peer: SocketAddr = "127.0.0.1:9".parse().unwrap();
+            let benign = self.waf_check(&probe("/aineb-check?q=quarterly+report"), &peer);
+            let attack = self.waf_check(&probe("/aineb-check?id=1%27%20OR%20%271%27%3D%271"), &peer);
+            match (benign, attack) {
+                (Ok(None), Ok(Some((_, rule)))) => add("waf", "ok", format!("passes an ordinary request and blocks a SQL injection probe (rule {rule}); default mode {}", c.waf.as_ref().map(|w| w.default_mode.as_str()).unwrap_or("?")), ""),
+                (Ok(Some((_, rule))), _) => add("waf", "warn", format!("blocks an ordinary request (rule {rule}): expect false positives"), "lower the paranoia level or add exclusions before switching routes to enforce"),
+                (_, Ok(None)) => add("waf", "fail", "did not block a SQL injection probe: the rule set is not loaded".into(), "check the WAF sidecar's CRS files"),
+                (Err(e), _) | (_, Err(e)) => add("waf", "fail", format!("no answer ({e}): routes in enforce mode refuse every request"), "start the WAF sidecar on waf.addr (loopback)"),
+            }
+        } else if c.routes.iter().any(|r| waf_mode(c, r) != "off") {
+            add("waf", "fail", "routes ask for the WAF but none is configured".into(), "add a waf section");
+        } else {
+            add("waf", "warn", "no web application firewall".into(), "run the aineb-waf sidecar and set waf.addr");
+        }
+        let probe = std::path::Path::new(&c.audit_dir).join(".aineb-check");
+        match std::fs::write(&probe, b"x").and_then(|_| std::fs::remove_file(&probe)) {
+            Ok(()) => add("audit", "ok", format!("{} signed records; {} is writable", self.engine.audit.lock().unwrap().len(), c.audit_dir), ""),
+            Err(e) => add("audit", "fail", format!("{}: {e}", c.audit_dir), "make the audit directory writable by the gateway"),
+        }
+        let held = c.routes.iter().any(|r| matches!(r.effect.as_str(), "money" | "write_irreversible"));
+        if held && c.approvers.is_empty() {
+            add("approvers", "warn", "payments and irreversible changes can be held for approval, but nobody can approve them".into(), "enroll an approver");
+        } else {
+            add("approvers", "ok", format!("{} approver(s)", c.approvers.len()), "");
+        }
+        add("tls", if c.tls.is_some() { "ok" } else { "warn" }, if c.tls.is_some() { "agents connect over TLS 1.3".into() } else { "agents connect over plain HTTP".into() }, if c.tls.is_some() { "" } else { "add a tls section (hybrid post-quantum key exchange is the default)" });
+        if c.verbose_errors {
+            add("verbose_errors", "warn", "refusals tell the caller exactly why".into(), "set verbose_errors to false outside a trial");
+        }
+        if c.allow_remote_admin {
+            add("admin_port", "warn", format!("the admin API listens on {} without TLS", c.admin_listen), "keep it on a private network or behind a TLS proxy");
+        }
+        if c.watch_only {
+            add("watch_only", "warn", "watch-only: routes, WAF, DLP and taint rules are recorded, not enforced".into(), "turn watch-only off when the would-deny events look right");
+        }
+        let (ok, warn, fail) = out.iter().fold((0, 0, 0), |(a, b, d), x| match x["level"].as_str() {
+            Some("ok") => (a + 1, b, d),
+            Some("warn") => (a, b + 1, d),
+            _ => (a, b, d + 1),
+        });
+        jr(200, json!({"gw_id": self.cfg.gw_id, "checks": out, "summary": {"ok": ok, "warn": warn, "fail": fail}, "keys": {
+            "service_keys": c.service_keys.iter().map(|k| json!({"kid": k.kid, "pubkey": k.pubkey})).collect::<Vec<_>>(),
+            "approvers": c.approvers.iter().map(|a| json!({"name": a.name, "pubkey": a.pubkey})).collect::<Vec<_>>(),
+            "revocation_authority": c.revocation.as_ref().map(|r| r.ra_pubkey.clone()),
+            "audit": hex(self.audit_vk.as_bytes())}}))
     }
 
     fn v1_agents(&self, now: u64) -> Vec<Value> {

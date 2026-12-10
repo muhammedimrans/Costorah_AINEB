@@ -12,6 +12,8 @@
 //!   approve-pending --admin http://HOST:PORT --admin-token-file F --id ID --sk F --approver NAME [--ttl N] [--deny REASON]
 //!                   fetch a held request from the gateway's approvals inbox, show it, sign it with the approver's key and
 //!                   submit it (or deny it). The gateway checks the signature; the admin token alone cannot approve.
+//!   enroll --sk F --challenge HEX  -> "<public key hex> <signature hex>": proves to the setup wizard that this approver
+//!                   holds the key (Ed25519 over "aineb-approver-enroll-v1\0" || challenge). The key never leaves.
 use aineb_token::canary::hex;
 use aineb_token::client::approval_header;
 use aineb_token::taint::{sign_approval, ApprovalBody};
@@ -199,6 +201,17 @@ fn main() {
             st.read_to_string(&mut out).ok();
             let (head, body) = out.split_once("\r\n\r\n").unwrap_or((&out, ""));
             println!("{}\n{}", head.lines().next().unwrap_or(""), body);
+        }
+        "enroll" => {
+            use ed25519_dalek::Signer;
+            let f = flags(&a[2..]);
+            let g = |k: &str| f.get(k).unwrap_or_else(|| panic!("missing --{k}")).clone();
+            let sk = SigningKey::from_bytes(&unhex::<32>(&std::fs::read_to_string(g("sk")).unwrap()));
+            let ch = g("challenge");
+            assert!(ch.len() == 64 && ch.bytes().all(|c| c.is_ascii_hexdigit()), "--challenge: the 64 hex characters the wizard shows");
+            let mut msg = b"aineb-approver-enroll-v1\0".to_vec();
+            msg.extend_from_slice(&unhex::<32>(&ch));
+            println!("{} {}", hex(sk.verifying_key().as_bytes()), hex(&sk.sign(&msg).to_bytes()));
         }
         "approve-pending" => {
             let f = flags(&a[2..]);

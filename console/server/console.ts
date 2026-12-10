@@ -10,6 +10,8 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import http, { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
+import { Oidc, OidcConfig, oidcFromEnv, SsoError } from './oidc.ts';
+import { createWizard } from './wizard.ts';
 
 export interface Service {
   name: string;
@@ -26,6 +28,10 @@ export interface ConsoleConfig {
   secureCookie: boolean;
   sessionIdleMs: number;
   sessionMaxMs: number;
+  /** sign-in with Entra ID / another OpenID Connect provider */
+  oidc?: OidcConfig;
+  /** the console passwords: always usable, emergency only (shown behind a link, every use logged), or off */
+  passwordMode: 'always' | 'emergency' | 'off';
 }
 
 type Role = 'admin' | 'viewer';
@@ -33,6 +39,8 @@ interface Session {
   role: Role;
   created: number;
   last: number;
+  user: string;
+  via: 'password' | 'sso';
 }
 
 const COOKIE = 'aineb_console';
@@ -67,7 +75,13 @@ export function configFromEnv(env = process.env): ConsoleConfig {
   if (new Set(gateways.map((g) => g.name)).size !== gateways.length) throw new Error('CONSOLE_GATEWAYS: names must be unique');
   const idsvc = env.CONSOLE_IDSVC ? svc(JSON.parse(env.CONSOLE_IDSVC), 0, 'idsvc') : undefined;
   const ra = (JSON.parse(env.CONSOLE_RA || '[]') as any[]).map((r, i) => svc(r, i, 'ra'));
+  const oidc = oidcFromEnv(env.CONSOLE_OIDC, env.CONSOLE_OIDC_ALLOW_HTTP === '1');
+  const passwordMode = (env.CONSOLE_PASSWORD_MODE || (oidc ? 'emergency' : 'always')) as ConsoleConfig['passwordMode'];
+  if (!['always', 'emergency', 'off'].includes(passwordMode)) throw new Error('CONSOLE_PASSWORD_MODE: always | emergency | off');
+  if (passwordMode === 'off' && !oidc) throw new Error('CONSOLE_PASSWORD_MODE=off needs CONSOLE_OIDC (otherwise nobody can sign in)');
   return {
+    oidc,
+    passwordMode,
     adminPassword,
     viewerPassword,
     gateways,
@@ -81,14 +95,18 @@ export function configFromEnv(env = process.env): ConsoleConfig {
 }
 
 // Which management-API calls the browser may make, per service. Everything else is refused here.
-const GW_READ = [/^\/v1\/(health|metrics|agents|people|blocks|config)$/, /^\/v1\/events$/, /^\/v1\/approvals$/, /^\/v1\/approvals\/[0-9a-f]{24}$/];
+const GW_READ = [/^\/v1\/(health|metrics|agents|people|blocks|config|checks)$/, /^\/v1\/events$/, /^\/v1\/approvals$/, /^\/v1\/approvals\/[0-9a-f]{24}$/];
 const GW_WRITE: Array<[string, RegExp]> = [
   ['POST', /^\/v1\/approvals\/[0-9a-f]{24}\/(approve|deny)$/],
   ['POST', /^\/v1\/sessions\/reset$/],
   ['POST', /^\/v1\/config\/validate$/],
 ];
-const IDS_READ = [/^\/v1\/(health|grants|people|events)$/];
+const IDS_READ = [/^\/v1\/(health|grants|people|events|issuers)$/];
 const IDS_WRITE: Array<[string, RegExp]> = [
+  ['POST', /^\/v1\/issuers\/check$/],
+  ['PUT', /^\/v1\/issuers\/[a-z0-9][a-z0-9_-]{0,63}$/],
+  ['DELETE', /^\/v1\/issuers\/[a-z0-9][a-z0-9_-]{0,63}$/],
+  ['POST', /^\/v1\/grants\/preview$/],
   ['POST', /^\/v1\/grants$/],
   ['POST', /^\/v1\/grants\/explain$/],
   ['DELETE', /^\/v1\/grants\/g-[0-9a-f]{12}$/],
@@ -100,6 +118,8 @@ const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.j
 export function createConsole(cfg: ConsoleConfig) {
   const sessions = new Map<string, Session>();
   const failures = new Map<string, { n: number; t: number }>();
+  const oidc = cfg.oidc ? new Oidc(cfg.oidc) : undefined;
+  const log = (event: string, x: Record<string, unknown>) => console.log(JSON.stringify({ ts: new Date().toISOString(), event, ...x }));
 
   function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) {
     const b = Buffer.from(JSON.stringify(body));
@@ -210,9 +230,44 @@ export function createConsole(cfg: ConsoleConfig) {
     const m = req.method || 'GET';
     if (!p.startsWith('/api/')) return serveStatic(req, res);
 
+    // ---- how to sign in (public), and single sign-on
+    if (p === '/api/auth/options' && m === 'GET') return send(res, 200, { sso: !!oidc, password: cfg.passwordMode });
+    if (p === '/api/sso/start' && m === 'GET') {
+      if (!oidc) return send(res, 404, { error: 'not_configured' });
+      try {
+        const st = await oidc.start();
+        res.writeHead(302, { location: st.url, 'cache-control': 'no-store', 'set-cookie': `aineb_sso=${st.state}; Path=/api/sso; HttpOnly; SameSite=Lax; Max-Age=600${cfg.secureCookie ? '; Secure' : ''}` });
+        return res.end();
+      } catch (e: any) {
+        log('sso_error', { code: e.code || 'provider', detail: e.message });
+        res.writeHead(302, { location: '/?sso_error=provider', 'cache-control': 'no-store' });
+        return res.end();
+      }
+    }
+    if (p === '/api/sso/callback' && m === 'GET') {
+      if (!oidc) return send(res, 404, { error: 'not_configured' });
+      const clear = `aineb_sso=; Path=/api/sso; HttpOnly; SameSite=Lax; Max-Age=0${cfg.secureCookie ? '; Secure' : ''}`;
+      const cs = /(?:^|;\s*)aineb_sso=([A-Za-z0-9_-]+)/.exec(req.headers.cookie || '')?.[1];
+      try {
+        if (u.searchParams.get('error')) throw new SsoError('provider', `the provider said: ${u.searchParams.get('error')}`);
+        const who = await oidc.finish(u.searchParams.get('code') || '', u.searchParams.get('state') || '', cs);
+        const sid = randomBytes(32).toString('hex');
+        sessions.set(sid, { role: who.role, created: Date.now(), last: Date.now(), user: who.user, via: 'sso' });
+        log('sign_in', { via: 'sso', user: who.user, role: who.role, ip: req.socket.remoteAddress });
+        res.writeHead(302, { location: '/#/live', 'cache-control': 'no-store', 'set-cookie': [cookie(sid, Math.floor(cfg.sessionMaxMs / 1000)), clear] });
+        return res.end();
+      } catch (e: any) {
+        const code = e instanceof SsoError ? e.code : 'error';
+        log('sso_refused', { code, detail: e.message, ip: req.socket.remoteAddress });
+        res.writeHead(302, { location: `/?sso_error=${encodeURIComponent(code)}`, 'cache-control': 'no-store', 'set-cookie': clear });
+        return res.end();
+      }
+    }
+
     // ---- sign in / out
     if (p === '/api/login' && m === 'POST') {
       if (!sameOrigin(req)) return send(res, 403, { error: 'forbidden' });
+      if (cfg.passwordMode === 'off') return send(res, 403, { error: 'password_sign_in_off', detail: 'sign in with your organisation account' });
       const ip = req.socket.remoteAddress || '?';
       const f = failures.get(ip);
       if (f && Date.now() - f.t < 60_000 && f.n >= 5) return send(res, 429, { error: 'too_many_attempts', detail: 'wait a minute' });
@@ -231,8 +286,10 @@ export function createConsole(cfg: ConsoleConfig) {
       }
       failures.delete(ip);
       const sid = randomBytes(32).toString('hex');
-      sessions.set(sid, { role, created: Date.now(), last: Date.now() });
-      return send(res, 200, { role }, { 'set-cookie': cookie(sid, Math.floor(cfg.sessionMaxMs / 1000)) });
+      sessions.set(sid, { role, created: Date.now(), last: Date.now(), user: role === 'admin' ? 'console password' : 'viewer password', via: 'password' });
+      // with single sign-on in place, the password is the break-glass account: every use is logged loudly
+      log(cfg.passwordMode === 'emergency' ? 'emergency_sign_in' : 'sign_in', { via: 'password', role, ip });
+      return send(res, 200, { role, emergency: cfg.passwordMode === 'emergency' }, { 'set-cookie': cookie(sid, Math.floor(cfg.sessionMaxMs / 1000)) });
     }
     const s = session(req);
     if (p === '/api/logout' && m === 'POST') {
@@ -256,7 +313,13 @@ export function createConsole(cfg: ConsoleConfig) {
 
     // ---- console-level calls
     if (p === '/api/me' && m === 'GET') {
-      return send(res, 200, { role, gateways: cfg.gateways.map((g) => g.name), idsvc: !!cfg.idsvc, ra: cfg.ra.length > 0 });
+      const se = s[1];
+      return send(res, 200, { role, user: se.user, via: se.via, emergency: se.via === 'password' && cfg.passwordMode === 'emergency', sso: !!oidc, gateways: cfg.gateways.map((g) => g.name), idsvc: !!cfg.idsvc, ra: cfg.ra.length > 0 });
+    }
+    if (p.startsWith('/api/wizard/')) {
+      const r = await wizard.handle(p, m, b, s[0]);
+      if (r) return send(res, r[0], r[1]);
+      return send(res, 404, { error: 'not_found' });
     }
     if (p === '/api/overview' && m === 'GET') {
       const gws = await Promise.all(cfg.gateways.map(async (g) => ({ name: g.name, ...(await call(g, 'GET', '/v1/health')) })));
@@ -306,6 +369,8 @@ export function createConsole(cfg: ConsoleConfig) {
     }
     return send(res, 404, { error: 'not_found' });
   }
+
+  const wizard = createWizard(cfg.gateways, cfg.idsvc, call);
 
   const server = http.createServer((req, res) => {
     handle(req, res).catch(() => {

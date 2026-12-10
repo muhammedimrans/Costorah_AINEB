@@ -12,6 +12,8 @@ export const DECISION: Record<string, { label: string; tone: string; bar: string
   rate_limited: { label: 'Too fast', tone: 'text-signal', bar: 'bg-signal/60' },
   error: { label: 'Failed closed', tone: 'text-quiet', bar: 'bg-quiet' },
   issued: { label: 'Pass issued', tone: 'text-tether', bar: 'bg-tether' },
+  would_deny: { label: 'Would be refused', tone: 'text-signal', bar: 'bg-signal/50' },
+  would_hold: { label: 'Would be held', tone: 'text-signal', bar: 'bg-signal/50' },
   refused: { label: 'Pass refused', tone: 'text-deny', bar: 'bg-deny' },
 };
 // administrator actions, as they appear in the feed
@@ -25,6 +27,8 @@ const ADMIN: Record<string, string> = {
   'config.apply': 'Config applied',
   'grant.add': 'Grant added',
   'grant.remove': 'Grant removed',
+  'issuer.put': 'Identity provider saved',
+  'issuer.remove': 'Identity provider removed',
 };
 export function decisionOf(d: string) {
   if (ADMIN[d]) return { label: ADMIN[d], tone: 'text-seal', bar: 'bg-seal' };

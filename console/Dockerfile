@@ -11,7 +11,7 @@ FROM node:22-bookworm-slim
 WORKDIR /app
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/server/console.ts /app/server/main.ts ./server/
+COPY --from=build /app/server/console.ts /app/server/main.ts /app/server/oidc.ts /app/server/wizard.ts ./server/
 COPY --from=build /app/dist ./dist
 ENV CONSOLE_STATIC_DIR=/app/dist CONSOLE_LISTEN=0.0.0.0:8080 NODE_ENV=production
 # the same unprivileged user as the engine images, so it can read the trial's secrets volume

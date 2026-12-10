@@ -63,7 +63,7 @@ jobs:
           --test p14_components --test p14_gateway --test p14_identity --test p14_threshold
           --test p15_lifecycle --test p16_inspection --test p16_platform
           --test p17_audit_restart --test p17_fuzz
-          --test p18_management --test p18_identity
+          --test p18_management --test p18_identity --test p19_wizard
 
   image:
     name: Build, try and publish images

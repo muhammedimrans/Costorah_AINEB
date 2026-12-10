@@ -1,0 +1,168 @@
+{
+  "suite": "Phase 15 agent discovery",
+  "total": 23,
+  "passed": 23,
+  "checks": [
+    {
+      "group": "flows",
+      "id": "DS1",
+      "label": "Zeek conn+dns+ssl: 10.1.0.10 -> api.openai.com (3 flows, by DNS) and 10.1.0.13 -> *.openai.azure.com (by SNI) are bypass; nothing else",
+      "pass": true,
+      "observed": "[Finding { src: \"10.1.0.10\", host: \"api.openai.com\", dst: \"162.159.140.245\", dport: 443, category: \"llm_api\", matched_by: \"dns\", action: Accept, flows: 3, bytes: 15300, first: 1765000000.1, last: 1765000002.1 }, Finding { src: \"10.1.0.13\", host: \"acme-prod.openai.azure.com\", dst: \"20.42.65.90\", dport: 443, category: \"llm_api\", matched_by: \"sni\", action: Accept, flows: 1, bytes: 1400, first: 1765000006.1, last: 1765000006.1 }]"
+    },
+    {
+      "group": "flows",
+      "id": "DS2",
+      "label": "routed traffic (10.1.0.11 -> gateway) and the gateway's own egress are not bypass; the REJ attempt is listed as blocked",
+      "pass": true,
+      "observed": "({\"10.1.0.11\": 1}, [Finding { src: \"10.1.0.14\", host: \"api.anthropic.com\", dst: \"160.79.104.10\", dport: 443, category: \"llm_api\", matched_by: \"dns\", action: Reject, flows: 1, bytes: 0, first: 1765000007.1, last: 1765000007.1 }])"
+    },
+    {
+      "group": "flows",
+      "id": "DS3",
+      "label": "a broken line and a short row are counted, not fatal; a look-alike domain (evilopenai.com) is not matched",
+      "pass": true,
+      "observed": "2"
+    },
+    {
+      "group": "flows",
+      "id": "DS4",
+      "label": "AWS VPC flow logs v2: same verdicts (bypass 10.1.0.10, blocked 10.1.0.14, routed 10.1.0.11); NODATA and garbage counted as bad",
+      "pass": true,
+      "observed": "([Finding { src: \"10.1.0.10\", host: \"api.openai.com\", dst: \"162.159.140.245\", dport: 443, category: \"llm_api\", matched_by: \"dns\", action: Accept, flows: 1, bytes: 2000, first: 1765000000.0, last: 1765000000.0 }], 2)"
+    },
+    {
+      "group": "flows",
+      "id": "DS5",
+      "label": "JSON lines with host names: case-insensitive match, regional AWS endpoints matched only under amazonaws.com",
+      "pass": true,
+      "observed": "[Finding { src: \"10.2.0.1\", host: \"api.anthropic.com\", dst: \"1.2.3.4\", dport: 443, category: \"llm_api\", matched_by: \"flow\", action: Accept, flows: 1, bytes: 10, first: 0.0, last: 0.0 }, Finding { src: \"10.2.0.2\", host: \"bedrock-runtime.eu-west-1.amazonaws.com\", dst: \"1.2.3.5\", dport: 443, category: \"llm_api\", matched_by: \"flow\", action: Accept, flows: 1, bytes: 0, first: 0.0, last: 0.0 }]"
+    },
+    {
+      "group": "flows",
+      "id": "DS6",
+      "label": "host matching boundaries: subdomain wildcard, trailing dot, suffix tricks, regional endpoints",
+      "pass": true,
+      "observed": "[]"
+    },
+    {
+      "group": "host",
+      "id": "DH1",
+      "label": "/proc/net/tcp(6) parsing: established and syn-sent kept, listeners dropped; little-endian IPv4, IPv6 and v4-mapped addresses",
+      "pass": true,
+      "observed": "([(11111, 127.0.0.1:8080, 127.0.0.1:50000, \"established\"), (33333, 10.88.1.1:50001, 10.88.1.2:443, \"syn_sent\")], [(44444, 10.88.1.1:50002, 10.88.1.2:443, \"established\"), (55555, [::1]:50003, [::1]:8080, \"established\")])"
+    },
+    {
+      "group": "host",
+      "id": "DH2",
+      "label": "agent-like process labels from exe and command line",
+      "pass": true,
+      "observed": "[]"
+    },
+    {
+      "group": "host",
+      "id": "DH3",
+      "label": "live sensor (root namespace) sees a process inside another network namespace connected straight to the watched LLM endpoint: right pid, user, namespace, labelled claude",
+      "pass": true,
+      "observed": "(true, Some(HostFinding { pid: 26364, exe: \"/usr/local/bin/python3.13\", cmdline: \"/tmp/aineb-p15-26346-netns/claude /tmp/aineb-p15-26346-netns/cli.py 10.88.0.2 443\", uid: 0, netns: 4026532263, remote: \"10.88.0.2:443\", host: \"api.openai.com\", category: \"llm_api\", agent_like: Some(\"claude\") }), 1)"
+    },
+    {
+      "group": "host",
+      "id": "DH4",
+      "label": "the process that goes through the gateway is listed as routed, not as bypass; neither listener process is flagged",
+      "pass": true,
+      "observed": "([(26365, \"/usr/local/bin/python3.13\")], [26364])"
+    },
+    {
+      "group": "host",
+      "id": "DH5",
+      "label": "aineb-discover host: exit status 3 and the same bypass finding in its JSON",
+      "pass": true,
+      "observed": "Some(3)"
+    },
+    {
+      "group": "configs",
+      "id": "DC1",
+      "label": "nine client formats found (Claude Desktop, Claude Code user + project, project .mcp.json, Cursor, VS Code, Windsurf, Gemini CLI, Codex TOML, Continue); node_modules skipped",
+      "pass": true,
+      "observed": "(11, {\"claude-code\", \"claude-code-project\", \"claude-desktop\", \"codex\", \"continue\", \"cursor\", \"gemini-cli\", \"vscode\", \"windsurf\"})"
+    },
+    {
+      "group": "configs",
+      "id": "DC2",
+      "label": "github server: unpinned npx package and a token written in env (named, value not reported)",
+      "pass": true,
+      "observed": "[\"unpinned: npx @modelcontextprotocol/server-github (no fixed version: whatever is published next runs)\", \"credential written in env.GITHUB_PERSONAL_ACCESS_TOKEN\"]"
+    },
+    {
+      "group": "configs",
+      "id": "DC3",
+      "label": "remote server not via the gateway flagged; one via the gateway is not; a ${VAR} reference is not a credential",
+      "pass": true,
+      "observed": "(Some(McpEntry { client: \"claude-code\", file: \"/tmp/aineb-p15-26346-home/.claude.json\", name: \"remote\", transport: \"http\", command: None, url: Some(\"https://mcp.vendor.example/mcp\"), via_gateway: Some(false), issues: [\"remote MCP server mcp.vendor.example not reached through an AINEB gateway\"] }), Some(McpEntry { client: \"claude-code:/src/app\", file: \"/tmp/aineb-p15-26346-home/.claude.json\", name: \"via-gw\", transport: \"http\", command: None, url: Some(\"https://gw.acme.internal/mcp\"), via_gateway:..."
+    },
+    {
+      "group": "configs",
+      "id": "DC4",
+      "label": "plaintext http to a remote host flagged; localhost and pinned packages are clean; Codex TOML env secret flagged; sub-table ignored",
+      "pass": true,
+      "observed": "(Some(McpEntry { client: \"claude-code-project\", file: \"/tmp/aineb-p15-26346-home/src/app/.mcp.json\", name: \"plain\", transport: \"sse\", command: None, url: Some(\"http://10.9.9.9:8000/sse\"), via_gateway: Some(false), issues: [\"plaintext http to 10.9.9.9\", \"remote MCP server 10.9.9.9 not reached through an AINEB gateway\"] }), Some(McpEntry { client: \"codex\", file: \"/tmp/aineb-p15-26346-home/.codex/config.toml\", name: \"search\", transport: \"stdio\", command: Some(\"npx -y some-search-mcp\"), url: None, v..."
+    },
+    {
+      "group": "configs",
+      "id": "DC5",
+      "label": "docker image without a digest flagged (reuses the scanner rule)",
+      "pass": true,
+      "observed": "Some(McpEntry { client: \"vscode\", file: \"/tmp/aineb-p15-26346-home/src/app/.vscode/mcp.json\", name: \"docker\", transport: \"stdio\", command: Some(\"docker run -i mcp/fetch\"), url: None, via_gateway: None, issues: [\"unpinned: docker image mcp/fetch without a @sha256 digest\"] })"
+    },
+    {
+      "group": "inventory",
+      "id": "DI1",
+      "label": "gateway /agents/seen: agent, human, how it authenticated, request count, peer addresses; admin token required; no credentials in it",
+      "pass": true,
+      "observed": "((200, 200, 200), Object {\"agent\": String(\"spiffe://acme/agent/support-bot\"), \"human\": String(\"entra:alice-oid\"), \"authn\": String(\"aineb\"), \"first_seen\": Number(1796905419), \"last_seen\": Number(1796905420), \"requests\": Number(2), \"peers\": Array [String(\"127.0.0.1\")]}, 401)"
+    },
+    {
+      "group": "inventory",
+      "id": "DI2",
+      "label": "inventory: Support bot registered and routed; Finance bot registered but never seen; Marketing copilot not mapped to AINEB; legacy-bot seen but not registered; 2 bypass sources from the logs",
+      "pass": true,
+      "observed": "Object {\"registry\": Number(3), \"routed\": Number(1), \"not_seen\": Number(1), \"not_mapped\": Number(1), \"unregistered\": Number(1), \"bypass\": Number(2)}"
+    },
+    {
+      "group": "inventory",
+      "id": "DI3",
+      "label": "registry exports: Microsoft Graph, Okta and the neutral form are read",
+      "pass": true,
+      "observed": "([RegAgent { id: \"e-001\", name: \"Support bot\", source: \"entra\" }, RegAgent { id: \"e-002\", name: \"Finance bot\", source: \"entra\" }, RegAgent { id: \"e-003\", name: \"Marketing copilot\", source: \"entra\" }], [RegAgent { id: \"0oa1\", name: \"okta agent\", source: \"okta\" }, RegAgent { id: \"n1\", name: \"neutral\", source: \"cmdb\" }])"
+    },
+    {
+      "group": "cli",
+      "id": "DX1",
+      "label": "aineb-discover flows: exit 3 with findings, 0 when clean; JSON report written",
+      "pass": true,
+      "observed": "(Some(3), Some(0))"
+    },
+    {
+      "group": "cli",
+      "id": "DX2",
+      "label": "aineb-discover configs: 11 servers, issues found, exit 3",
+      "pass": true,
+      "observed": "(Some(3), Number(5))"
+    },
+    {
+      "group": "cli",
+      "id": "DX3",
+      "label": "aineb-discover inventory: same join from files (routed 1, not seen 1, not mapped 1, unregistered 1, bypass 2), exit 3",
+      "pass": true,
+      "observed": "Object {\"registry\": Number(3), \"routed\": Number(1), \"not_seen\": Number(1), \"not_mapped\": Number(1), \"unregistered\": Number(1), \"bypass\": Number(2)}"
+    },
+    {
+      "group": "cli",
+      "id": "DX4",
+      "label": "usage or input errors exit 2",
+      "pass": true,
+      "observed": "Some(2)"
+    }
+  ]
+}

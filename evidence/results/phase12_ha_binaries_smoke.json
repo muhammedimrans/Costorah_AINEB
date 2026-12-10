@@ -1,6 +1,6 @@
 {
   "suite": "HA smoke test: real processes (3 x aineb-ra cluster + aineb-gateway), SIGKILL failover and no-quorum fail-closed",
-  "failover_seconds_kill_to_acknowledged_revocation": 1.36,
+  "failover_seconds_kill_to_acknowledged_revocation": 1.0,
   "checks": [
     {
       "check": "3 authority processes elect a ready leader",
@@ -25,7 +25,7 @@
     {
       "check": "leader killed with SIGKILL: a new leader acknowledges a revocation",
       "ok": true,
-      "observed": "1.4 s from kill to acknowledged revocation"
+      "observed": "1.0 s from kill to acknowledged revocation"
     },
     {
       "check": "the NEW revocation is enforced and earlier ones still are; bystanders unaffected",

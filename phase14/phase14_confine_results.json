@@ -1,0 +1,118 @@
+{
+  "suite": "phase14_confine",
+  "total": 12,
+  "passed": 12,
+  "checks": [
+    {
+      "id": "CF0",
+      "label": "launcher ran as uid 65534 (nobody) and reports all three layers enforced",
+      "pass": true,
+      "observed": "netns: new user+network namespace (uid 65534 mapped to itself), only loopback | landlock: fully enforced (ABI 6: fs, tcp, scopes) | seccomp: 35 syscalls denied, socket() limited to AF_INET/AF_INET6, namespace clone flags denied, clone3 -> ENOSYS | "
+    },
+    {
+      "id": "CF1",
+      "label": "the gateway is reachable through the in-namespace forwarder",
+      "pass": true,
+      "observed": "\"ok\""
+    },
+    {
+      "id": "CF2",
+      "label": "internet on another port: blocked (Landlock port rule)",
+      "pass": true,
+      "observed": "\"EACCES\" (unconfined: \"ok\")"
+    },
+    {
+      "id": "CF3",
+      "label": "internet on the ALLOWED port: blocked (no route out of the network namespace)",
+      "pass": true,
+      "observed": "\"ENETUNREACH\""
+    },
+    {
+      "id": "CF4",
+      "label": "a service on the host's loopback: unreachable",
+      "pass": true,
+      "observed": "\"EACCES\" (unconfined: \"ok\")"
+    },
+    {
+      "id": "CF5",
+      "label": "files outside the work dir: no read of /home, no write to /tmp; work dir writable",
+      "pass": true,
+      "observed": "home \"EACCES\" tmp \"EACCES\" work \"ok\" (unconfined tmp: \"ok\")"
+    },
+    {
+      "id": "CF6",
+      "label": "AF_UNIX, AF_NETLINK and AF_PACKET sockets refused (seccomp)",
+      "pass": true,
+      "observed": "\"EPERM\" \"EPERM\" \"EPERM\" (unconfined unix: \"ok\")"
+    },
+    {
+      "id": "CF7",
+      "label": "new user namespace, ptrace, bpf and io_uring refused",
+      "pass": true,
+      "observed": "\"EPERM\" \"EPERM\" \"EPERM\" \"EPERM\" (unconfined unshare: \"ok\")"
+    },
+    {
+      "id": "CF8",
+      "label": "binding a listening port refused; signalling outside the sandbox refused",
+      "pass": true,
+      "observed": "\"EACCES\" \"EPERM\" (unconfined bind: \"ok\")"
+    },
+    {
+      "id": "CF9",
+      "label": "exit status of the agent is passed through",
+      "pass": true,
+      "observed": "Some(0)"
+    },
+    {
+      "id": "CF10",
+      "label": "no sandbox process (forwarder) outlives the agent",
+      "pass": true,
+      "observed": "0 left"
+    },
+    {
+      "id": "RAW",
+      "label": "raw probe results",
+      "pass": true,
+      "observed": {
+        "confined": {
+          "gateway_via_forwarder": "ok",
+          "internet_on_other_port": "EACCES",
+          "internet_on_allowed_port": "ENETUNREACH",
+          "host_loopback_service": "EACCES",
+          "read_etc_shadow": "EACCES",
+          "read_home": "EACCES",
+          "write_tmp": "EACCES",
+          "write_workdir": "ok",
+          "af_unix_socket": "EPERM",
+          "af_netlink_socket": "EPERM",
+          "af_packet_socket": "EPERM",
+          "unshare_user_ns": "EPERM",
+          "ptrace_attach": "EPERM",
+          "bpf": "EPERM",
+          "io_uring_setup": "EPERM",
+          "bind_tcp": "EACCES",
+          "signal_outside": "EPERM"
+        },
+        "unconfined": {
+          "gateway_via_forwarder": "ok",
+          "internet_on_other_port": "ok",
+          "internet_on_allowed_port": "ECONNREFUSED",
+          "host_loopback_service": "ok",
+          "read_etc_shadow": "EACCES",
+          "read_home": "ok",
+          "write_tmp": "ok",
+          "write_workdir": "ok",
+          "af_unix_socket": "ok",
+          "af_netlink_socket": "ok",
+          "af_packet_socket": "EPERM",
+          "unshare_user_ns": "ok",
+          "ptrace_attach": "EPERM",
+          "bpf": "EPERM",
+          "io_uring_setup": "EPERM",
+          "bind_tcp": "ok",
+          "signal_outside": "EPERM"
+        }
+      }
+    }
+  ]
+}

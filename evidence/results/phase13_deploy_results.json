@@ -1,185 +1,185 @@
 {
+  "suite": "aineb-deploy: Ed25519-signed config bundles, anti-rollback, atomic activation, validation and health-checked automatic rollback; live with Envoy 1.31.0 file-based RDS",
+  "environment": {
+    "note": "one host; Envoy 1.31.0 release binary; release key in a file (no HSM)"
+  },
+  "summary": {
+    "total": 23,
+    "failed": 0,
+    "by_group": [
+      {
+        "group": "bundle",
+        "checks": 18,
+        "failed": 0
+      },
+      {
+        "group": "envoy-live",
+        "checks": 5,
+        "failed": 0
+      }
+    ]
+  },
   "checks": [
     {
       "group": "bundle",
       "id": "D1",
       "label": "signed bundle applied: `current` points at the release and serves its files",
-      "observed": "(Ok(\"v1-85b9cab166ea\"), \"v1\")",
-      "ok": true
+      "ok": true,
+      "observed": "(Ok(\"v1-e2135e5cfea1\"), \"v1\")"
     },
     {
       "group": "bundle",
       "id": "D2",
       "label": "a file changed after signing: refused, live release untouched",
-      "observed": "Err(\"rds.yaml: content does not match the signed hash\")",
-      "ok": true
+      "ok": true,
+      "observed": "Err(\"rds.yaml: content does not match the signed hash\")"
     },
     {
       "group": "bundle",
       "id": "D3",
       "label": "an unsigned extra file in the bundle: refused",
-      "observed": "Err(\"extra.yaml: not listed in the signed manifest\")",
-      "ok": true
+      "ok": true,
+      "observed": "Err(\"extra.yaml: not listed in the signed manifest\")"
     },
     {
       "group": "bundle",
       "id": "D4",
       "label": "bundle signed with another key: refused",
-      "observed": "Err(\"signature: does not verify with the release key\")",
-      "ok": true
+      "ok": true,
+      "observed": "Err(\"signature: does not verify with the release key\")"
     },
     {
       "group": "bundle",
       "id": "D5",
       "label": "manifest edited after signing (version bumped): refused",
-      "observed": "Err(\"signature: does not verify with the release key\")",
-      "ok": true
+      "ok": true,
+      "observed": "Err(\"signature: does not verify with the release key\")"
     },
     {
       "group": "bundle",
       "id": "D6",
       "label": "a symlink inside the bundle: refused",
-      "observed": "Err(\"link.yaml: not a plain file (symlinks and directories are refused)\")",
-      "ok": true
+      "ok": true,
+      "observed": "Err(\"link.yaml: not a plain file (symlinks and directories are refused)\")"
     },
     {
       "group": "bundle",
       "id": "D6b",
       "label": "a signed file replaced by a symlink to identical bytes elsewhere: refused (not a plain file)",
-      "observed": "Err(\"rds.yaml: not a plain file (symlinks and directories are refused)\")",
-      "ok": true
+      "ok": true,
+      "observed": "Err(\"rds.yaml: not a plain file (symlinks and directories are refused)\")"
     },
     {
       "group": "bundle",
       "id": "D7",
       "label": "a validly signed manifest naming ../evil: refused",
-      "observed": "Err(\"../evil: invalid file name in manifest\")",
-      "ok": true
+      "ok": true,
+      "observed": "Err(\"../evil: invalid file name in manifest\")"
     },
     {
       "group": "bundle",
       "id": "D7b",
       "label": "a validly signed, present hidden file (.env): refused as an invalid name",
-      "observed": "Err(\".env: invalid file name in manifest\")",
-      "ok": true
+      "ok": true,
+      "observed": "Err(\".env: invalid file name in manifest\")"
     },
     {
       "group": "bundle",
       "id": "D8",
       "label": "anti-rollback: replaying the older signed v1 after v8 refused; a different bundle also claiming v8 refused; re-applying the same v8 allowed",
-      "observed": "(Err(\"version 1 refused: version 8 has already been applied (replaying an older or conflicting signed bundle)\"), Err(\"version 8 refused: version 8 has already been applied (replaying an older or conflicting signed bundle)\"), Ok(\"v8-adc502b34b67\"))",
-      "ok": true
+      "ok": true,
+      "observed": "(Err(\"version 1 refused: version 8 has already been applied (replaying an older or conflicting signed bundle)\"), Err(\"version 8 refused: version 8 has already been applied (replaying an older or conflicting signed bundle)\"), Ok(\"v8-9dbda637a26d\"))"
     },
     {
       "group": "bundle",
       "id": "D9",
       "label": "validation command fails: release not activated",
-      "observed": "Err(\"validation failed, nothing changed: `grep -q valid \\\"$AINEB_RELEASE_DIR/rds.yaml\\\"` exited with exit status: 1\")",
-      "ok": true
+      "ok": true,
+      "observed": "Err(\"validation failed, nothing changed: `grep -q valid \\\"$AINEB_RELEASE_DIR/rds.yaml\\\"` exited with exit status: 1\")"
     },
     {
       "group": "bundle",
       "id": "D10",
       "label": "health check fails after activation: previous release restored automatically",
-      "observed": "Err(\"health check failed after activating v10-459d8488dfa2 (`grep -q healthy \\\"$AINEB_RELEASE_DIR/rds.yaml\\\"` exited with exit status: 1); rolled back to v8-adc502b34b67\")",
-      "ok": true
+      "ok": true,
+      "observed": "Err(\"health check failed after activating v10-922299e58afd (`grep -q healthy \\\"$AINEB_RELEASE_DIR/rds.yaml\\\"` exited with exit status: 1); rolled back to v8-9dbda637a26d\")"
     },
     {
       "group": "bundle",
       "id": "D11",
       "label": "rollback goes to the previous release, a second rollback further back (not forward again)",
-      "observed": "(\"v11\", \"v8\")",
-      "ok": true
+      "ok": true,
+      "observed": "(\"v11\", \"v8\")"
     },
     {
       "group": "bundle",
       "id": "D12",
       "label": "a previous release altered on disk: rollback refused",
-      "observed": "Err(\"previous release v1-85b9cab166ea no longer verifies, refusing: rds.yaml: content does not match the signed hash\")",
-      "ok": true
+      "ok": true,
+      "observed": "Err(\"previous release v1-e2135e5cfea1 no longer verifies, refusing: rds.yaml: content does not match the signed hash\")"
     },
     {
       "group": "bundle",
       "id": "D13",
       "label": "a second deploy while one is running: refused by the lock",
-      "observed": "Err(\"another deploy is running (it holds the lock on .deploy.lock)\")",
-      "ok": true
+      "ok": true,
+      "observed": "Err(\"another deploy is running (it holds the lock on .deploy.lock)\")"
     },
     {
       "group": "bundle",
       "id": "D14",
-      "label": "crash after copying, before activation: live release untouched; the crashed process's lock dies with it, and the next (different) deploy clears the leftover and succeeds",
-      "observed": "(Some(3), true, \"v8\", Some(0), false)",
-      "ok": true
+      "label": "crash after copying, before activation: live release untouched; the crashed process's lock dies with it, the next deploy clears the leftover even when that deploy is refused, and a later one succeeds",
+      "ok": true,
+      "observed": "(Some(3), true, \"v8\", Some(1), false, Some(0), false)"
     },
     {
       "group": "bundle",
       "id": "D15",
       "label": "old releases pruned: current + 5 kept for rollback",
-      "observed": "6",
-      "ok": true
+      "ok": true,
+      "observed": "6"
     },
     {
       "group": "bundle",
       "id": "D16",
       "label": "file mode: the live file is replaced by rename (new inode), never written in place",
-      "observed": "(1623943, 1623953)",
-      "ok": true
+      "ok": true,
+      "observed": "(2237417, 2237427)"
     },
     {
       "group": "envoy-live",
       "id": "DL1",
       "label": "revocation shipped as a signed bundle (symlink swap, Envoy watched_directory): Envoy denies the agent",
-      "observed": "(200, Ok(\"v2-326f94ff4caf\"), Some(999))",
-      "ok": true
+      "ok": true,
+      "observed": "(200, Ok(\"v2-7c8ac66d76a6\"), Some(1003))"
     },
     {
       "group": "envoy-live",
       "id": "DL2",
       "label": "a bad release (routes to a missing cluster) fails the live health check and is rolled back: Envoy serves the previous routes again",
-      "observed": "(Err(\"health check failed after activating v3-9d17510c66bd (`sleep 1.5; curl -sf -o /dev/null http://127.0.0.1:38761/healthz` exited with exit status: 22); rolled back to v2-326f94ff4caf\"), Some(2022))",
-      "ok": true
+      "ok": true,
+      "observed": "(Err(\"health check failed after activating v3-6d97c2804bb2 (`sleep 1.5; curl -sf -o /dev/null http://127.0.0.1:41729/healthz` exited with exit status: 22); rolled back to v2-7c8ac66d76a6\"), Some(2023))"
     },
     {
       "group": "envoy-live",
       "id": "DL3",
       "label": "`envoy --mode validate` as the validation step rejects a broken bootstrap before anything goes live",
-      "observed": "Err(\"validation failed, nothing changed: `/home/claude/aineb-token/tools/envoy/envoy --mode validate -c \\\"$AINEB_RELEASE_DIR/bootstrap.yaml\\\" >/dev/null 2>&1` exited with exit status: 1\")",
-      "ok": true
+      "ok": true,
+      "observed": "Err(\"validation failed, nothing changed: `/home/claude/aineb-token/tools/envoy/envoy --mode validate -c \\\"$AINEB_RELEASE_DIR/bootstrap.yaml\\\" >/dev/null 2>&1` exited with exit status: 1\")"
     },
     {
       "group": "envoy-live",
       "id": "DL4",
       "label": "a valid bundle passes `envoy --mode validate` and goes live (agent allowed again)",
-      "observed": "(Ok(\"v5-d2d1a6136ba1\"), Some(0))",
-      "ok": true
+      "ok": true,
+      "observed": "(Ok(\"v5-c50bbb70b02c\"), Some(0))"
     },
     {
       "group": "envoy-live",
       "id": "DL5",
       "label": "file mode on a plain RDS path: the renamed file takes effect in Envoy",
-      "observed": "(200, Ok(\"v2-cad1a1ee75c5\"), Some(1002))",
-      "ok": true
+      "ok": true,
+      "observed": "(200, Ok(\"v2-06a2470c1938\"), Some(999))"
     }
-  ],
-  "environment": {
-    "note": "one host; Envoy 1.31.0 release binary; release key in a file (no HSM)"
-  },
-  "suite": "aineb-deploy: Ed25519-signed config bundles, anti-rollback, atomic activation, validation and health-checked automatic rollback; live with Envoy 1.31.0 file-based RDS",
-  "summary": {
-    "by_group": [
-      {
-        "checks": 18,
-        "failed": 0,
-        "group": "bundle"
-      },
-      {
-        "checks": 5,
-        "failed": 0,
-        "group": "envoy-live"
-      }
-    ],
-    "failed": 0,
-    "total": 23
-  }
+  ]
 }

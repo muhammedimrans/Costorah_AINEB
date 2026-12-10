@@ -414,6 +414,7 @@ export const PHASE_SUMMARIES: PhaseAnalysisSummary[] = [
       'WAF: 30 of 30; enforce blocks SQLi, XSS, command injection, path traversal, Log4Shell; fails closed in 300 ms when the WAF is down or slow',
       'Scanner: 31 of 31; FO-01, FO-02, FO-04, FO-06 confirmed live with Envoy 1.31; quick scan of 10,001 files in 0.07 s',
       'Release tool: 23 of 23 (tampering, symlinks, replayed old versions, crash mid-deploy, live Envoy rollback); attacker: 10 of 10',
+      'Mutation testing: 223 deliberate breakages, 222 caught; 5 first survived and each led to a stronger test',
     ],
     whatWasFalsified:
       'Falsified the assumption that a WAF can go straight to blocking: in monitor mode the CRS flagged a legitimate "run SQL" agent tool, which an exclusion scoped to that route fixed before the route was switched to enforce.',
@@ -421,11 +422,33 @@ export const PHASE_SUMMARIES: PhaseAnalysisSummary[] = [
       'All six planned capabilities now exist as tested code. What remains is the lab step: real identity tenants, live APISIX and Istio, the kernel suites with IPv6, and several hosts.',
     files: ['/phase13/README.md', '/phase13/UPDATE_phase13_planned_items.md', '/phase13/phase13_identity_results.json', '/phase13/phase13_waf_results.json', '/phase13/phase13_scan_results.json', '/evidence/LAB_STEP.md'],
   },
+  {
+    phaseId: 'Phase 14',
+    title: 'Recommended Features from the Open-Source Review: MCP Enforcement, Threshold Revocation, Delegation, Transparency',
+    date: '2026-12-10',
+    coreQuestion:
+      'Can the ten features recommended by the review of open-source agent security projects be built into the gateway without breaking anything that phase 13 deployments rely on?',
+    headlineVerdict:
+      'BUILT AND TESTED on one host: 227 checks across six new suites, and every phase 1-13 suite still passes unchanged. A phase 13 gateway follows the new threshold-signed authority, phase 13 and 14 nodes form one Raft cluster, and one config gives the same answers from both versions. Outside witnesses, Rekor, Tetragon and real policy engines are the final lab step.',
+    keyMetrics: [
+      'MCP: tool and argument rules, tools/list filtering, SHA-256 pinning (rug pulls refused until approved), session binding; 54 of 54 gateway checks',
+      'Threshold revocation (FROST 2-of-3): 20 of 20; p50 2.6 ms, p99 4.0 ms per signature; a single stolen share cannot sign or hide a revocation',
+      'Injection scanning on the AgentDojo corpus: 48 of 60 payloads flagged, 0 of 127 benign texts (rules written knowing the templates)',
+      'aineb-run without root: 14 escape attempts fail inside, 9 succeed outside',
+      'Audit anchoring: a rewritten and re-signed audit log is caught; witnesses refuse a log that rewrites history',
+      'Mutation testing: 102 new mutants, 102 caught after five first-pass survivors led to stronger tests; all 219 phase 13 mutants re-run on the new code: 218 caught (M7, the known harmless one)',
+    ],
+    whatWasFalsified:
+      'Falsified the assumption that a killed agent always takes its helper process with it: under Landlock ABI 6 signal scoping, the parent-death signal was blocked and the forwarder outlived the agent. The forwarder is now started inside the same sandbox, and a test checks that nothing is left over.',
+    productImplication:
+      'The gateway now understands agent protocols (MCP), not only HTTP, and no single host or key can forge revocation or rewrite history unnoticed. Remaining for production: Rekor v2 and outside witnesses, Tetragon on real hosts, the threshold authority across hosts, real Entra/Okta ID-JAG and AuthZEN engines, held-out injection data.',
+    files: ['/phase14/README.md', '/phase14/UPDATE_phase14_recommended_features.md', '/phase14/phase14_gateway_results.json', '/phase14/phase14_threshold_results.json', '/phase14/phase14_compat_results.json', '/evidence/LAB_STEP.md'],
+  },
 ];
 
 /**
  * How far each capability really is. Kept deliberately strict:
- * - BUILT_AND_TESTED: code and tests are in phase13/aineb-token.zip and `evidence/reproduce.sh` re-runs them.
+ * - BUILT_AND_TESTED: code and tests are in phase14/aineb-token.zip and `evidence/reproduce.sh` re-runs them.
  * - LAB_ONLY: measured once in a research script or on one lab VM; not part of the product code, or needs root.
  * - PLANNED: not built yet. Nothing has been measured.
  */
@@ -500,6 +523,31 @@ export const UNIFIED_PRODUCT_PILLARS: ProductPillar[] = [
         status: 'LAB_ONLY',
         evidence: 'not run yet: needs a test tenant (final lab step)',
       },
+      {
+        text: 'Threshold-signed revocation: FROST(Ed25519) 2-of-3 across the authority nodes, so no single node holds the key; followers refuse to cosign an "all clear" that would hide a revocation; gateways verify plain Ed25519 and need no change',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase14_threshold_results.json',
+      },
+      {
+        text: 'Sub-agent delegation with Biscuit: an orchestrator narrows rights offline in a block signed by its own key; the sub-agent proves possession of its key; revoking any hop cuts the chain',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase14_gateway_results.json',
+      },
+      {
+        text: 'Transaction tokens to upstream tools: a 30-second Ed25519 token naming the human, the agent, the taint and the exact request forwarded',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase14_gateway_results.json',
+      },
+      {
+        text: 'Interop: WIMSE workload tokens (WIT + WPT) accepted; ID-JAG identity assertion grants issued (ES256); RFC 8707 resource indicators',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase14_identity_results.json',
+      },
+      {
+        text: 'Threshold authority across several hosts, and ID-JAG with a real Entra or Okta tenant',
+        status: 'LAB_ONLY',
+        evidence: 'not run yet (final lab step)',
+      },
     ],
   },
   {
@@ -547,6 +595,36 @@ export const UNIFIED_PRODUCT_PILLARS: ProductPillar[] = [
         status: 'BUILT_AND_TESTED',
         evidence: 'phase13_waf_results.json',
       },
+      {
+        text: 'MCP enforcement: per-tool and per-argument rules, tools/list filtering, SHA-256 pinning of tool definitions (rug pulls refused until an operator approves), poisoned descriptions hidden, MCP sessions bound to the agent',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase14_gateway_results.json',
+      },
+      {
+        text: 'Data-loss prevention on requests (secrets, cards, IBAN, Aadhaar, also inside base64 and percent encoding) and injection detection on responses that raises taint',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase14_components_results.json',
+      },
+      {
+        text: 'Policy engines: embedded Cedar (schema-checked at start) or any AuthZEN 1.0 PDP; fails closed',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase14_gateway_results.json',
+      },
+      {
+        text: 'Audit checkpoints anchored in an RFC 9162 transparency log with two witnesses and an ML-DSA-65 co-signature; signed receipts on every response',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase14_gateway_results.json',
+      },
+      {
+        text: 'aineb-run: confines an agent without root (user + network namespace, Landlock ABI 6, seccomp) so only the gateway is reachable',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase14_confine_results.json',
+      },
+      {
+        text: 'Rekor v2 and outside witnesses; AuthZEN against OPA, Cerbos or Topaz; PromptGuard-class classifier on held-out data',
+        status: 'LAB_ONLY',
+        evidence: 'not run yet (final lab step)',
+      },
     ],
   },
   {
@@ -560,7 +638,7 @@ export const UNIFIED_PRODUCT_PILLARS: ProductPillar[] = [
       'Platform engineering teams deploying Envoy, Istio, APISIX, or Cilium for AI agents unknowingly ship fatal fail-opens (missing clear_route_cache, in-place RDS writes, non-hashable filter state, agent-held signing keys).',
     capabilities: [
       {
-        text: '24-attack token regression suite plus 131 deliberate code breakages (130 caught, 1 equivalent) to prove the tests can fail',
+        text: '24-attack token regression suite plus 223 deliberate code breakages (222 caught, 1 harmless duplicate check) to prove the tests can fail; phase 14 adds 102 more (102 caught)',
         status: 'BUILT_AND_TESTED',
         evidence: 'mutation_testing.json',
       },
@@ -583,6 +661,26 @@ export const UNIFIED_PRODUCT_PILLARS: ProductPillar[] = [
         text: '"Scan for the 6 silent fail-opens in 60 seconds": aineb-scan quick (10,001 files scanned well inside 60 s in the test)',
         status: 'BUILT_AND_TESTED',
         evidence: 'phase13_scan_results.json',
+      },
+      {
+        text: 'aineb-scan MCP rules: unpinned MCP server packages, plain-HTTP and wildcard servers, tool shadowing across files, tokens in MCP configs, gateways without MCP rules',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase14_components_results.json',
+      },
+      {
+        text: 'aineb-attack agentic round: tool not allowed, smuggled arguments, rug pull, injection, sub-agent escalation, each must be refused',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase14_gateway_results.json',
+      },
+      {
+        text: 'Tetragon TracingPolicy generator and linter for agent hosts',
+        status: 'BUILT_AND_TESTED',
+        evidence: 'phase14_components_results.json',
+      },
+      {
+        text: 'Tetragon policies enforced on real agent hosts',
+        status: 'LAB_ONLY',
+        evidence: 'not run yet: needs root on lab hosts (final lab step)',
       },
     ],
   },

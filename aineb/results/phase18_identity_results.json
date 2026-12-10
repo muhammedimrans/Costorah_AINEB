@@ -1,0 +1,133 @@
+{
+  "suite": "Phase 18 identity service: group grants and admin API",
+  "total": 18,
+  "passed": 18,
+  "checks": [
+    {
+      "group": "groups",
+      "id": "G1",
+      "label": "the config file's person grant still works; without a group grant a group member is refused",
+      "pass": true,
+      "observed": "(200, 403, String(\"no grant for this human and agent\"))"
+    },
+    {
+      "group": "groups",
+      "id": "G2",
+      "label": "a group grant (finance, every agent under /agent/) lets any member delegate, at once and without a restart",
+      "pass": true,
+      "observed": "(201, 200, 200)"
+    },
+    {
+      "group": "groups",
+      "id": "G3",
+      "label": "membership comes from the signed token: without finance-gid in it, refused",
+      "pass": true,
+      "observed": "(403, 403)"
+    },
+    {
+      "group": "groups",
+      "id": "G4",
+      "label": "Entra ID groups overage (_claim_names / hasgroups): group grants never match; the refusal says why",
+      "pass": true,
+      "observed": "(403, 403, String(\"no grant for this human and agent (the token left out the person's groups: groups overage)\"))"
+    },
+    {
+      "group": "groups",
+      "id": "G5",
+      "label": "events name the grant used: the group grant for bob, the person's own grant (more specific) for alice even in finance",
+      "pass": true,
+      "observed": "Some(Object {\"seq\": Number(10), \"ts\": Number(1796926733), \"kind\": String(\"exchange\"), \"decision\": String(\"issued\"), \"reason\": String(\"issued\"), \"status\": Number(0), \"agent\": String(\"spiffe://example.org/agent/ledger\"), \"human\": String(\"entra:alice-oid\"), \"method\": String(\"\"), \"path\": String(\"\"), \"route\": String(\"\"), \"peer\": String(\"\"), \"grant\": String(\"cfg-1\")})"
+    },
+    {
+      "group": "groups",
+      "id": "G6",
+      "label": "two equally specific group grants with different rights: refused (never guessed), and explain shows both",
+      "pass": true,
+      "observed": "(403, String(\"ambiguous\"))"
+    },
+    {
+      "group": "groups",
+      "id": "G7",
+      "label": "a grant for the exact agent is more specific than an agent prefix: it resolves the tie",
+      "pass": true,
+      "observed": "(200, Number(6))"
+    },
+    {
+      "group": "admin",
+      "id": "M1",
+      "label": "the viewer reads grants but cannot add them; no token: 401; the public port has no admin API",
+      "pass": true,
+      "observed": "(200, 403, 401, 404)"
+    },
+    {
+      "group": "admin",
+      "id": "M2",
+      "label": "invalid grants are refused (unknown issuer, both or neither of person/group, foreign or whole trust domain, no tenant, missing fields); duplicates 409",
+      "pass": true,
+      "observed": "([400, 400, 400, 400, 400, 400, 400], 409)"
+    },
+    {
+      "group": "admin",
+      "id": "M3",
+      "label": "grants from the config file cannot be deleted through the API (409: change the file)",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"read_only\\\",\\\"detail\\\":\\\"this grant comes from the config file; change it there\\\"}\""
+    },
+    {
+      "group": "admin",
+      "id": "M4",
+      "label": "people: who exchanged, with which agents, their groups (from the last token), issued and refused counts",
+      "pass": true,
+      "observed": "\"{\\\"human\\\":\\\"entra:bob-oid\\\",\\\"agents\\\":[\\\"spiffe://example.org/agent/ledger\\\",\\\"spiffe://example.org/agent/payroll\\\"],\\\"groups\\\":[],\\\"groups_overage\\\":true,\\\"issued\\\":2,\\\"refused\\\":5,\\\"last_seen\\\":1796926733,\\\"last_result\\\":\\\"Denied(\\\\\\\"no grant for this human and agent (the token left out the person's groups: groups overage)\\\\\\\")\\\",\\\"last_grant\\\":\\\"\\\"}\""
+    },
+    {
+      "group": "admin",
+      "id": "M5",
+      "label": "health: key sources, counts, grants version and whether grants are persisted",
+      "pass": true,
+      "observed": "Object {\"total\": Number(4), \"version\": String(\"b0053a9091a4904087cefdee\"), \"persisted\": Bool(true)}"
+    },
+    {
+      "group": "persistence",
+      "id": "P1",
+      "label": "removing the group grant refuses its members at once",
+      "pass": true,
+      "observed": "(200, 403)"
+    },
+    {
+      "group": "persistence",
+      "id": "P2",
+      "label": "managed grants are in the grants file (the config grant is not copied there)",
+      "pass": true,
+      "observed": "Some(2)"
+    },
+    {
+      "group": "persistence",
+      "id": "P3",
+      "label": "after a restart the managed grants are back (carol, audit group, is issued)",
+      "pass": true,
+      "observed": "(200, Some(3))"
+    },
+    {
+      "group": "persistence",
+      "id": "P4",
+      "label": "a grants file that cannot be read, or holds an invalid grant, stops the start",
+      "pass": true,
+      "observed": "(Some(\"/tmp/aineb-p15-24693-p18-idsvc/grants.json: EOF while parsing a value at line 1 column 11\"), Some(\"/tmp/aineb-p15-24693-p18-idsvc/grants.json: grant g-1: agent spiffe://evil.org/x is outside trust domain example.org\"))"
+    },
+    {
+      "group": "startup",
+      "id": "U1",
+      "label": "refuses to start: groups claim for an unknown issuer, admin API without a token, non-loopback admin without allow_remote_admin, viewer token equal to the admin token",
+      "pass": true,
+      "observed": "[Some(\"management.groups_claims: unknown issuer okta\"), Some(\"management.admin_listen needs admin_token_file with a token of 16+ characters\"), Some(\"management.admin_listen is not loopback; set allow_remote_admin only behind a firewall\"), Some(\"management.viewer_token_file: 16+ characters, different from the admin token\")]"
+    },
+    {
+      "group": "startup",
+      "id": "U2",
+      "label": "a group grant for an issuer with no groups claim configured is refused (it could never match)",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"invalid_grant_spec\\\",\\\"detail\\\":\\\"issuer entra has no groups claim configured (management.groups_claims)\\\"}\""
+    }
+  ]
+}

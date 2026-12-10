@@ -57,7 +57,7 @@ fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as u64
 }
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct TransmitterCfg {
     pub name: String,
     /// `iss` of the SETs (the transmitter's issuer identifier)
@@ -77,7 +77,7 @@ pub struct TransmitterCfg {
     pub iss_sub_direct: bool,
 }
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct PollCfg {
     /// RFC 8936 polling endpoint of the transmitter (http:// or https://)
     pub url: String,
@@ -90,7 +90,7 @@ pub struct PollCfg {
     pub ca_file: Option<String>,
 }
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct SsfCfg {
     pub transmitters: Vec<TransmitterCfg>,
     /// bearer token the transmitter must present on push (RFC 8935 §2); unset = push endpoint disabled

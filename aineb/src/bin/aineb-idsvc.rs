@@ -2,6 +2,8 @@
 //! The identity service: turns (a human's delegated OIDC access token + an agent's SPIFFE JWT-SVID + proof that the
 //! agent holds a key) into an AINEB token, if an explicit grant allows that human to delegate to that agent.
 //! POST /token (RFC 8693 token exchange, form-encoded), GET /healthz. See src/idsvc.rs.
+//! Phase 18: with a `management` section, group grants, a grants file and an admin API (/v1/grants, /v1/people,
+//! /v1/events). See src/idmgmt.rs and docs/management-api.md.
 //! Phase 15: with a `lifecycle.ssf` section, POST /ssf/events (RFC 8935 push) and GET /ssf/status. See src/ssf.rs.
 use aineb_token::idsvc::{IdSvc, IdSvcConfig, IdSvcExt, IdSvcLifecycle};
 use ed25519_dalek::SigningKey;
@@ -31,11 +33,19 @@ fn main() {
         .and_then(|v| v.get("lifecycle").cloned())
         .map(|v| serde_json::from_value(v).unwrap_or_else(|e| panic!("{path}: lifecycle: {e}")))
         .unwrap_or_default();
-    let svc = IdSvc::start_full(cfg, SigningKey::from_bytes(&sk), ext, lc).unwrap_or_else(|e| {
+    // phase 18: optional "management" section (group grants, grants file, admin API)
+    let mg: Option<aineb_token::idmgmt::IdSvcMgmtCfg> = serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(&path).unwrap())
+        .ok()
+        .and_then(|v| v.get("management").cloned())
+        .map(|v| serde_json::from_value(v).unwrap_or_else(|e| panic!("{path}: management: {e}")));
+    let svc = IdSvc::start_managed(cfg, SigningKey::from_bytes(&sk), ext, lc, mg).unwrap_or_else(|e| {
         eprintln!("aineb-idsvc: {e}");
         std::process::exit(1)
     });
-    println!("aineb-idsvc listening on {}", svc.addr);
+    match svc.admin_addr {
+        Some(a) => println!("aineb-idsvc listening on {} (admin {a})", svc.addr),
+        None => println!("aineb-idsvc listening on {}", svc.addr),
+    }
     loop {
         std::thread::park();
     }

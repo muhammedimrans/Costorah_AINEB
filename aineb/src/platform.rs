@@ -17,7 +17,7 @@
 use crate::idsvc::{KeySource, KeySourceCfg};
 use crate::jose::{self, Alg, KeySetKind, Policy};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -36,7 +36,7 @@ fn d_clients() -> Vec<String> {
     vec!["azp".into(), "appid".into(), "client_id".into()]
 }
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct PlatformAgent {
     /// the AINEB agent id this platform application acts as (e.g. "platform:copilot-studio:hr-helper")
     pub agent: String,
@@ -49,7 +49,7 @@ pub struct PlatformAgent {
     pub tools: Option<Vec<String>>,
 }
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct PlatformIssuer {
     pub name: String,
     pub issuer: String,
@@ -76,7 +76,7 @@ pub struct PlatformIssuer {
     pub agents: HashMap<String, PlatformAgent>,
 }
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct PlatformCfg {
     pub issuers: Vec<PlatformIssuer>,
     /// external base URL of this gateway as clients see it (DPoP `htu` is checked against base + path)

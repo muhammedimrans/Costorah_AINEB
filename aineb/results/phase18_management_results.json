@@ -1,0 +1,357 @@
+{
+  "suite": "Phase 18 gateway management API",
+  "total": 50,
+  "passed": 50,
+  "checks": [
+    {
+      "group": "roles",
+      "id": "R1",
+      "label": "the viewer token reads /v1 (health)",
+      "pass": true,
+      "observed": "200"
+    },
+    {
+      "group": "roles",
+      "id": "R2",
+      "label": "the viewer token cannot change anything (POST /v1/blocks -> 403)",
+      "pass": true,
+      "observed": "(403, \"{\\\"error\\\":\\\"forbidden\\\",\\\"detail\\\":\\\"the viewer token is read-only\\\"}\")"
+    },
+    {
+      "group": "roles",
+      "id": "R3",
+      "label": "no token, or a wrong one: 401",
+      "pass": true,
+      "observed": "(401, 401)"
+    },
+    {
+      "group": "roles",
+      "id": "R4",
+      "label": "the pre-phase-18 admin routes stay admin-only (viewer on /metrics -> 401)",
+      "pass": true,
+      "observed": "401"
+    },
+    {
+      "group": "roles",
+      "id": "R5",
+      "label": "a viewer token equal to the admin token is ignored (it would otherwise make admin read-only or viewer all-powerful)",
+      "pass": true,
+      "observed": "201"
+    },
+    {
+      "group": "roles",
+      "id": "R6",
+      "label": "health reports revocation, nonce store, WAF, audit, blocks, approvals, config version",
+      "pass": true,
+      "observed": "\"{\\\"status\\\":\\\"ok\\\",\\\"gw_id\\\":\\\"gw-p18\\\",\\\"version\\\":\\\"0.1.0\\\",\\\"started\\\":1796926733,\\\"uptime_secs\\\":0,\\\"config_version\\\":\\\"e49a3e38be5d57440d89d027\\\",\\\"revocation\\\":{\\\"configured\\\":false,\\\"fenced\\\":false,\\\"registered_connections\\\":0},\\\"nonce_store\\\":{\\\"kind\\\":\\\"memory\\\",\\\"unavailable_total\\\":0},\\\"waf\\\":{\\\"configured\\\":false,\\\"default_mode\\\":null,\\\"errors_total\\\":0,\\\"blocked_total\\\":0},\\\"audit\\\":{\\\"records\\\":1,\\\"pubkey\\\":\\\"17cb79fb2b4120f2b1ec65e4198d6e08b28e813feb01e4a400839b85e18080ce\\\"},\\\"bl..."
+    },
+    {
+      "group": "events",
+      "id": "E1",
+      "label": "an allowed request is an event: agent, human, route, method, status",
+      "pass": true,
+      "observed": "Some(Object {\"seq\": Number(2), \"ts\": Number(1796926733), \"kind\": String(\"request\"), \"decision\": String(\"allow\"), \"reason\": String(\"allowed\"), \"status\": Number(200), \"agent\": String(\"spiffe://acme/agent/1\"), \"human\": String(\"entra:priya\"), \"method\": String(\"GET\"), \"path\": String(\"/files/q3.pdf\"), \"route\": String(\"/files\"), \"peer\": String(\"127.0.0.1\")})"
+    },
+    {
+      "group": "events",
+      "id": "E2",
+      "label": "the event carries the path without its query string (no secrets from URLs in the stream)",
+      "pass": true,
+      "observed": "Some(String(\"/files/q3.pdf\"))"
+    },
+    {
+      "group": "events",
+      "id": "E3",
+      "label": "a refused credential is an event with its reason",
+      "pass": true,
+      "observed": "Some(Object {\"seq\": Number(3), \"ts\": Number(1796926733), \"kind\": String(\"request\"), \"decision\": String(\"unauthenticated\"), \"reason\": String(\"MissingPopHeaders\"), \"status\": Number(401), \"agent\": String(\"\"), \"human\": String(\"\"), \"method\": String(\"GET\"), \"path\": String(\"/files/x\"), \"route\": String(\"\"), \"peer\": String(\"127.0.0.1\")})"
+    },
+    {
+      "group": "events",
+      "id": "E4",
+      "label": "events filter by decision",
+      "pass": true,
+      "observed": "1"
+    },
+    {
+      "group": "events",
+      "id": "E5",
+      "label": "the event stream (SSE) delivers a new request within seconds",
+      "pass": true,
+      "observed": "[\"HTTP/1.1 200 OK\", \"content-type: text/event-stream\", \"cache-control: no-store\"]"
+    },
+    {
+      "group": "events",
+      "id": "E6",
+      "label": "a reconnecting stream resumes after Last-Event-ID (nothing missed)",
+      "pass": true,
+      "observed": "4"
+    },
+    {
+      "group": "events",
+      "id": "E7",
+      "label": "streams are capped (max_streams = 2: the third gets 429)",
+      "pass": true,
+      "observed": "Some(\"HTTP/1.1 429 Too Many Requests\")"
+    },
+    {
+      "group": "blocks",
+      "id": "B1",
+      "label": "blocking an agent refuses its next request at once (401, reason BlockedAgent in the events)",
+      "pass": true,
+      "observed": "(201, 401)"
+    },
+    {
+      "group": "blocks",
+      "id": "B2",
+      "label": "the refusal is an event with decision blocked",
+      "pass": true,
+      "observed": "Some(Object {\"seq\": Number(8), \"ts\": Number(1796926733), \"kind\": String(\"request\"), \"decision\": String(\"blocked\"), \"reason\": String(\"BlockedAgent\"), \"status\": Number(401), \"agent\": String(\"spiffe://acme/agent/1\"), \"human\": String(\"entra:priya\"), \"method\": String(\"GET\"), \"path\": String(\"/files/a\"), \"route\": String(\"\"), \"peer\": String(\"127.0.0.1\")})"
+    },
+    {
+      "group": "blocks",
+      "id": "B3",
+      "label": "other agents are unaffected",
+      "pass": true,
+      "observed": "200"
+    },
+    {
+      "group": "blocks",
+      "id": "B4",
+      "label": "the agents list shows the block and the agent's decision counts",
+      "pass": true,
+      "observed": "Object {\"allow\": Number(4), \"blocked\": Number(1)}"
+    },
+    {
+      "group": "blocks",
+      "id": "B5",
+      "label": "unblocking restores access (reversible, unlike revocation)",
+      "pass": true,
+      "observed": "(200, 200)"
+    },
+    {
+      "group": "blocks",
+      "id": "B6",
+      "label": "blocking a person refuses every agent acting for them",
+      "pass": true,
+      "observed": "401"
+    },
+    {
+      "group": "blocks",
+      "id": "B7",
+      "label": "a credential block (by jti) with a time limit refuses, then lapses by itself",
+      "pass": true,
+      "observed": "(201, 401, 200)"
+    },
+    {
+      "group": "blocks",
+      "id": "B8",
+      "label": "malformed blocks are refused (unknown kind, bad jti, empty or control characters, bad ttl)",
+      "pass": true,
+      "observed": "[400, 400, 400, 400, 400, 400]"
+    },
+    {
+      "group": "blocks",
+      "id": "B9",
+      "label": "blocks are written to the state directory before they take effect",
+      "pass": true,
+      "observed": "201"
+    },
+    {
+      "group": "approvals",
+      "id": "A1",
+      "label": "after outside content, a payment is held: 403 approval_required with an inbox id",
+      "pass": true,
+      "observed": "(403, \"{\\\"error\\\":\\\"approval_required\\\",\\\"reason\\\":\\\"approval required\\\",\\\"action_hash\\\":\\\"1ea3f77c0f17c6084c7057c2764c9c3ceeb3495da4f7bd49842907447eb9c786\\\",\\\"session\\\":\\\"ca93ac1705187071d67b83c7ff0efe8108e8ec4530575d7726879333dbdabe7c\\\",\\\"taint_epoch\\\":1,\\\"approval_id\\\":\\\"68a647e3691623c27bf7ace6\\\"}\")"
+    },
+    {
+      "group": "approvals",
+      "id": "A2",
+      "label": "retries of the same action are one inbox entry",
+      "pass": true,
+      "observed": "String(\"68a647e3691623c27bf7ace6\")"
+    },
+    {
+      "group": "approvals",
+      "id": "A3",
+      "label": "the inbox shows who, what, and the request body the approver is approving",
+      "pass": true,
+      "observed": "\"{\\\"id\\\":\\\"68a647e3691623c27bf7ace6\\\",\\\"created\\\":1796926735,\\\"expires\\\":1796927635,\\\"status\\\":\\\"pending\\\",\\\"agent\\\":\\\"spiffe://acme/agent/4\\\",\\\"human\\\":\\\"entra:priya\\\",\\\"method\\\":\\\"POST\\\",\\\"path\\\":\\\"/pay/invoice-77\\\",\\\"route\\\":\\\"/pay\\\",\\\"effect\\\":\\\"money\\\",\\\"body_preview\\\":\\\"{\\\\\\\"to\\\\\\\":\\\\\\\"ACME Supplies\\\\\\\",\\\\\\\"amount_eur\\\\\\\":1200}\\\",\\\"body_len\\\":40,\\\"body_sha256\\\":\\\"da671785b8af294dfa3b716d1834b7b911375208e94719aabd91bdc3e63fbed2\\\",\\\"session\\\":\\\"ca93ac1705187071d67b83c7ff0efe8108e8ec4530575d7..."
+    },
+    {
+      "group": "approvals",
+      "id": "A4",
+      "label": "the admin token alone cannot approve: no signature -> 400",
+      "pass": true,
+      "observed": "400"
+    },
+    {
+      "group": "approvals",
+      "id": "A5",
+      "label": "a signature from a key that is not the approver's -> 403 approval_rejected (BadSig)",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"approval_rejected\\\",\\\"detail\\\":\\\"BadSig\\\"}\""
+    },
+    {
+      "group": "approvals",
+      "id": "A6",
+      "label": "the approver's signature over a different action -> 403 (WrongAction)",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"approval_rejected\\\",\\\"detail\\\":\\\"WrongAction\\\"}\""
+    },
+    {
+      "group": "approvals",
+      "id": "A7",
+      "label": "the viewer cannot submit approvals, and nothing above approved the payment",
+      "pass": true,
+      "observed": "(403, 403)"
+    },
+    {
+      "group": "approvals",
+      "id": "A8",
+      "label": "the approver's signature approves; the agent's retry goes through without carrying anything",
+      "pass": true,
+      "observed": "(200, 200, 0, 1)"
+    },
+    {
+      "group": "approvals",
+      "id": "A9",
+      "label": "an approval is used once: the next identical payment needs a new one",
+      "pass": true,
+      "observed": "(String(\"used\"), 403)"
+    },
+    {
+      "group": "approvals",
+      "id": "A10",
+      "label": "a denial refuses the agent's retries (403 approval_denied), and cannot be turned into an approval",
+      "pass": true,
+      "observed": "(200, 403, 409)"
+    },
+    {
+      "group": "sessions",
+      "id": "S1",
+      "label": "the agents list shows the session's taint state",
+      "pass": true,
+      "observed": "Object {\"mode\": String(\"open\"), \"untrusted_seen\": Bool(true), \"sensitive_seen\": Bool(false), \"taint_epoch\": Number(1)}"
+    },
+    {
+      "group": "sessions",
+      "id": "S2",
+      "label": "an administrator (not the viewer) can clear a session's taint; it is audited",
+      "pass": true,
+      "observed": "(403, 403, 200, 200)"
+    },
+    {
+      "group": "config",
+      "id": "C1",
+      "label": "GET /v1/config: the running configuration with a version; the Redis password is redacted",
+      "pass": true,
+      "observed": "(\"e49a3e38be5d57440d89d027\", Object {\"kind\": String(\"memory\"), \"addr\": String(\"\"), \"password\": String(\"<redacted>\"), \"prefix\": String(\"aineb:nonce:\"), \"blackout_secs\": Number(11), \"timeout_ms\": Number(200)})"
+    },
+    {
+      "group": "config",
+      "id": "C2",
+      "label": "validate refuses an invalid configuration with the start-up error message",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"invalid_config\\\",\\\"detail\\\":\\\"route /mcp: unknown effect teleport\\\"}\""
+    },
+    {
+      "group": "config",
+      "id": "C3",
+      "label": "fields that need a restart are named and refused (listen, limits.max_conns)",
+      "pass": true,
+      "observed": "[\"listen\", \"limits.max_conns\"]"
+    },
+    {
+      "group": "config",
+      "id": "C4",
+      "label": "a new token audience needs a restart (it is checked before any route)",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"restart_required\\\",\\\"detail\\\":\\\"these fields only change with a restart (or a signed release)\\\",\\\"fields\\\":[\\\"route_policies (audiences)\\\"]}\""
+    },
+    {
+      "group": "config",
+      "id": "C5",
+      "label": "validate shows the change (route added, rate changed) without applying it",
+      "pass": true,
+      "observed": "\"{\\\"valid\\\":true,\\\"version\\\":\\\"5e0c45542c0b0bd6581b7a4c\\\",\\\"changes\\\":{\\\"routes\\\":{\\\"added\\\":[\\\"/reports\\\"],\\\"removed\\\":[],\\\"changed\\\":[]},\\\"route_policies\\\":{\\\"added\\\":[],\\\"removed\\\":[],\\\"changed\\\":[]},\\\"approvers\\\":{\\\"added\\\":[],\\\"removed\\\":[],\\\"changed\\\":[]},\\\"other\\\":[\\\"limits.per_agent_rps\\\"]}}\""
+    },
+    {
+      "group": "config",
+      "id": "C6",
+      "label": "apply needs the version it was based on (none: 400, stale: 409 version_conflict); the viewer cannot apply",
+      "pass": true,
+      "observed": "(400, 409, 403)"
+    },
+    {
+      "group": "config",
+      "id": "C7",
+      "label": "apply takes effect at once: a new route answers without a restart",
+      "pass": true,
+      "observed": "(200, 200)"
+    },
+    {
+      "group": "config",
+      "id": "C8",
+      "label": "requests during 11 live applies all succeed (each request uses one configuration snapshot)",
+      "pass": true,
+      "observed": "(10, 203, 203)"
+    },
+    {
+      "group": "config",
+      "id": "C9",
+      "label": "the applied configuration is written to the gateway's config file (with .prev), keeping the real Redis password and the file's owner-only mode",
+      "pass": true,
+      "observed": "(Object {\"kind\": String(\"memory\"), \"addr\": String(\"\"), \"password\": String(\"hunter2-redis\"), \"prefix\": String(\"aineb:nonce:\"), \"blackout_secs\": Number(11), \"timeout_ms\": Number(200)}, \"600\")"
+    },
+    {
+      "group": "config",
+      "id": "C10",
+      "label": "a session's taint survives a configuration apply (the payment is still held)",
+      "pass": true,
+      "observed": "403"
+    },
+    {
+      "group": "config",
+      "id": "C11",
+      "label": "removing an approver takes effect at once: their signature is now refused (UnknownApprover)",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"approval_rejected\\\",\\\"detail\\\":\\\"UnknownApprover\\\"}\""
+    },
+    {
+      "group": "audit",
+      "id": "U1",
+      "label": "administrator actions are events (block, unblock, approve, deny, reset, apply)",
+      "pass": true,
+      "observed": "{\"approval.approve\", \"approval.deny\", \"approval.reject\", \"block.add\", \"block.remove\", \"config.apply\", \"session.reset\"}"
+    },
+    {
+      "group": "audit",
+      "id": "U2",
+      "label": "they are in the signed audit log too, and the log verifies",
+      "pass": true,
+      "observed": "(25, 258)"
+    },
+    {
+      "group": "restart",
+      "id": "P1",
+      "label": "blocks survive a restart (the agent blocked before is still refused)",
+      "pass": true,
+      "observed": "401"
+    },
+    {
+      "group": "restart",
+      "id": "P2",
+      "label": "a blocks file that cannot be read stops the start (blocks are never silently lost)",
+      "pass": true,
+      "observed": "Some(\"/tmp/aineb-p15-24739-audit-p18/blocks.json: EOF while parsing an object at line 1 column 16 (fix or remove it; refusing to start without its blocks)\")"
+    },
+    {
+      "group": "restart",
+      "id": "P3",
+      "label": "management.config_apply = false refuses apply (configuration only through signed releases)",
+      "pass": true,
+      "observed": "403"
+    }
+  ]
+}

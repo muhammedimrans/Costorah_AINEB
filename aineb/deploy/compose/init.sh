@@ -1,7 +1,8 @@
 #!/bin/sh
 # One-off setup for the AINEB trial, run by the "init" service before anything else starts.
-# Creates keys and secrets ONCE (kept in the aineb-secrets volume across restarts) and writes the gateway config
-# every time, so changing .env and running `./trial.sh up` again applies the change.
+# Creates keys, secrets and the gateway config ONCE (kept in volumes across restarts). The config is not rewritten
+# later, because the management API may have changed it (POST /v1/config/apply writes it back); only the Redis
+# password is kept in step with .env. AINEB_REWRITE_CONFIG=1 writes a fresh config (and drops applied changes).
 #
 # Trial only: one revocation authority node with a whole key, plain HTTP inside the Docker network, passes minted by
 # a demo tool instead of the identity service. See README.md for what to change for production.
@@ -12,6 +13,9 @@ S=${AINEB_SECRETS:-/secrets}
 C=${AINEB_CONFIG:-/config}
 D=${AINEB_DATA:-/data}
 : "${REDIS_PASSWORD:?REDIS_PASSWORD is not set (./trial.sh up creates .env with a random one)}"
+case "$REDIS_PASSWORD" in
+  *[!A-Za-z0-9._-]*) echo "REDIS_PASSWORD: use letters, digits, '.', '_' and '-' only" >&2; exit 1 ;;
+esac
 
 mkdir -p "$S" "$C" "$D/audit"
 hex32() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
@@ -24,6 +28,17 @@ if [ ! -f "$S/svc.key" ]; then
   aineb-tool keygen "$S/approver.key" > "$S/approver.pub"  # the demo person's approval key ("Priya's phone")
   aineb-tool init-secrets "$S/gateway" > /dev/null    # audit signing key, MAC, canary and decoy keys, admin token
   hex32 > "$S/ra_admin.txt"
+fi
+# phase 18: a read-only token for dashboards (GET /v1/... on the admin port)
+[ -f "$S/gateway/viewer_token.txt" ] || hex32 > "$S/gateway/viewer_token.txt"
+
+if [ -f "$C/gateway.json" ] && [ "${AINEB_REWRITE_CONFIG:-0}" != 1 ]; then
+  # keep the config (it may hold changes applied through the management API); follow a new Redis password
+  sed -i "s/\"password\": *\"[^\"]*\"/\"password\": \"$REDIS_PASSWORD\"/" "$C/gateway.json"
+  chown -R 10001:10001 "$S" "$C" "$D" 2>/dev/null || true
+  chmod 700 "$S"
+  echo "config kept: $C/gateway.json"
+  exit 0
 fi
 
 cat > "$C/gateway.json" <<JSON

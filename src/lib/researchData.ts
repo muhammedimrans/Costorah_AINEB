@@ -436,7 +436,7 @@ export const PHASE_SUMMARIES: PhaseAnalysisSummary[] = [
       'Injection scanning on the AgentDojo corpus: 48 of 60 payloads flagged, 0 of 127 benign texts (rules written knowing the templates)',
       'aineb-run without root: 14 escape attempts fail inside, 9 succeed outside',
       'Audit anchoring: a rewritten and re-signed audit log is caught; witnesses refuse a log that rewrites history',
-      'Mutation testing: 102 new mutants, 102 caught after five first-pass survivors led to stronger tests; the 133 phase 13 mutants in changed files: 132 caught (M7, the known harmless one)',
+      'Mutation testing: 102 new mutants, 102 caught after five first-pass survivors led to stronger tests; all 219 phase 13 mutants re-run on the new code: 218 caught (M7, the known harmless one)',
     ],
     whatWasFalsified:
       'Falsified the assumption that a killed agent always takes its helper process with it: under Landlock ABI 6 signal scoping, the parent-death signal was blocked and the forwarder outlived the agent. The forwarder is now started inside the same sandbox, and a test checks that nothing is left over.',

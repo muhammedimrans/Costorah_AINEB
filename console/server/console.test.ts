@@ -45,6 +45,7 @@ before(async () => {
     secureCookie: false,
     sessionIdleMs: 60_000,
     sessionMaxMs: 120_000,
+    passwordMode: 'always',
   };
   con = createConsole(cfg);
   await new Promise<void>((ok) => con.listen(0, '127.0.0.1', () => ok()));

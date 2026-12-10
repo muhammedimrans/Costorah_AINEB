@@ -236,6 +236,56 @@ The config file's `grants` keep working unchanged. They are listed with `source:
 | `GET /v1/people` | who exchanged tokens: agents, groups from their last token, overage, issued and refused counts, last result and grant, plus suspended people |
 | `GET /v1/events`, `GET /v1/events/stream` | `kind: exchange` events (`issued` or `refused`, with reason and `grant`) and `kind: admin` events (`grant.add`, `grant.remove`) |
 
+## Phase 19: what the setup wizard uses
+
+### Gateway
+
+`GET /v1/checks` (viewer allowed) tries each dependency for real. It returns `{checks: [{id, level: ok|warn|fail, detail, fix}], summary, keys}`.
+
+| Check | What it does |
+|---|---|
+| `revocation` | Heartbeat age, or fenced. No authority configured is a failure. |
+| `replay_store` | Writes a fresh key to Redis. A memory store passes but warns that replicas would not share it. |
+| `waf` | Sends an ordinary request (it must pass) and a SQL-injection probe (it must be blocked). |
+| `audit` | Writes to the audit directory. |
+| `approvers` | Warns when payments or irreversible changes can be held but nobody can approve them. |
+| `tls`, `verbose_errors`, `admin_port`, `watch_only` | Flag risky settings. |
+
+`keys` lists the fingerprints to record: service keys, approvers, the revocation authority's key and the audit key.
+
+**Watch-only** is a top-level configuration field, `watch_only`, and changes live with `POST /v1/config/apply`.
+- **Recorded and let through:** decisions that would refuse or hold a request become events with decision `would_deny` or `would_hold`, and the request goes through. This covers:
+  - destinations not on the list
+  - WAF blocks
+  - DLP blocks
+  - policy-point (PDP) denials
+  - delegation limits
+  - taint holds, denials and the decoy
+- **Still enforced:** credentials, proof of possession, replay, revocation, blocks, rate limits, audiences, MCP rules and platform tiers.
+- **Recorded:** every request let through is written to the signed audit log (`watch`) and counted (`watch_passed`). `/v1/checks` warns while watch-only is on.
+
+### Identity service
+
+Add `"issuers_file"` to the `management` section to keep identity providers added through the API.
+
+| Endpoint | Does |
+|---|---|
+| `GET /v1/issuers` | Lists config-file and managed providers, with their groups claim and key status. |
+| `POST /v1/issuers/check` with `{"issuer": <issuer settings>, "groups_claim": "groups", "token": "<optional real access token>"}` | Loads the provider's signing keys and verifies the token exactly as an exchange would. It returns who the token belongs to, the scope, tenant, roles and groups, and whether the groups were left out (overage). On failure it says which check failed (audience, scope, signature, expiry, no person, other issuer). Nothing is stored. |
+| `PUT /v1/issuers/{name}` | Adds or replaces a managed provider. It is written to `issuers_file` first and used for the next exchange. |
+| `DELETE /v1/issuers/{name}` | Removes a managed provider. |
+| `POST /v1/grants/preview` with `{"grant": {...}}` | For the people seen so far, lists every person and agent whose result would change: `none`, a grant id, `new` or `ambiguous`. Nothing is stored. |
+
+`PUT /v1/issuers/{name}` is refused for:
+- a config-file provider's name
+- a second provider for the same issuer URL
+- a name containing `:`
+- a name that differs from the URL
+
+`DELETE /v1/issuers/{name}` is refused while any grant names the provider.
+
+`GET /v1/health` now also returns the service's signing key (`signing_key.kid`, `signing_key.pubkey`), so the wizard can check that every gateway trusts it.
+
 ## Not done yet
 
 - Blocks are per gateway. A console sends them to every gateway, or uses revocation for fleet-wide, permanent cancellation.

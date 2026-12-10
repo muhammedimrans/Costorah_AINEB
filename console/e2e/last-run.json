@@ -1,0 +1,186 @@
+{
+  "passed": 30,
+  "total": 30,
+  "results": [
+    {
+      "id": "S1",
+      "label": "sign-in page offers the organisation account; the password is behind emergency access",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "S2",
+      "label": "a person with no AINEB app role is refused, and told why",
+      "ok": true,
+      "seen": "http://127.0.0.1:8080/?sso_error=no_role"
+    },
+    {
+      "id": "S3",
+      "label": "groups overage without an app role is refused",
+      "ok": true,
+      "seen": "http://127.0.0.1:8080/?sso_error=no_role"
+    },
+    {
+      "id": "S4",
+      "label": "AINEB.Viewer signs in read-only",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "S5",
+      "label": "AINEB.Admin signs in as administrator",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "P1",
+      "label": "a token for the wrong audience fails the test, saying why",
+      "ok": true,
+      "seen": "Not working yet: subject_token: Audience"
+    },
+    {
+      "id": "P2",
+      "label": "nothing can be saved before a test passes",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "P3",
+      "label": "the test shows a groups overage with what to do about it",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "P4",
+      "label": "a real token is verified: who it is and their groups",
+      "ok": true,
+      "seen": "Signing keys loaded: 1.The token is valid. It belongs to priya@acme.test (entra:a1b2c3d4-0001-4000-8000-00000000priya), scope agent.delegate.Groups in the token: 2 (grp-finance-7c1e, grp-staff-02aa)."
+    },
+    {
+      "id": "P5",
+      "label": "saved: the identity service accepts the provider at once",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "G1",
+      "label": "preview before anyone has exchanged: nobody affected yet",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "G2",
+      "label": "Priya (finance group) gets a pass for a finance agent through the group grant",
+      "ok": true,
+      "seen": "200 pass for entra:a1b2c3d4-0001-4000-8000-00000000priya -> spiffe://trial.local/agent/finance/ledger"
+    },
+    {
+      "id": "G3",
+      "label": "Sam (not in finance) is refused",
+      "ok": true,
+      "seen": "403 no grant for this human and agent"
+    },
+    {
+      "id": "G4",
+      "label": "Ana (groups overage) is refused, with the reason",
+      "ok": true,
+      "seen": "403 no grant for this human and agent (the token left out the person's groups: groups overage)"
+    },
+    {
+      "id": "G5",
+      "label": "preview of a staff grant names who would gain access now that people have been seen (Sam: no access to this grant), and that Priya would move to the more specific grant",
+      "ok": true,
+      "seen": "For the 3 people seen so far:entra:a1b2c3d4-0001-4000-8000-00000000priya with ledger: grant g-6a4bca25b887 → this grantentra:a1b2c3d4-0002-4000-8000-0000000000sam with ledger: no access → this grant"
+    },
+    {
+      "id": "K1",
+      "label": "the gateway trusts the identity service signing key",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "K2",
+      "label": "a signature by another key does not enroll the approver",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "K3",
+      "label": "the approver proves possession and is added to every gateway",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "C1",
+      "label": "Redis answers a real write",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "C2",
+      "label": "the WAF passes an ordinary request and blocks a SQL injection probe",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "C3",
+      "label": "the revocation heartbeat is fresh",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "R1",
+      "label": "two routes from templates are live on the gateway",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "W1",
+      "label": "watch-only: an unlisted destination and a payment after outside content go through",
+      "ok": true,
+      "seen": "200 200"
+    },
+    {
+      "id": "W2",
+      "label": "Live shows them as would be refused / would be held",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "W3",
+      "label": "enforcing again: the unlisted destination is refused, the payment held",
+      "ok": true,
+      "seen": "404 403"
+    },
+    {
+      "id": "A1",
+      "label": "the newly enrolled approver approves; the agent retry goes through",
+      "ok": true,
+      "seen": "200"
+    },
+    {
+      "id": "E0",
+      "label": "the wizard shows single sign-on as done",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "E1",
+      "label": "the emergency password works and the console says it is logged",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "E2",
+      "label": "the console log records the emergency sign-in and the refused sign-ins",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "X1",
+      "label": "no page errors in the browser",
+      "ok": true,
+      "seen": ""
+    }
+  ]
+}

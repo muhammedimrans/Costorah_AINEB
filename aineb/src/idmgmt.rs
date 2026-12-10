@@ -34,6 +34,17 @@ pub struct IdSvcMgmtCfg {
     pub groups_claims: HashMap<String, String>,
     /// exchange events kept for GET /v1/events (default 4096)
     pub event_buffer: usize,
+    /// phase 19: issuers added through the admin API (setup wizard) are kept here
+    pub issuers_file: Option<String>,
+}
+
+/// An issuer added through the admin API: the same settings as a config-file issuer, plus its groups claim.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct ManagedIssuer {
+    #[serde(flatten)]
+    pub cfg: crate::idsvc::HumanIssuerCfg,
+    #[serde(default)]
+    pub groups_claim: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -95,8 +106,8 @@ pub struct GrantStore {
     file: Option<PathBuf>,
     write: Mutex<()>,
     trust_domain: String,
-    issuers: HashSet<String>,
-    group_issuers: HashSet<String>,
+    issuers: RwLock<HashSet<String>>,
+    group_issuers: RwLock<HashSet<String>>,
 }
 
 fn random_hex(n: usize) -> String {
@@ -118,7 +129,7 @@ impl GrantStore {
                 g
             })
             .collect();
-        let s = GrantStore { config, managed: RwLock::new(Vec::new()), file, write: Mutex::new(()), trust_domain: trust_domain.into(), issuers, group_issuers };
+        let s = GrantStore { config, managed: RwLock::new(Vec::new()), file, write: Mutex::new(()), trust_domain: trust_domain.into(), issuers: RwLock::new(issuers), group_issuers: RwLock::new(group_issuers) };
         if let Some(f) = &s.file {
             match std::fs::read(f) {
                 Ok(b) => {
@@ -139,13 +150,13 @@ impl GrantStore {
     }
 
     pub fn validate(&self, g: &Grant) -> Result<(), String> {
-        if !self.issuers.contains(&g.issuer) {
+        if !self.issuers.read().unwrap().contains(&g.issuer) {
             return Err(format!("unknown issuer {}", g.issuer));
         }
         match (g.subject.is_empty(), g.group.is_empty()) {
             (false, false) => return Err("name a subject or a group, not both".into()),
             (true, true) => return Err("name a subject (one person) or a group".into()),
-            (true, false) if !self.group_issuers.contains(&g.issuer) => return Err(format!("issuer {} has no groups claim configured (management.groups_claims)", g.issuer)),
+            (true, false) if !self.group_issuers.read().unwrap().contains(&g.issuer) => return Err(format!("issuer {} has no groups claim configured (management.groups_claims)", g.issuer)),
             _ => {}
         }
         for (k, v) in [("subject", &g.subject), ("group", &g.group)] {
@@ -167,6 +178,51 @@ impl GrantStore {
         Ok(())
     }
 
+    /// Phase 19: an issuer added (or changed) through the admin API.
+    pub fn set_issuer(&self, name: &str, has_groups: bool) {
+        self.issuers.write().unwrap().insert(name.to_string());
+        let mut g = self.group_issuers.write().unwrap();
+        if has_groups {
+            g.insert(name.to_string());
+        } else {
+            g.remove(name);
+        }
+    }
+    pub fn remove_issuer(&self, name: &str) {
+        self.issuers.write().unwrap().remove(name);
+        self.group_issuers.write().unwrap().remove(name);
+    }
+
+    /// Phase 19: what adding `cand` would change for the people seen so far (nothing is stored).
+    /// Each entry: person, agent, before (grant id or none/ambiguous), after.
+    pub fn preview(&self, cand: &Grant, people: &[Person]) -> Result<Vec<Value>, String> {
+        self.validate(cand)?;
+        let mut c = cand.clone();
+        c.id = "new".into();
+        c.source = "preview".into();
+        let mut out = Vec::new();
+        let word = |p: &Pick| match p {
+            Pick::One(g) => g.id.clone(),
+            Pick::Ambiguous(_) => "ambiguous".into(),
+            Pick::None => "none".into(),
+        };
+        for p in people {
+            let Some((iss, sub)) = p.human.split_once(':') else { continue };
+            if iss != c.issuer {
+                continue;
+            }
+            for a in &p.agents {
+                let before = self.select_with(None, iss, sub, &p.groups, a);
+                let after = self.select_with(Some(&c), iss, sub, &p.groups, a);
+                let (b, af) = (word(&before), word(&after));
+                if b != af {
+                    out.push(json!({"person": p.human, "agent": a, "before": b, "after": af, "groups_overage": p.groups_overage}));
+                }
+            }
+        }
+        Ok(out)
+    }
+
     pub fn list(&self) -> Vec<Grant> {
         let mut v = self.config.clone();
         v.extend(self.managed.read().unwrap().iter().cloned());
@@ -178,11 +234,15 @@ impl GrantStore {
     }
 
     pub fn select(&self, issuer: &str, subject: &str, groups: &[String], agent: &str) -> Pick {
+        self.select_with(None, issuer, subject, groups, agent)
+    }
+    fn select_with(&self, extra: Option<&Grant>, issuer: &str, subject: &str, groups: &[String], agent: &str) -> Pick {
         let managed = self.managed.read().unwrap();
         let cands: Vec<&Grant> = self
             .config
             .iter()
             .chain(managed.iter())
+            .chain(extra)
             .filter(|g| g.issuer == issuer && ((!g.subject.is_empty() && g.subject == subject) || (!g.group.is_empty() && groups.iter().any(|x| *x == g.group))) && agent_matches(&g.agent, agent))
             .collect();
         let Some(best) = cands.iter().map(|g| g.rank()).max() else { return Pick::None };
@@ -267,6 +327,7 @@ pub struct Person {
 /// What the admin API serves besides grants: people and exchange events.
 pub struct IdMgmt {
     pub cfg: IdSvcMgmtCfg,
+    pub issuers_write: Mutex<()>,
     pub events: EventBus,
     pub people: Mutex<BTreeMap<String, Person>>,
     pub admin_token: Option<String>,
@@ -296,7 +357,7 @@ impl IdMgmt {
             }
         }
         let buf = if cfg.event_buffer == 0 { 4096 } else { cfg.event_buffer };
-        Ok(IdMgmt { events: EventBus::new(buf), people: Mutex::new(BTreeMap::new()), admin_token, viewer_token, streams: std::sync::atomic::AtomicUsize::new(0), cfg })
+        Ok(IdMgmt { issuers_write: Mutex::new(()), events: EventBus::new(buf), people: Mutex::new(BTreeMap::new()), admin_token, viewer_token, streams: std::sync::atomic::AtomicUsize::new(0), cfg })
     }
 
     /// One exchange: update the person and publish an event. `human` may be empty when the request failed before the

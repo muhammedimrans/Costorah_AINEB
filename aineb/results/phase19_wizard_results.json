@@ -1,0 +1,224 @@
+{
+  "suite": "Phase 19 setup wizard: identity providers, grant preview, checks, watch-only",
+  "total": 31,
+  "passed": 31,
+  "checks": [
+    {
+      "group": "connect",
+      "id": "I1",
+      "label": "check without a token loads the provider's signing keys",
+      "pass": true,
+      "observed": "\"{\\\"ok\\\":true,\\\"result\\\":{\\\"keys\\\":{\\\"keys\\\":1,\\\"age_secs\\\":0,\\\"fetches\\\":1,\\\"failures\\\":0}}}\""
+    },
+    {
+      "group": "connect",
+      "id": "I2",
+      "label": "a real sample token is verified exactly as an exchange would, and the wizard is shown who it is and their groups",
+      "pass": true,
+      "observed": "\"{\\\"person\\\":\\\"okta:00u-priya\\\",\\\"subject\\\":\\\"00u-priya\\\",\\\"name\\\":\\\"Priya Shah\\\",\\\"username\\\":\\\"priya@acme.test\\\",\\\"tenant\\\":\\\"11111111-2222-3333-4444-555555555555\\\",\\\"scope\\\":\\\"agent.delegate\\\",\\\"roles\\\":null,\\\"expires\\\":1796934241,\\\"groups\\\":[\\\"Finance\\\",\\\"Staff\\\"],\\\"groups_count\\\":2,\\\"groups_overage\\\":false}\""
+    },
+    {
+      "group": "connect",
+      "id": "I3",
+      "label": "a wrong token says which check failed (audience, scope, signature, expiry, no person, other issuer)",
+      "pass": true,
+      "observed": "[(true, \"subject_token: Audience\"), (true, \"subject_token: missing delegated scope\"), (true, \"subject_token: BadSignature\"), (true, \"subject_token: Expired\"), (true, \"subject_token: no user subject (app-only token?)\"), (true, \"the token's issuer is https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/v2.0 but this issuer is https://acme.okta.example/oauth2/default\")]"
+    },
+    {
+      "group": "connect",
+      "id": "I4",
+      "label": "the check shows a groups overage before anyone relies on group grants",
+      "pass": true,
+      "observed": "Object {\"person\": String(\"okta:u\"), \"subject\": String(\"u\"), \"name\": String(\"Priya Shah\"), \"username\": String(\"priya@acme.test\"), \"tenant\": String(\"11111111-2222-3333-4444-555555555555\"), \"scope\": String(\"agent.delegate\"), \"roles\": Null, \"expires\": Number(1796934241), \"groups\": Array [], \"groups_count\": Number(0), \"groups_overage\": Bool(true)}"
+    },
+    {
+      "group": "connect",
+      "id": "I5",
+      "label": "a provider whose keys cannot be loaded is reported, not added",
+      "pass": true,
+      "observed": "String(\"no signing keys could be loaded (check the keys file)\")"
+    },
+    {
+      "group": "connect",
+      "id": "I6",
+      "label": "checking stores nothing: the provider is not trusted yet (exchange refused, one issuer listed)",
+      "pass": true,
+      "observed": "(400, 1)"
+    },
+    {
+      "group": "add",
+      "id": "A1",
+      "label": "an added provider and a group grant on it work for the next exchange, without a restart",
+      "pass": true,
+      "observed": "(200, 201, 200, 403)"
+    },
+    {
+      "group": "add",
+      "id": "A2",
+      "label": "refused: replacing a config-file provider, a second provider for the same issuer URL, a name with ':', a name that does not match",
+      "pass": true,
+      "observed": "(409, 409, 409, 400)"
+    },
+    {
+      "group": "add",
+      "id": "A3",
+      "label": "a provider cannot be removed while grants name it",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"issuer_refused\\\",\\\"detail\\\":\\\"grants still name issuer okta; remove them first\\\"}\""
+    },
+    {
+      "group": "preview",
+      "id": "W1",
+      "label": "preview: who would newly get access (li: none to the new grant)",
+      "pass": true,
+      "observed": "Some(Object {\"person\": String(\"okta:00u-li\"), \"agent\": String(\"spiffe://example.org/agent/ledger\"), \"before\": String(\"none\"), \"after\": String(\"new\"), \"groups_overage\": Bool(false)})"
+    },
+    {
+      "group": "preview",
+      "id": "W2",
+      "label": "preview: whose access would become ambiguous and so be refused (ana is in Finance and Audit)",
+      "pass": true,
+      "observed": "Some(Object {\"person\": String(\"okta:00u-ana\"), \"agent\": String(\"spiffe://example.org/agent/payroll\"), \"before\": String(\"g-c691030cc029\"), \"after\": String(\"ambiguous\"), \"groups_overage\": Bool(false)})"
+    },
+    {
+      "group": "preview",
+      "id": "W3",
+      "label": "preview leaves people whose result does not change out, and stores nothing",
+      "pass": true,
+      "observed": "2"
+    },
+    {
+      "group": "preview",
+      "id": "W4",
+      "label": "an invalid grant is refused by the preview too",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"invalid_grant_spec\\\",\\\"detail\\\":\\\"unknown issuer nope\\\"}\""
+    },
+    {
+      "group": "persist",
+      "id": "K1",
+      "label": "health shows the identity service's signing key (the wizard checks every gateway trusts it)",
+      "pass": true,
+      "observed": "Object {\"kid\": Number(1), \"pubkey\": String(\"62a611b472d89b0e5fc93c069b9f700b4c552d55bc0e87b56008ef17b6b2bebe\")}"
+    },
+    {
+      "group": "persist",
+      "id": "K2",
+      "label": "after a restart the added provider and its grant are back",
+      "pass": true,
+      "observed": "200"
+    },
+    {
+      "group": "persist",
+      "id": "K3",
+      "label": "once no grant names it, the provider can be removed, and its tokens are refused at once",
+      "pass": true,
+      "observed": "(200, 400)"
+    },
+    {
+      "group": "persist",
+      "id": "K4",
+      "label": "an issuers file that cannot be read stops the start",
+      "pass": true,
+      "observed": "Some(\"/tmp/aineb-p15-7760-p19-wizard/issuers.json: EOF while parsing a value at line 1 column 10\")"
+    },
+    {
+      "group": "checks",
+      "id": "C1",
+      "label": "checks try the replay store for real (memory: works, warns about replicas)",
+      "pass": true,
+      "observed": "Object {\"id\": String(\"replay_store\"), \"level\": String(\"warn\"), \"detail\": String(\"in-memory replay protection works, but replicas of this gateway would not share it\"), \"fix\": String(\"use nonce_store.kind = redis when you run more than one replica\")}"
+    },
+    {
+      "group": "checks",
+      "id": "C2",
+      "label": "no revocation authority is a failure, with the fix",
+      "pass": true,
+      "observed": "Object {\"id\": String(\"revocation\"), \"level\": String(\"fail\"), \"detail\": String(\"no revocation authority: a cancelled agent keeps working until its pass expires\"), \"fix\": String(\"configure revocation.ra_addrs\")}"
+    },
+    {
+      "group": "checks",
+      "id": "C3",
+      "label": "payments with no approver, plain HTTP and no WAF are flagged",
+      "pass": true,
+      "observed": "(\"warn\", \"warn\", \"warn\")"
+    },
+    {
+      "group": "checks",
+      "id": "C4",
+      "label": "the audit directory is written for real",
+      "pass": true,
+      "observed": "\"ok\""
+    },
+    {
+      "group": "checks",
+      "id": "C5",
+      "label": "checks list the key fingerprints to record (service keys, audit key)",
+      "pass": true,
+      "observed": "Object {\"service_keys\": Array [Object {\"kid\": Number(1), \"pubkey\": String(\"6b734a8eff246fe734b38d4046c148eee5f04fe87b3a0a423955a77956de066b\")}], \"approvers\": Array [], \"revocation_authority\": Null, \"audit\": String(\"17cb79fb2b4120f2b1ec65e4198d6e08b28e813feb01e4a400839b85e18080ce\")}"
+    },
+    {
+      "group": "checks",
+      "id": "C6",
+      "label": "the viewer may run the checks",
+      "pass": true,
+      "observed": "200"
+    },
+    {
+      "group": "watch",
+      "id": "M1",
+      "label": "watch-only is a live setting (applied without a restart)",
+      "pass": true,
+      "observed": "\"{\\\"applied\\\":true,\\\"version\\\":\\\"001b7ff8f8842f691f7ec6ab\\\",\\\"previous_version\\\":\\\"de6a961fbc2c29fdb5291419\\\",\\\"persisted\\\":false,\\\"changes\\\":{\\\"routes\\\":{\\\"added\\\":[],\\\"removed\\\":[],\\\"changed\\\":[]},\\\"route_policies\\\":{\\\"added\\\":[],\\\"removed\\\":[],\\\"changed\\\":[]},\\\"approvers\\\":{\\\"added\\\":[],\\\"removed\\\":[],\\\"changed\\\":[]},\\\"other\\\":[\\\"watch_only\\\"]}}\""
+    },
+    {
+      "group": "watch",
+      "id": "M2",
+      "label": "an unlisted destination goes through and is recorded as would_deny (no_route)",
+      "pass": true,
+      "observed": "(404, 200)"
+    },
+    {
+      "group": "watch",
+      "id": "M3",
+      "label": "a payment after outside content goes through and is recorded as would_hold",
+      "pass": true,
+      "observed": "200"
+    },
+    {
+      "group": "watch",
+      "id": "M4",
+      "label": "identity is still enforced: a bad pass is refused",
+      "pass": true,
+      "observed": "401"
+    },
+    {
+      "group": "watch",
+      "id": "M5",
+      "label": "blocks are still enforced in watch-only",
+      "pass": true,
+      "observed": "401"
+    },
+    {
+      "group": "watch",
+      "id": "M6",
+      "label": "the checks warn while watch-only is on, and the metric counts what went through",
+      "pass": true,
+      "observed": "Number(2)"
+    },
+    {
+      "group": "watch",
+      "id": "M7",
+      "label": "turning it off enforces again at once (404 for the unlisted destination, the payment held)",
+      "pass": true,
+      "observed": "(200, 404, 403)"
+    },
+    {
+      "group": "watch",
+      "id": "M8",
+      "label": "every request let through by watch-only is in the signed audit log",
+      "pass": true,
+      "observed": "2"
+    }
+  ]
+}

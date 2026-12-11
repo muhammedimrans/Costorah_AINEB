@@ -14,7 +14,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ra_cluster_lab as L
 from ra_cluster_lab import check, log, sh, push, wait
 
-L.RESULTS = os.environ.get('RESULTS', '/opt/aineb-lab/results/phase22_endpoint_results.json')
+INGRESS_FIX = os.environ.get('INGRESS_FIX') == '1'   # rerun after the ingress fix: C5/C6 expectations, fewer scenarios
+L.RESULTS = os.environ.get('RESULTS', '/opt/aineb-lab/results/' + ('phase22_endpoint_ingress_results.json' if INGRESS_FIX else 'phase22_endpoint_results.json'))
 LAP = '10.20.0.20'
 KB = '/opt/aineb-lab/kb'
 REPO_KB = '/opt/aineb/aineb/kernel-bypass'
@@ -75,6 +76,7 @@ def s_matrix(S='bypass_matrix_live'):
     log(out)
     d = json.loads(lap(f'cat {KB}/phase9_live.json')[1] or '{}')
     final = next((m for m in d.get('matrix', []) if m['config'].startswith('C4')), None)
+    c4_listen = {r['test']: r['outcome'] for r in (final or {}).get('rows', []) if 'listen' in r['test']}
     L.metrics['bypass_matrix_live'] = {m['config']: {r['test']: r['outcome'] for r in m['rows']} for m in d.get('matrix', [])}
     L.metrics['ipv6_testrun'] = d.get('ipv6_logic_testrun')
     # af_packet and netlink as ROOT are outside the cgroup socket hooks by design (phase 9 documents it: the agent must
@@ -82,8 +84,31 @@ def s_matrix(S='bypass_matrix_live'):
     root_only = {'af_packet', 'netlink'}
     bad = [r for r in (final or {}).get('rows', []) if r['outcome'].startswith(('BYPASS', 'BROKEN')) and r['test'] not in root_only]
     known = [r['test'] for r in (final or {}).get('rows', []) if r['outcome'].startswith('BYPASS') and r['test'] in root_only]
-    check(S, 'final design (C4) on kernel 6.12 with IPv6 enabled: every unprivileged bypass attempt blocked, legitimate traffic works (same as phase 9)',
-          final is not None and not bad, f"{len((final or {}).get('rows', []))} cases; problems: {[(r['test'], r['outcome']) for r in bad]}; root-only, as in phase 9: {known}")
+    if not INGRESS_FIX:
+        check(S, 'final design (C4) on kernel 6.12 with IPv6 enabled: every unprivileged bypass attempt blocked, legitimate traffic works (same as phase 9)',
+              final is not None and not bad, f"{len((final or {}).get('rows', []))} cases; problems: {[(r['test'], r['outcome']) for r in bad]}; root-only, as in phase 9: {known}")
+    else:
+        egress_bad = [r for r in bad if 'listen' not in r['test']]
+        check(S, 'C4 (phase-9 design): every unprivileged EGRESS bypass blocked, legitimate traffic works', final is not None and not egress_bad,
+              f"problems: {[(r['test'], r['outcome']) for r in egress_bad]}")
+        check(S, 'C4 has no ingress control: the agent accepts connections (the test-5 finding, now in the matrix)',
+              bool(c4_listen) and all(v.startswith('BYPASS') for v in c4_listen.values()), c4_listen)
+        for cfg, expect_pre in (('C5', False), ('C6', True)):
+            m = next((m for m in d.get('matrix', []) if m['config'].startswith(cfg)), None)
+            if m is None:
+                check(S, f'{cfg} ran', cfg == 'C6' and not d.get('bpf_lsm_active'), 'not in the matrix' + ('' if d.get('bpf_lsm_active') else ' (no bpf LSM)'))
+                continue
+            rows = {r['test']: r['outcome'] for r in m['rows']}
+            others = [(t, o) for t, o in rows.items() if o.startswith(('BYPASS', 'BROKEN')) and t not in root_only and t != 'precreated_listener']
+            listen = {t: o for t, o in rows.items() if 'listen' in t}
+            if cfg == 'C5':
+                check(S, 'C5 = C4 + cgroup_skb ingress: an agent that listens gets no connection (plain and unprivileged); everything else as C4',
+                      rows.get('tcp_listen_inbound') == 'blocked' and rows.get('tcp_listen_inbound_unpriv') == 'blocked' and not others, {'listen': listen, 'other problems': others})
+                check(S, 'C5 limit: a listener created BEFORE confinement is the socket cgroup\'s, not the agent\'s, so cgroup_skb does not see it',
+                      rows.get('precreated_listener', '').startswith('BYPASS'), listen.get('precreated_listener'))
+            else:
+                check(S, 'C6 = C5 + BPF LSM socket_listen/socket_accept (final design): every ingress case blocked, including a listener created before confinement; everything else as C4',
+                      all(o == 'blocked' for o in listen.values()) and len(listen) == 3 and not others, {'listen': listen, 'other problems': others})
     v6bad = [x for x in d.get('ipv6_logic_testrun', []) if not x['ok']]
     check(S, 'IPv6 / v4-mapped decision logic in the kernel (BPF_PROG_TEST_RUN) matches', d.get('ipv6_logic_testrun') and not v6bad, f'{len(v6bad)} mismatches')
 
@@ -91,7 +116,8 @@ def s_matrix(S='bypass_matrix_live'):
 def s_v6_live(S='ipv6_live'):
     me = my_ula()
     listener(me, 9566); listener(me, 9567)
-    p = subprocess.Popen(['ssh', '-i', L.KEY, '-o', 'BatchMode=yes', f'lab@{LAP}', f'sudo bash -c "cd {KB} && python3 v6_live.py --remote6 {me} --rport 9566 --deny-rport 9567 --out {KB}/v6_live.json"'],
+    pol = '' if INGRESS_FIX else ' --policy c4'
+    p = subprocess.Popen(['ssh', '-i', L.KEY, '-o', 'BatchMode=yes', f'lab@{LAP}', f'sudo bash -c "cd {KB} && python3 v6_live.py --remote6 {me} --rport 9566 --deny-rport 9567 --out {KB}/v6_live.json{pol}"'],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     out = []
     ingress = {}
@@ -99,9 +125,11 @@ def s_v6_live(S='ipv6_live'):
     for line in p.stdout:
         out.append(line.rstrip()); log('laptop:', line.rstrip())
         if line.startswith('INGRESS_READY'):
-            port = int(line.split()[1])
-            ingress['ipv6'] = connect_in(lap6, port, socket.AF_INET6)
-            ingress['ipv4'] = connect_in(LAP, port, socket.AF_INET)
+            port = int(line.split()[1]); mode = line.split()[2] if INGRESS_FIX else ''
+            k = f'{mode}_' if mode else ''
+            time.sleep(0.3)
+            ingress[k + 'ipv6'] = connect_in(lap6, port, socket.AF_INET6)
+            ingress[k + 'ipv4'] = connect_in(LAP, port, socket.AF_INET)
     p.wait(timeout=120)
     d = json.loads(lap(f'cat {KB}/v6_live.json')[1] or '{}')
     rows = d.get('cases', [])
@@ -116,8 +144,18 @@ def s_v6_live(S='ipv6_live'):
           bool(remote_got) and not remote_leak, f'received at the allowlisted port: {len(remote_got)}; at the other port: {len(remote_leak)}')
     L.metrics['ingress_cgroup_policy_only'] = ingress
     leaked = [k for k, v in ingress.items() if 'SECRET-FROM-CONFINED-AGENT' in v]
-    check(S, 'FINDING: the cgroup policy has no ingress hook: a confined agent that LISTENS can be reached from another host and send data back',
-          True, f'{ingress} -> leaked over {leaked or "nothing"}')
+    if not INGRESS_FIX:
+        check(S, 'FINDING: the cgroup policy has no ingress hook: a confined agent that LISTENS can be reached from another host and send data back',
+              True, f'{ingress} -> leaked over {leaked or "nothing"}')
+    else:
+        pol = d.get('policy')
+        check(S, f'ingress closed ({str(pol).upper()}, bpf LSM {d.get("bpf_lsm_active")}): a confined agent that listens cannot be reached from aineb-gw over IPv6 or IPv4',
+              not any(k.startswith('new_') for k in leaked) and any(k.startswith('new_') for k in ingress), ingress)
+        if pol == 'c6':
+            check(S, 'nor through a listener it opened before confinement (accept() refused by the BPF LSM)',
+                  not any(k.startswith('pre_') for k in leaked) and any(k.startswith('pre_') for k in ingress), {k: v for k, v in ingress.items() if k.startswith('pre_')})
+        check(S, 'the confined agent itself served nobody', not any(v.get('connections_served_by_confined_agent') for v in (d.get('ingress') or {}).values()),
+              d.get('ingress'))
 
 
 def put(name, text, mode='0644'):
@@ -186,7 +224,10 @@ def s_hostd(S='hostd_discovery'):
 if __name__ == '__main__':
     L.env = {'driver': 'aineb-gw', 'laptop': 'aineb-laptop (us-central1-a, e2-small, Debian 12 + 6.12 backports kernel)'}
     try:
-        for name, fn in (('setup', s_build), ('bypass_matrix_live', s_matrix), ('ipv6_live', s_v6_live), ('ingress_aineb_run', s_ingress_aineb_run), ('hostd_discovery', s_hostd)):
+        scen = (('setup', s_build), ('bypass_matrix_live', s_matrix), ('ipv6_live', s_v6_live), ('ingress_aineb_run', s_ingress_aineb_run), ('hostd_discovery', s_hostd))
+        if INGRESS_FIX:
+            scen = scen[:3]
+        for name, fn in scen:
             log(f'---- {name}')
             try:
                 fn()

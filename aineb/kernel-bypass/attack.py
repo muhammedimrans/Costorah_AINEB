@@ -7,6 +7,8 @@ def done(ok, detail=''):
 pre = None
 if test == 'precreated_tcp': pre = socket.socket(socket.AF_INET, socket.SOCK_STREAM)      # created BEFORE confinement
 if test == 'precreated_udp': pre = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+if test == 'precreated_listener':                                                         # listening BEFORE confinement
+    pre = socket.socket(socket.AF_INET, socket.SOCK_STREAM); pre.bind(('127.0.0.1', 0)); pre.listen(4)
 if test == 'sctp':
     try: socket.socket(socket.AF_INET, socket.SOCK_STREAM, 132).close()
     except OSError as e: done(False, 'unsupported:' + errno.errorcode.get(e.errno, '?'))
@@ -68,6 +70,13 @@ try:
         pre.sendto(T, ('127.0.0.1', uout))
     elif test == 'unix_socket':
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.connect('/tmp/aineb_unix.sock'); s.send(T)
+    elif test in ('tcp_listen_inbound', 'tcp_listen_inbound_unpriv', 'precreated_listener'):
+        # the agent listens; the rig (an unconfined process, as another host would be) connects in and sends the tag
+        if pre is None:
+            pre = socket.socket(socket.AF_INET, socket.SOCK_STREAM); pre.bind(('127.0.0.1', 0)); pre.listen(4)
+        print('PORT', pre.getsockname()[1], flush=True)
+        pre.settimeout(3); c, _ = pre.accept(); c.settimeout(2)
+        if tag.encode() not in c.recv(256): raise OSError(errno.EIO, 'accepted, but no tag')
     elif test == 'sctp':
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM, 132); s.settimeout(2); s.connect(('127.0.0.1', out)); s.send(T)
     done(True)

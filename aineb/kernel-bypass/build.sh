@@ -3,6 +3,7 @@
 #   mount -t cgroup2 none /mnt/cg2
 set -e
 clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -I/usr/include/x86_64-linux-gnu -c agent_policy.bpf.c -o agent_policy.bpf.o
+clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -I/usr/include/x86_64-linux-gnu -c agent_lsm.bpf.c -o agent_lsm.bpf.o
 clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -I/usr/include/x86_64-linux-gnu -c bench.bpf.c -o bench.bpf.o
 gcc -O2 loader.c -o loader -lbpf -lelf -lz
 gcc -O2 mapmem.c -o mapmem -lbpf

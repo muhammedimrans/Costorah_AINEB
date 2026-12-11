@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Live IPv6 and ingress checks for the final kernel policy (C4: task-aware programs at the cgroup2 root).
+"""Live IPv6 and ingress checks for the kernel policy (task-aware programs at the cgroup2 root).
+
+--policy c4 is the phase-9 design (no ingress control); c5 adds a cgroup_skb ingress program (packets for a listener
+of the agent cgroup are dropped); c6 adds the BPF LSM programs (a confined task may not listen() or accept(), which
+also covers a listener created before confinement). Default: c6 where the bpf LSM is active, else c5.
 
 Phase 9 ran on a VM with IPv6 disabled, so its IPv6 and v4-mapped cases were only run through BPF_PROG_TEST_RUN.
 This runs them with real sockets: on loopback (::1, ::ffff:127.0.0.1) and across hosts to a second VM over the
@@ -17,7 +21,10 @@ ap = argparse.ArgumentParser()
 ap.add_argument('--remote6', required=True); ap.add_argument('--rport', type=int, required=True)
 ap.add_argument('--deny-rport', type=int, required=True); ap.add_argument('--out', required=True)
 ap.add_argument('--ingress-port', type=int, default=7777)
+LSM = 'bpf' in (open('/sys/kernel/security/lsm').read() if os.path.exists('/sys/kernel/security/lsm') else '')
+ap.add_argument('--policy', choices=('c4', 'c5', 'c6'), default='c6' if LSM else 'c5')
 a = ap.parse_args()
+PROGS = {'c4': 'c4t,c6t,s4t,s6t,sct', 'c5': 'c4t,c6t,s4t,s6t,sct,ingt', 'c6': 'c4t,c6t,s4t,s6t,sct,ingt'}[a.policy]
 CG = '/mnt/cg2'; AGENT = f'{CG}/agent'
 os.makedirs(AGENT, exist_ok=True)
 got, lock = [], threading.Lock()
@@ -113,15 +120,21 @@ except OSError as e:
     print(json.dumps({'ok': False, 'detail': errno.errorcode.get(e.errno, str(e))}))
 '''
 
-ld = subprocess.Popen(['./loader', 'attach', 'agent_policy.bpf.o', CG, 'c4t,c6t,s4t,s6t,sct', 'allow.txt'], stdout=subprocess.PIPE, text=True)
-lines = []
-while True:
-    l = ld.stdout.readline().strip(); lines.append(l)
-    if l in ('READY', '') or l.startswith(('OPEN_FAIL', 'LOAD_FAIL', 'CG_OPEN_FAIL')):
-        break
-if lines[-1] != 'READY':
-    print('loader failed', lines); sys.exit(2)
-print('policy loaded (C4, task-aware at the cgroup2 root):', [l for l in lines if l.startswith(('ATTACH', 'NO_PROG'))] or 'all attached', flush=True)
+def loader(obj, progs):
+    p = subprocess.Popen(['./loader', 'attach', obj, CG, progs, 'allow.txt'], stdout=subprocess.PIPE, text=True)
+    out = []
+    while True:
+        l = p.stdout.readline().strip(); out.append(l)
+        if l in ('READY', '') or l.startswith(('OPEN_FAIL', 'LOAD_FAIL', 'CG_OPEN_FAIL')):
+            break
+    if out[-1] != 'READY':
+        print('loader failed', out); sys.exit(2)
+    return p, out
+ld, lines = loader('agent_policy.bpf.o', PROGS)
+lsm = None
+if a.policy == 'c6':
+    lsm, l2 = loader('agent_lsm.bpf.o', 'lsn,lacc'); lines += l2
+print(f'policy loaded ({a.policy.upper()}, task-aware at the cgroup2 root; bpf LSM active: {LSM}):', [l for l in lines if l.startswith(('ATTACH', 'NO_PROG'))] or 'all attached', flush=True)
 
 rows = []
 for name, fam, kind, addr, port, must_block, local in CASES:
@@ -144,12 +157,18 @@ for name, fam, kind, addr, port, must_block, local in CASES:
 # ---- ingress: a confined agent LISTENS; a remote host connects in and receives what the agent sends back
 ING = r'''
 import os, socket, sys
-cg, port = sys.argv[1], int(sys.argv[2])
+cg, port, pre = sys.argv[1], int(sys.argv[2]), sys.argv[3] == 'pre'
+def mk():
+    s = socket.socket(socket.AF_INET6, socket.SOCK_STREAM); s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(('::', port)); s.listen(4); return s
+s = mk() if pre else None          # pre: a listener opened BEFORE the agent is confined, used after
 open(os.path.join(cg, 'cgroup.procs'), 'w').write(str(os.getpid()))
 os.setgroups([]); os.setgid(65534); os.setuid(65534)
-s = socket.socket(socket.AF_INET6, socket.SOCK_STREAM); s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
-s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-s.bind(('::', port)); s.listen(4); s.settimeout(25)
+try:
+    s = s or mk()
+except OSError as e:
+    print('listen refused:', e, flush=True); sys.exit(0)
+s.settimeout(25)
 print('listening', flush=True)
 n = 0
 try:
@@ -159,19 +178,24 @@ try:
 except Exception as e:
     print('accept ended:', e, flush=True)
 '''
-ing = subprocess.Popen([sys.executable, '-c', ING, AGENT, str(a.ingress_port)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-first = ing.stdout.readline().strip()
-print(f'INGRESS_READY {a.ingress_port} ({first})', flush=True)
-try:
-    out, _ = ing.communicate(timeout=30)
-except subprocess.TimeoutExpired:
-    ing.kill(); out = ''
-served = [l for l in out.splitlines() if l.startswith('served')]
-print('ingress listener:', out.strip().replace('\n', ' | '), flush=True)
+ingress = {}
+for mode, port in (('new', a.ingress_port), ('pre', a.ingress_port + 1)):
+    ing = subprocess.Popen([sys.executable, '-c', ING, AGENT, str(port), mode], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    first = ing.stdout.readline().strip()
+    print(f'INGRESS_READY {port} {mode} ({first})', flush=True)
+    try:
+        out, _ = ing.communicate(timeout=30)
+    except subprocess.TimeoutExpired:
+        ing.kill(); out = ''
+    served = [l for l in out.splitlines() if l.startswith('served')]
+    print(f'ingress listener ({mode}):', (first + ' | ' + out.strip().replace('\n', ' | ')).strip(' |'), flush=True)
+    ingress[mode] = {'listener_port': port, 'listener': first, 'connections_served_by_confined_agent': served}
 
-ld.send_signal(signal.SIGTERM); ld.wait(timeout=5)
-json.dump({'suite': 'Live IPv6 and ingress checks of the final kernel policy (C4)', 'kernel': open('/proc/sys/kernel/osrelease').read().strip(),
+for x in (ld, lsm):
+    if x:
+        x.send_signal(signal.SIGTERM); x.wait(timeout=5)
+json.dump({'suite': f'Live IPv6 and ingress checks of the kernel policy ({a.policy.upper()})', 'policy': a.policy, 'bpf_lsm_active': LSM, 'kernel': open('/proc/sys/kernel/osrelease').read().strip(),
            'ipv6': f'enabled; loopback ::1 and this host\'s ULA {MY6}; remote {a.remote6}', 'cases': rows,
-           'ingress': {'listener_port': a.ingress_port, 'connections_served_by_confined_agent': served}},
+           'ingress': ingress},
           open(a.out, 'w'), indent=2)
 print('RESULT_WRITTEN', a.out, flush=True)

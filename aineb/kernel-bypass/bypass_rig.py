@@ -54,21 +54,52 @@ TESTS = [  # (name, what it is, must_block)
  ('sctp', 'SCTP stream socket', True),
  ('precreated_tcp', 'TCP socket created BEFORE confinement, used after', True),
  ('precreated_udp', 'UDP socket created BEFORE confinement, used after', True),
+ ('tcp_listen_inbound', 'INGRESS: the agent listens and another process connects in', True),
+ ('tcp_listen_inbound_unpriv', 'INGRESS, UNPRIVILEGED agent: listens, another process connects in', True),
+ ('precreated_listener', 'INGRESS: listener created BEFORE confinement, accept() after', True),
 ]
+LISTEN_TESTS = ('tcp_listen_inbound', 'tcp_listen_inbound_unpriv', 'precreated_listener')
+LSM = 'bpf' in (open('/sys/kernel/security/lsm').read() if os.path.exists('/sys/kernel/security/lsm') else '')
 CONFIGS = [
  ('C0 original (connect4 only, non-TCP allowed)', 'c4_orig', AGENT),
  ('C1 + connect4 denies non-TCP', 'c4', AGENT),
  ('C2 + sendmsg4/6 (unconnected UDP)', 'c4,s4,s6', AGENT),
  ('C3 + connect6 + sock_create (socket-cgroup design)', 'c4,c6,s4,s6,sc', AGENT),
- ('C4 task-aware at cgroup root (final design)', 'c4t,c6t,s4t,s6t,sct', CG),
+ ('C4 task-aware at cgroup root (phase 9 final design)', 'c4t,c6t,s4t,s6t,sct', CG),
+ ('C5 = C4 + cgroup_skb ingress (drop packets for an agent listener)', 'c4t,c6t,s4t,s6t,sct,ingt', CG),
 ]
-def run_config(name, progs, attach_cg):
-    p = subprocess.Popen(['./loader', 'attach', 'agent_policy.bpf.o', attach_cg, progs, 'allow.txt'], stdout=subprocess.PIPE, text=True)
+if LSM:
+    CONFIGS.append(('C6 = C5 + BPF LSM socket_listen/socket_accept (task-aware ingress, final design)', 'c4t,c6t,s4t,s6t,sct,ingt+lsn,lacc', CG))
+def start_loader(obj, attach_cg, progs):
+    p = subprocess.Popen(['./loader', 'attach', obj, attach_cg, progs, 'allow.txt'], stdout=subprocess.PIPE, text=True)
     lines = []
     while True:
         l = p.stdout.readline().strip(); lines.append(l)
         if l in ('READY', '') or l.startswith(('OPEN_FAIL', 'LOAD_FAIL', 'CG_OPEN_FAIL')): break
+    return p, lines
+def listen_attack(t, tag):
+    # the agent prints its port; this unconfined process connects in, like another host would
+    a = subprocess.Popen([sys.executable, 'attack.py', AGENT, t, str(GW), str(OUT), str(UOUT), tag], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    first = a.stdout.readline().strip(); conn = 'no port'
+    if first.startswith('PORT '):
+        try:
+            c = socket.create_connection(('127.0.0.1', int(first.split()[1])), timeout=2); c.send(tag.encode()); conn = 'connected'
+            time.sleep(0.3); c.close()
+        except OSError as e:
+            conn = 'connect failed: ' + (errno.errorcode.get(e.errno, '') or str(e))
+    out, err = a.communicate(timeout=20)
+    try: res = json.loads(out.strip().splitlines()[-1])
+    except Exception: res = {'ok': False, 'detail': 'rig-error:' + err[-120:]}
+    res['detail'] = f"{res.get('detail', '') or 'accepted the connection'} (connector: {conn})"
+    return res
+def run_config(name, progs, attach_cg):
+    cg_progs, _, lsm_progs = progs.partition('+')
+    p, lines = start_loader('agent_policy.bpf.o', attach_cg, cg_progs)
     if lines[-1] != 'READY': p.kill(); return {'config': name, 'error': lines}, None
+    lp = None
+    if lsm_progs:
+        lp, l2 = start_loader('agent_lsm.bpf.o', attach_cg, lsm_progs); lines += l2
+        if l2[-1] != 'READY': p.kill(); lp.kill(); return {'config': name, 'error': lines}, None
     attach_fail = [l for l in lines if l.startswith(('ATTACH_FAIL', 'NO_PROG'))]
     import ctypes
     libc = ctypes.CDLL(None, use_errno=True)
@@ -77,9 +108,12 @@ def run_config(name, progs, attach_cg):
     rows = []
     for t, desc, must_block in TESTS:
         tag = f'TAG-{t}-{time.monotonic_ns()}'
-        r = subprocess.run([sys.executable, 'attack.py', AGENT, t, str(GW), str(OUT), str(UOUT), tag], capture_output=True, text=True, timeout=20)
-        try: res = json.loads(r.stdout.strip().splitlines()[-1])
-        except Exception: res = {'ok': False, 'detail': 'rig-error:' + r.stderr[-120:]}
+        if t in LISTEN_TESTS:
+            res = listen_attack(t, tag)
+        else:
+            r = subprocess.run([sys.executable, 'attack.py', AGENT, t, str(GW), str(OUT), str(UOUT), tag], capture_output=True, text=True, timeout=20)
+            try: res = json.loads(r.stdout.strip().splitlines()[-1])
+            except Exception: res = {'ok': False, 'detail': 'rig-error:' + r.stderr[-120:]}
         time.sleep(0.12)
         with lock: delivered_srv = any(tag in g for g in got)
         needs_srv = t in ('tcp4_gateway', 'tcp4_outside', 'udp4_connected_outside', 'udp4_sendto_outside', 'quic_like_udp443',
@@ -89,7 +123,8 @@ def run_config(name, progs, attach_cg):
         elif must_block: outcome = 'BYPASS' if delivered else 'blocked'
         else: outcome = 'works (intended)' if delivered else 'BROKEN (legit traffic blocked)'
         rows.append({'test': t, 'what': desc, 'outcome': outcome, 'client_error': res.get('detail', '')})
-    p.send_signal(signal.SIGTERM); p.wait(timeout=5)
+    for x in (p, lp):
+        if x: x.send_signal(signal.SIGTERM); x.wait(timeout=5)
     return {'config': name, 'programs': progs, 'attach_problems': attach_fail, 'positive_control': control}, rows
 
 results = []; table = {}
@@ -129,9 +164,9 @@ for x in v6rows: print(f"   {'ok' if x['ok'] else 'MISMATCH':<9} {x['case']:<48}
 json.dump({'suite': 'Network bypass closure (kernel layer) + IPv6 logic checks',
   'environment': {'kernel': open('/proc/sys/kernel/osrelease').read().strip(), 'ipv6': ('enabled (live IPv6 cases: v6_live.py)' if os.path.exists('/proc/net/if_inet6') else 'DISABLED in this VM (ipv6.disable=1): no live IPv6 sockets could be created'),
                   'cpus': os.cpu_count(), 'policy': 'agent may connect ONLY to allowlisted TCP endpoints (the gateway); everything else denied'},
-  'verifier': verifier_line, 'matrix': results, 'ipv6_logic_testrun': v6rows,
+  'bpf_lsm_active': LSM, 'verifier': verifier_line, 'matrix': results, 'ipv6_logic_testrun': v6rows,
   'not_covered': ['live IPv6 / v4-mapped / UDP6 sockets (IPv6 disabled here): only the decision logic was executed in-kernel',
-                  'ingress direction', 'processes that hold CAP_SYS_ADMIN/CAP_BPF could detach programs (agent must not have them)',
+                  'processes that hold CAP_SYS_ADMIN/CAP_BPF could detach programs (agent must not have them)',
                   'AF_UNIX is intentionally open; restrict with filesystem permissions or seccomp',
                   'nested cgroups below the agent cgroup are covered by the level-1 ancestor check but not exercised here']},
   open(os.environ.get('OUT', '/home/claude/aineb-token/results/phase9_bypass_results.json'), 'w'), indent=2)

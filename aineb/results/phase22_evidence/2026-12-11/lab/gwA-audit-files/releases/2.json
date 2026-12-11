@@ -1,0 +1,88 @@
+{
+  "gw_id": "gw-lab",
+  "iss": "idp",
+  "aud": "gw-lab",
+  "tenant": "acme",
+  "listen": "10.20.0.10:9443",
+  "admin_listen": "10.20.0.10:9444",
+  "upstream": "10.20.0.10:9080",
+  "service_keys": [
+    {
+      "kid": 1,
+      "pubkey": "68c00b574d54067bc7ed1deea248cb3f6921e468ccdbd3bd2c5af05e4fa36fd7"
+    }
+  ],
+  "approvers": [],
+  "revocation": {
+    "ra_addr": "",
+    "ra_addrs": [
+      "10.20.0.31:7000",
+      "10.20.0.32:7000",
+      "10.20.0.33:7000"
+    ],
+    "ra_pubkey": "f64a3252ad1fdeab7ced3418ca8a42d91420551c46841ae3d8d532ebaf5d1c2d",
+    "stale_ms": 3000
+  },
+  "allow_no_revocation": false,
+  "routes": [
+    {
+      "prefix": "/api",
+      "methods": [],
+      "effect": "read",
+      "response_untrusted": false,
+      "response_sensitive": false,
+      "plant_canary": false,
+      "waf": null
+    }
+  ],
+  "limits": {
+    "max_body": 1048576,
+    "max_header_bytes": 16384,
+    "max_conns": 512,
+    "max_requests_per_conn": 100,
+    "header_timeout_ms": 10000,
+    "idle_timeout_ms": 15000,
+    "upstream_connect_ms": 1000,
+    "upstream_read_ms": 5000,
+    "max_upstream_response": 4194304,
+    "per_agent_rps": 50
+  },
+  "audit_dir": "/opt/aineb-lab/gwA/audit",
+  "checkpoint_every": 50,
+  "verbose_errors": false,
+  "secrets_dir": "/opt/aineb-lab/gwA/secrets",
+  "nonce_store": {
+    "kind": "redis",
+    "addr": "10.20.0.33:6379",
+    "password": "lab-redis-62baa338b8779072",
+    "prefix": "aineb:lab:",
+    "blackout_secs": 11,
+    "timeout_ms": 300
+  },
+  "tls": null,
+  "replica_id": "",
+  "allow_remote_admin": true,
+  "waf": null,
+  "route_policies": [],
+  "dlp": null,
+  "txn": null,
+  "mcp": null,
+  "pdp": null,
+  "delegation": null,
+  "wimse": null,
+  "tlog": null,
+  "receipts": false,
+  "platform": null,
+  "classifier": null,
+  "management": {
+    "state_dir": "",
+    "config_apply": true,
+    "approval_ttl_secs": 900,
+    "max_pending": 1000,
+    "event_buffer": 4096,
+    "max_streams": 8,
+    "release_pubkey": null,
+    "keep_releases": 30
+  },
+  "watch_only": false
+}

@@ -1,0 +1,23 @@
+# GCP override for the Compose trial (aineb/deploy/gcp). Use with:
+#   export COMPOSE_FILE=docker-compose.yml:../gcp/docker-compose.gcp.yml      (from aineb/deploy/compose)
+# The trial binds every port to 127.0.0.1. On the VM, the agent port and the console/Grafana must listen on the VM's
+# network interface instead; the VPC firewall decides who reaches them (create.sh: console and Grafana only from IAP,
+# the agent port only from the subnet unless aineb-allow-gw-public is enabled). The admin API stays on loopback.
+# Needs Docker Compose 2.24.4 or later (!override).
+services:
+  gateway:
+    ports: !override ["8443:8443", "127.0.0.1:8444:8444"]
+  console:
+    ports: !override ["8080:8080"]
+    environment:
+      CONSOLE_HOSTS: '[{"name":"aineb-laptop","url":"http://${AINEB_LAPTOP_IP:-10.20.0.20}:9470","token_file":"/secrets/host_aineb-laptop.txt"}]'
+  grafana:
+    ports: !override ["3000:3000"]
+    environment:
+      # Grafana refuses requests whose Origin host differs from the Host it receives ("origin not allowed"). Through
+      # Cloud Shell Web Preview the browser's origin is 3000-<WEB_HOST> while Grafana sees localhost:3000. Trust the
+      # proxy's X-Forwarded-Host, and any exact hosts in GRAFANA_TRUSTED_ORIGINS (.env, space separated, no scheme).
+      GF_SECURITY_CSRF_ADDITIONAL_HEADERS: X-Forwarded-Host
+      GF_SECURITY_CSRF_TRUSTED_ORIGINS: ${GRAFANA_TRUSTED_ORIGINS:-}
+  prometheus:
+    ports: !override ["127.0.0.1:9090:9090"]

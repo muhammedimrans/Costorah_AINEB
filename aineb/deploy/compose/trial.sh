@@ -4,6 +4,7 @@
 #   ./trial.sh try      run the guided tour: real signed requests, allowed and refused, and a live cancellation
 #   ./trial.sh console  where the web console is, and its passwords
 #   ./trial.sh grafana  where the traffic dashboard is, and its password
+#   ./trial.sh traffic  steady demo traffic for the dashboards (6 hours; traffic-stop ends it)
 #   ./trial.sh status   what is running, and the gateway's health
 #   ./trial.sh logs     follow the gateway's log
 #   ./trial.sh down     stop (keys, secrets and the audit log are kept)
@@ -42,9 +43,15 @@ case "${1:-}" in
     echo "password:         $(sed -n 's/^GRAFANA_PASSWORD=//p' .env)"
     ;;
   try)    dc run --rm tools ;;
+  traffic)
+    dc run -d --rm --name aineb-trial-traffic --entrypoint sh \
+      -v "$(pwd)/demo-traffic.sh:/opt/aineb-trial/demo-traffic.sh:ro" -e DURATION="${DURATION:-21600}" \
+      tools /opt/aineb-trial/demo-traffic.sh > /dev/null
+    echo "demo traffic started (about 2 requests a second for ${DURATION:-21600}s). Stop: ./trial.sh traffic-stop" ;;
+  traffic-stop) docker stop aineb-trial-traffic > /dev/null && echo "demo traffic stopped" ;;
   status) dc ps; dc exec gateway sh -c 'curl -fsS -H "Authorization: Bearer $(cat /secrets/gateway/admin_token.txt)" http://127.0.0.1:8444/healthz'; echo ;;
   logs)   dc logs -f gateway ;;
   down)   dc down ;;
   reset)  dc down -v; rm -f .env; echo "everything removed" ;;
-  *)      sed -n '2,11p' "$0"; exit 2 ;;
+  *)      sed -n '2,12p' "$0"; exit 2 ;;
 esac

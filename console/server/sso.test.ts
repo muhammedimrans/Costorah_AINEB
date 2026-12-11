@@ -6,7 +6,7 @@ import http from 'node:http';
 import { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { ConsoleConfig, createConsole } from './console.ts';
-import { oidcFromEnv } from './oidc.ts';
+import { Oidc, oidcFromEnv } from './oidc.ts';
 
 const TENANT = '11111111-2222-3333-4444-555555555555';
 const CLIENT = 'console-client-id';
@@ -173,4 +173,22 @@ test('configuration: https is required for the provider and the callback', () =>
   assert.throws(() => oidcFromEnv(JSON.stringify({ issuer: 'http://idp', client_id: 'c', redirect_uri: 'https://x/cb' })));
   assert.throws(() => oidcFromEnv(JSON.stringify({ issuer: 'https://idp', client_id: 'c', redirect_uri: 'http://x/cb' })));
   assert.ok(oidcFromEnv(JSON.stringify({ issuer: 'https://idp', client_id: 'c', redirect_uri: 'https://x/cb' })));
+});
+
+test('Google: verified e-mail addresses and Workspace domains (hd) map to roles; unverified ones never do', () => {
+  const o = new Oidc(oidcFromEnv(JSON.stringify({
+    issuer: 'https://accounts.google.com', client_id: 'c', redirect_uri: 'https://x/api/sso/callback',
+    admin_users: ['Owner@Gmail.com'], viewer_users: ['auditor@example.org'], viewer_domains: ['acme.test'],
+  }))!);
+  const g = (x: object) => ({ iss: 'https://accounts.google.com', sub: 's-1', ...x });
+  assert.equal(o.role(g({ email: 'owner@gmail.com', email_verified: true })).role, 'admin');
+  assert.equal(o.role(g({ email: 'auditor@example.org', email_verified: true })).role, 'viewer');
+  assert.equal(o.role(g({ email: 'dev@acme.test', email_verified: true, hd: 'acme.test' })).role, 'viewer');
+  // not verified: the address and the domain do not count
+  assert.throws(() => o.role(g({ email: 'owner@gmail.com', email_verified: false })), /not assigned/);
+  assert.throws(() => o.role(g({ email: 'dev@acme.test', hd: 'acme.test' })), /not assigned/);
+  // a domain counts only from hd, never from the address: a consumer account can use any address
+  assert.throws(() => o.role(g({ email: 'someone@acme.test', email_verified: true })), /not assigned/);
+  // the roles and groups mapping still wins first
+  assert.equal(o.role(g({ email: 'auditor@example.org', email_verified: true, roles: ['AINEB.Admin'] })).role, 'admin');
 });

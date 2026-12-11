@@ -1,0 +1,12 @@
+total 16
+drwxr-xr-x 2 root root 4096 Dec 11 04:32 .
+drwxr-xr-x 3 root root 4096 Dec 11 04:31 ..
+-rw-r--r-- 1 root root  300 Dec 11 04:32 raft_log
+-rw-r--r-- 1 root root    5 Dec 11 04:32 raft_meta
+== /opt/aineb-lab/state/raft_log
+010004010300684094097566e26f1b1eb04f18480f0f3c2cd6ac767fb9eab1066acbbc9bed9a0603e08e496eadbbf67965d629dfdb7b6e270131da128cf74239248a52d7e743660f
+0e0009020300b9d481b3c00140c9bf4d642465d913bbebb00d51d0ee24acdf91b1268094ad569dccd1dbac80a7df95725693f025941e70c4bdf10ac89c4c4c904cbdde23e8a3a95f870726480f
+
+== /opt/aineb-lab/state/raft_meta
+14 1
+

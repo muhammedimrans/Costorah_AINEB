@@ -92,6 +92,8 @@ Every change below came from a failure on real machines, has a regression test o
 | `aineb-hostd` resolved its watch list (hosted model APIs) only at startup. An unconfined "claude" connected to api.anthropic.com was listed as an agent but not as a bypass | The watch list is resolved at every scan, and addresses seen earlier are kept |
 | No way to measure capacity | `aineb-tool load`: a closed-loop load generator with one pass per thread, a fresh signature and a new connection per request, printing a JSON summary |
 
+**Test 1 on the final build: 56 of 56 checks pass**, including the leader partition with no false fence. The results file is `results/phase22_multivm_ra_results_fixed.json`, copied from `aineb-gw` with the evidence.
+
 **Rolling upgrade from the old to the new `aineb-ra`** (`results/phase22_rolling_upgrade_results.json`, 11/11): every node was replaced in turn, followers first and the leader last, under continuous traffic on both gateways. No request was refused, every revocation made during the roll was enforced, and acknowledgement p50 went from 149.5 ms to 14.9 ms. Test 1 rerun on the new build: acknowledgement p50 10 ms, and a gateway reopens 0.4 s after a partition heals instead of 3.6 s.
 
 ## Test 3: authority cluster and gateway across a WAN (us-central1 and Mumbai)
@@ -171,7 +173,9 @@ Each request carries a new signature and uses a new TCP connection. It is fully 
 | **IPv6 across hosts** | The allowlisted gateway address on `aineb-gw`'s IPv6 receives the agent; another port on the same host receives nothing. |
 | **Finding: ingress** | The cgroup policy has connect and sendmsg hooks but no ingress hook. A confined agent that *listens* was reached from `aineb-gw` over IPv6 and IPv4 and sent data back on the accepted connection. |
 | **The same agent under `aineb-run`** | It cannot even listen (Landlock ABI 6 restricts TCP bind), and its namespace has only loopback, so it is unreachable from another host. Use `aineb-run` (or add a `cgroup/sock_ops` or ingress `cgroup_skb` rule) where inbound matters. |
-| **`aineb-hostd`** | The first run missed an unconfined "claude" connected to api.anthropic.com (stale watch list, fixed above). The final result is in the evidence. |
+| **`aineb-hostd`** (final build) | It finds the unconfined "claude" and its direct connections to api.anthropic.com (`bypass.detected`), and suggests the `aineb-run` command to confine it. The same agent started under `aineb-run` is reported confined, with no bypass. The console gets `agent.unconfined`, `bypass.detected` and `agent.confined`. The first run missed the bypass, because the watch list was stale (fixed above). |
+
+Final run: **12 of 12 checks pass**.
 
 ## Test 6: TLS across hosts, post-quantum interop with OpenSSL 3.5
 

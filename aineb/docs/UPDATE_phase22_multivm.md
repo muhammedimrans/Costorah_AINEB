@@ -300,6 +300,87 @@ The policy has two new layers in `kernel-bypass/`:
 
 `af_packet` and `netlink` *as root* remain outside the cgroup socket hooks, as phase 9 documented; the agent must not hold those capabilities. Where the bpf LSM is not enabled, C5 is the fallback. In that case the confining launcher must not hand the agent a listening socket, which `aineb-run` does not.
 
+## Test 4 rerun: gateway failover behind the load balancer
+
+`results/phase22_failover_results.json`, `deploy/gcp/lab/failover_lab.py`.
+
+**Setup**
+- Gateways: `aineb-gwl1` (zone a) and `aineb-gwl2` (zone b) were recreated, with a release build and a local nginx as the service.
+- Load: `aineb-load` (e2-standard-4) runs a closed loop of 32 connections, with a new TCP connection for every request.
+- Load balancer: internal passthrough at `10.20.0.70:9443`.
+- Fault: gwL2 is stopped 10 s into a 40 s run and started again 15 s later.
+- Keys and directory are separate; nothing touched the soak.
+
+The criterion is unchanged: under 5% of requests fail.
+
+| Variant | Health check | Client | Failed | Result |
+|---|---|---|---|---|
+| v0, crash (test 4 as it was) | 2 s, 2 failures | no retry | **6.54%** (7,585 refused connects) | fails, as before |
+| v1, crash | 2 s, 2 failures | retries a refused connect (`--retry-connect 10`) | **0.027%** | **passes** |
+| v2, crash | **1 s, 1 failure** | no retry | 6.47% | fails |
+| v3, crash | 1 s, 1 failure | retries a refused connect | **0.024%** | **passes** |
+| v4, **planned drain** | 1 s, 1 failure | no retry | **0.005%** | **passes** |
+
+In v4, gwL2 first stopped answering the load balancer's health checks (iptables). The driver waited until no new connections arrived, then stopped it.
+
+**How long the load balancer keeps sending connections to a dead gateway.** A probe on `aineb-load` made one connect to the VIP every 20 ms, with the gateway killed at about 10 s:
+- 2 s / 2-failure health check: refused for **3.2 s and 4.4 s** after the kill (two runs).
+- 1 s / 1-failure health check: refused for **1.4 s and 1.1 s**.
+- Nothing was refused after the restart in any run.
+
+**What this shows**
+- **The faster health check shortens the window about threefold but barely changes the closed-loop failure count.** A refused connect returns in microseconds, so 32 threads in a tight loop pile up thousands of refusals in any window. The failure percentage of this load test overstates what a real client sees; the probe's window is the measure that matters.
+- **What closes the gap is a client that retries a refused TCP connect.** That is always safe, because nothing was sent. `aineb-tool load --retry-connect N` does it, and the agent SDKs should too.
+- **For planned restarts, drain first.** Fail the health check, wait until new connections stop, then stop the process.
+- **What remains in every variant is about 20–30 requests that were in flight when the process died:** `read: connection reset` and `no status`. They cannot be retried blindly, because the gateway may already have acted on them. The replay protection refuses an identical resend, so the agent has to re-sign the request (see the Envoy retry finding above).
+
+## Integration: Tetragon kernel enforcement for an AI-agent pod on GKE
+
+`results/phase22_tetragon_results.json`: **all checks pass** (14 entries, 13 distinct checks). Script: `deploy/gcp/lab/tetragon_lab.sh`. The policy, the workloads and the 21 SIGKILL events are in `results/phase22_tetragon/`.
+
+**Environment**
+- **Cluster:** GKE 1.36 zonal cluster `aineb-tetra` with 2 × e2-standard-2 nodes. Nodes run Container-Optimized OS, kernel 6.12.110.
+- **Tetragon:** 1.8.0, installed with Helm. kubectl and Helm were checked against their published checksums.
+- **Workloads, all in namespace `aineb-lab`:** an nginx service; the **AINEB gateway** (release binary in a Debian pod, a Kubernetes Service in front); an `ai-agent` pod holding `aineb-tool`, its key and a pass; and an unlabelled control pod.
+- **Access:** the cluster was driven from `aineb-gw` with a short-lived access token. The token travelled encrypted to a key the VM generated, and was deleted afterwards.
+
+**The TracingPolicy** (`results/phase22_tetragon/policy.yaml`) applies only to pods labelled `app=ai-agent`:
+- `tcp_connect` with `NotDAddr` [gateway ClusterIP, gateway pod IP, 127.0.0.0/8] → **SIGKILL**.
+- `fd_install` with a `Prefix` on the service-account token paths → **SIGKILL**.
+
+| Check | Result |
+|---|---|
+| Before the policy | The agent reaches the gateway (200), the internet, the service directly, and reads its service-account token |
+| Policy in force | 3.1 s after `kubectl apply` (both kprobes acting) |
+| Agent → gateway, signed request | **200**: the allowed path still works |
+| Agent → 1.1.1.1:443 | **killed in the kernel** (exit 137) |
+| Agent → the nginx service directly, going around the gateway | **killed** |
+| Agent → cloud metadata server 169.254.169.254 (node credentials) | **killed** |
+| The same internet connect from `perl` instead of `bash` | **killed**: the rule is on the kernel call, not on a tool |
+| Agent reads its Kubernetes service-account token | **killed** |
+| Unlabelled control pod: internet, token, gateway | All allowed: the policy is scoped to the agent pod |
+| Tetragon's events | 21 kills (15 `tcp_connect`, 6 `fd_install`), all in pod `agent`. Each names the binary, pod, namespace, labels, workload, node, and the destination address or file. This is the identity the console and audit need |
+| Overhead: 20 req/s from the agent pod through the gateway | p50 5.33 ms with the policy, 5.35 ms without; every request 200 |
+
+**Two harness fixes came from failed runs.** Both failed runs are kept as `phase22_tetragon_results_first_run.json` and `_second_run.json`.
+- **First run:** the token rule was tested before Tetragon had loaded its second kprobe. The probe now waits until both rules act. The run's pass also had a 3,000 s lifetime, which the gateway refuses (`TtlInvalid`, maximum 300 s).
+- **Second run:** the request path went to `/api/x`, which nginx does not serve. That 404 was nginx's, after the gateway had authenticated and forwarded the request.
+
+**Where this sits next to the cgroup policy** ("Kernel policy: the ingress gap from test 5, closed"):
+- **Tetragon on Kubernetes:** pod-label scoping, kill-on-violation, and per-pod attribution, with no cgroup bookkeeping by AINEB.
+- **The AINEB cgroup policy:** for agents on laptops and VMs, refusing a call with EPERM rather than killing the process.
+
+## PromptGuard 2: blocked on access approval
+
+The code is ready:
+- `tools/promptguard/pg_sidecar.py`: Llama Prompt Guard 2 behind the gateway's classifier sidecar protocol, plus the phase-16 held-out evaluation.
+- `integ_lab.py promptguard`: Prompt Guard 2 in the gateway's inspection path, checked with a stand-in model.
+
+The run on `aineb-load` stopped at the download:
+- **Download refused:** Hugging Face answered `403 GatedRepoError: not in the authorized list` for both `Llama-Prompt-Guard-2-86M` and `-22M`.
+- **Why:** the license was accepted, but Meta reviews each request by hand ("awaiting a review from the repository authors").
+- **State of the VM:** `aineb-load` is stopped with PyTorch 2.15 and transformers 5.27 installed, ready to resume once access is granted.
+
 ## Incident: the WAF sidecar after a gateway container restart
 
 The first version of the test-1 driver killed processes named `aineb-gateway`. On `aineb-gw` that included the trial's gateway container, which Docker restarted. The WAF sidecar shares that container's network namespace, so it was left without a network. The trial then refused the WAF-inspected routes with `503 waf_unavailable`: safe, but down for those routes until the WAF container was recreated.

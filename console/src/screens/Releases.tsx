@@ -232,7 +232,7 @@ export default function ReleasesScreen({ me, onSignedOut }: { me: Me; onSignedOu
         </p>
       )}
       {data && (
-        <section className="stagger mb-8 grid gap-4 md:grid-cols-3">
+        <section className="stagger mb-8 grid grid-cols-1 gap-4 md:grid-cols-3">
           <Card tone="dark">
             <div className="flex items-start justify-between">
               <p className="text-snow/60">Live configuration</p>

@@ -79,7 +79,7 @@ export default function People({ me, onSignedOut, initialQuery = '', go }: { me:
       {data && rows.length === 0 ? (
         <Empty title={q ? 'Nobody matches' : 'Nobody yet'}>People appear here when an agent working for them makes its first request.</Empty>
       ) : (
-        <ul className="stagger grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <ul className="stagger grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {rows.map((p) => (
             <li key={p.human}>
               <Card onClick={() => setSel(p.human)} label={shortHuman(p.human)} className="h-full">

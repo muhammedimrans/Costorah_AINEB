@@ -37,7 +37,10 @@ jobs:
         run: npm ci
 
       - name: Build production bundle
+        # GitHub Pages carries the internal explainer and research site; the public site is on Cloudflare Pages
         run: npm run build
+        env:
+          VITE_SITE: internal
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

@@ -46,7 +46,7 @@ export default function Live({ me, feed, go, waiting, params = {} }: { me: Me; f
         Live
       </Title>
 
-      <section aria-label="Last 15 minutes" className="stagger mb-6 grid gap-4 md:grid-cols-3">
+      <section aria-label="Last 15 minutes" className="stagger mb-6 grid grid-cols-1 gap-4 md:grid-cols-3">
         <Card tone="dark" className="min-h-[150px]">
           <div className="flex items-start justify-between">
             <p className="text-snow/60">Allowed, last 15 minutes</p>
@@ -86,7 +86,7 @@ export default function Live({ me, feed, go, waiting, params = {} }: { me: Me; f
         <DecisionBar counts={recent} />
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_320px]">
         <section aria-label="Decisions">
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <SearchBox value={q} onChange={setQ} placeholder="Find an agent, person, path or reason" />

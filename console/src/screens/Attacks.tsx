@@ -157,7 +157,7 @@ export default function Attacks({ me, onSignedOut }: { me: Me; onSignedOut: () =
       </Title>
       <Problem error={err || health.error || runs.error} />
       {h && (
-        <section className="stagger mb-8 grid gap-4 md:grid-cols-3">
+        <section className="stagger mb-8 grid grid-cols-1 gap-4 md:grid-cols-3">
           <Card tone="dark">
             <div className="flex items-start justify-between">
               <p className="text-snow/60">Last round</p>
@@ -200,7 +200,7 @@ export default function Attacks({ me, onSignedOut }: { me: Me; onSignedOut: () =
             const [s, text] = state(r);
             return (
               <li key={r.id}>
-                <button className="grid w-full grid-cols-[auto_4rem_1fr_auto] items-center gap-4 px-5 py-3.5 text-left hover:bg-ink-3/50" onClick={() => setOpen(r.id)}>
+                <button className="grid w-full grid-cols-[auto_2.5rem_1fr_auto] items-center gap-3 px-4 py-3.5 sm:grid-cols-[auto_4rem_1fr_auto] sm:gap-4 sm:px-5 text-left hover:bg-ink-3/50" onClick={() => setOpen(r.id)}>
                   <IconDot tone={s === 'ok' ? 'lime' : 'dark'} size={38}>
                     {s === 'ok' ? <Check size={17} /> : <X size={17} />}
                   </IconDot>

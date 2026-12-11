@@ -222,7 +222,7 @@ function Login({ onDone }: { onDone: () => void }) {
   const pwVisible = opts && (opts.password === 'always' || (opts.password === 'emergency' && showPw));
   return (
     <main className="grid min-h-screen place-items-center p-4 md:p-8">
-      <div className="page grid w-full max-w-[1080px] gap-4 md:grid-cols-[1fr_1.05fr]">
+      <div className="page grid grid-cols-1 w-full max-w-[1080px] gap-4 md:grid-cols-[1fr_1.05fr]">
         <section className="panel flex flex-col justify-between p-8 md:p-11">
           <Logo />
           <div className="mt-12">
@@ -467,7 +467,7 @@ function IconButton({ label, onClick, children, dot }: { label: string; onClick:
   );
 }
 
-function UserMenu({ me, onSignOut, onHelp }: { me: Me; onSignOut: () => void; onHelp: () => void }) {
+function UserMenu({ me, onSignOut, onHelp, theme, onTheme }: { me: Me; onSignOut: () => void; onHelp: () => void; theme: string; onTheme: () => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -483,13 +483,13 @@ function UserMenu({ me, onSignOut, onHelp }: { me: Me; onSignOut: () => void; on
   }, [open]);
   return (
     <div ref={ref} className="relative">
-      <button aria-haspopup="menu" aria-expanded={open} aria-label="Your account" onClick={() => setOpen(!open)} className="panel flex h-12 items-center gap-2.5 rounded-full! py-1.5 pr-4 pl-1.5 hover:-translate-y-px">
+      <button aria-haspopup="menu" aria-expanded={open} aria-label="Your account" onClick={() => setOpen(!open)} className="panel flex h-12 items-center gap-2.5 rounded-full! py-1.5 pr-1.5 pl-1.5 hover:-translate-y-px sm:pr-4">
         <Avatar name={me.user} size={38} />
         <span className="hidden max-w-[12rem] truncate font-medium sm:block">{me.user.split('@')[0]}</span>
-        <ChevronDown size={16} className="text-quiet" />
+        <ChevronDown size={16} className="hidden text-quiet sm:block" />
       </button>
       {open && (
-        <div role="menu" className="sheet panel absolute right-0 z-30 mt-2 w-72 p-2 shadow-xl">
+        <div role="menu" className="sheet panel absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-2rem)] p-2 shadow-xl">
           <div className="px-3 py-2.5">
             <p className="font-medium break-all">{me.user}</p>
             <p className="text-sm text-quiet">
@@ -506,6 +506,18 @@ function UserMenu({ me, onSignOut, onHelp }: { me: Me; onSignOut: () => void; on
           >
             <Keyboard size={17} aria-hidden />
             Keyboard shortcuts
+          </button>
+          {/* small screens: the theme switch lives here instead of the top bar */}
+          <button
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onTheme();
+            }}
+            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left hover:bg-ink-3 sm:hidden"
+          >
+            {theme === 'light' ? <Moon size={17} aria-hidden /> : <Sun size={17} aria-hidden />}
+            {theme === 'light' ? 'Dark theme' : 'Light theme'}
           </button>
           <button role="menuitem" onClick={onSignOut} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left hover:bg-ink-3">
             <LogOut size={17} aria-hidden />
@@ -602,7 +614,7 @@ function Notifications({ notes, go }: { notes: Note[]; go: Go }) {
         {unread > 0 && <span aria-hidden className="absolute -top-0.5 -right-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-orange px-1 text-[0.7rem] font-semibold text-white ring-2 ring-ink">{unread}</span>}
       </button>
       {open && (
-        <div role="dialog" aria-label="Notifications" className="sheet panel absolute right-0 z-30 mt-2 w-[380px] p-2 shadow-xl">
+        <div role="dialog" aria-label="Notifications" className="sheet panel absolute right-0 z-30 mt-2 w-[380px] max-w-[calc(100vw-2rem)] p-2 shadow-xl">
           <div className="flex items-center justify-between px-3 pt-2 pb-1">
             <p className="font-display text-lg font-medium">Notifications</p>
             {unread > 0 && (
@@ -701,6 +713,13 @@ export default function App() {
     return () => window.removeEventListener('keydown', k);
   }, [go]);
   const onSignedOut = useCallback(() => setSignedOut(true), []);
+  // small screens: keep the current page's tab in view in the scrolling menu row
+  const menuRow = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = menuRow.current;
+    const cur = row?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (row && cur) row.scrollTo({ left: cur.offsetLeft - (row.clientWidth - cur.offsetWidth) / 2, behavior: 'smooth' });
+  }, [target, me]);
   const signOut = () => api('POST', '/api/logout').finally(() => setSignedOut(true));
 
   if (signedOut) return <Login onDone={load} />;
@@ -730,15 +749,15 @@ export default function App() {
       </a>
       <Sidebar screen={target} collapsed={collapsed} setCollapsed={setCollapsed} badges={badges} me={me} feed={feed} overview={overview} />
       <div className="min-w-0 flex-1 px-4 pb-12 md:px-7">
-        <header className="sticky top-0 z-30 -mx-4 flex items-center gap-3 bg-ink/85 px-4 py-3 backdrop-blur-md md:-mx-7 md:px-7">
-          <button onClick={() => setPalette(true)} className="panel flex h-12 max-w-[560px] flex-1 items-center gap-3 rounded-full! px-5 text-left text-quiet hover:text-paper">
+        <header className="sticky top-0 z-30 -mx-4 flex items-center gap-2 bg-ink/85 px-4 py-3 backdrop-blur-md sm:gap-3 md:-mx-7 md:px-7">
+          <button onClick={() => setPalette(true)} aria-label="Search agents, people and pages" className="panel flex h-12 w-12 flex-none items-center justify-center gap-3 rounded-full! text-left text-quiet hover:text-paper sm:w-auto sm:max-w-[560px] sm:flex-1 sm:justify-start sm:px-5">
             <Search size={18} aria-hidden />
-            <span className="flex-1 truncate">Search agents, people and pages…</span>
+            <span className="hidden flex-1 truncate sm:block">Search agents, people and pages…</span>
             <kbd className="hidden rounded-lg bg-ink-3 px-2 py-0.5 text-xs text-quiet sm:block">⌘K</kbd>
           </button>
-          <div className="ml-auto flex items-center gap-2.5">
+          <div className="ml-auto flex items-center gap-2 sm:gap-2.5">
             {alert && (
-              <button onClick={() => go(alert.to)} className="flex h-12 items-center gap-2.5 rounded-full bg-orange px-5 font-medium text-white shadow-[0_8px_24px_-12px_var(--color-orange)] hover:brightness-105">
+              <button onClick={() => go(alert.to)} aria-label={alert.text} className="flex h-12 items-center gap-2.5 rounded-full bg-orange px-3.5 font-medium text-white sm:px-5 shadow-[0_8px_24px_-12px_var(--color-orange)] hover:brightness-105">
                 <span aria-hidden className="grid h-5 w-5 place-items-center rounded-full bg-white/90">
                   <span className="h-2 w-2 rounded-full bg-orange" />
                 </span>
@@ -746,17 +765,20 @@ export default function App() {
               </button>
             )}
             <Notifications notes={notes} go={go} />
-            <IconButton label={theme === 'light' ? 'Dark theme' : 'Light theme'} onClick={toggleTheme}>
-              {theme === 'light' ? <Sun size={19} aria-hidden /> : <Moon size={19} aria-hidden />}
-            </IconButton>
-            <IconButton label="Setup" onClick={() => go('setup')}>
-              <Settings size={19} aria-hidden />
-            </IconButton>
-            <UserMenu me={me} onSignOut={signOut} onHelp={() => setHelp(true)} />
+            {/* small screens: the theme is in the account menu, Setup in the menu row below */}
+            <span className="hidden sm:contents">
+              <IconButton label={theme === 'light' ? 'Dark theme' : 'Light theme'} onClick={toggleTheme}>
+                {theme === 'light' ? <Sun size={19} aria-hidden /> : <Moon size={19} aria-hidden />}
+              </IconButton>
+              <IconButton label="Setup" onClick={() => go('setup')}>
+                <Settings size={19} aria-hidden />
+              </IconButton>
+            </span>
+            <UserMenu me={me} onSignOut={signOut} onHelp={() => setHelp(true)} theme={theme} onTheme={toggleTheme} />
           </div>
         </header>
         {/* small screens: the menu as a scrolling row */}
-        <nav aria-label="Console (small screens)" className="-mx-1 mb-2 flex gap-1 overflow-x-auto pb-2 lg:hidden">
+        <nav ref={menuRow} aria-label="Console (small screens)" className="-mx-1 mb-2 flex gap-1 overflow-x-auto pb-2 [scrollbar-width:none] lg:hidden">
           {SCREENS.map((s) => (
             <a key={s.id} href={`#/${s.id}`} aria-current={target === s.id ? 'page' : undefined} className={`rounded-full px-4 py-2 text-sm whitespace-nowrap ${target === s.id ? 'bg-lime text-coal' : 'text-quiet'}`}>
               {s.label}

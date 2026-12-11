@@ -35,7 +35,7 @@ impl Rsa {
 
 fn issuer(keys_file: &str, id_token: bool, claims: &[(&str, &str)]) -> HumanIssuerCfg {
     HumanIssuerCfg {
-        name: "google".into(),
+        email_claim: None,        name: "google".into(),
         issuer: GOOGLE.into(),
         audience: CLIENT.into(),
         algs: vec!["RS256".into()],

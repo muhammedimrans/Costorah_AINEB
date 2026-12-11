@@ -1,6 +1,6 @@
 # Costorah v2: projects
 
-**Status:** approved; M1, M2, M3 and M5 are built on `v2`. The open questions in section 13 use this doc's defaults until answered.
+**Status:** approved; M1 to M6 are built on `v2`; M7 (the Google Cloud lab) is next. The open questions in section 13 use this doc's defaults until answered.
 **Branch:** `v2`. Merges into `main` only once everything in [Tests that prove isolation](#9-tests-that-prove-isolation) passes on the Google Cloud lab.
 **Date:** 11 December 2026
 
@@ -436,6 +436,7 @@ All of these run on the `v2` branch before any merge. Two projects, **finance** 
 | 22 | console end-to-end in a real browser (Playwright): request → approve → add people → propose → second admin approves → watch-only → enforce → rollback | each screen shows only the signed-in person's projects |
 
 **In production:** the attack runner gets a cross-project round. A canary agent in one project tries every route, approval and block of a second canary project. Any success raises an alert.
+*As built (M6):* `cross_project` in the attack runner's config: routes both ways, a path no project has, and an approval signed by the other project's approver for the canary's held request (XP1 to XP4). Blocks are an administrator action, not something an agent can attempt, so they are covered by the service tests (test 16) instead.
 
 ## 10. Console screens
 
@@ -455,9 +456,10 @@ Phones: the switcher and every new screen follow the rules from the phone fixes 
 
 ## 11. Existing deployments
 
-- On upgrade, everything in today's `gateway.json` becomes one project, **default**. Its agent prefix is the empty prefix and it keeps today's single upstream. The empty prefix is only allowed for `default`, and only while it is the only project.
-- Today's administrators become company admins; today's viewers become members of **default**.
-- Until a second project exists, nothing changes for agents or for the people using the console.
+- On upgrade, everything in today's `gateway.json` stays as it is and acts as the **default** project: the gateway-wide routes, upstream and approvers serve every agent that belongs to no project, exactly as before. Company admins keep managing it with signed releases (`aineb-deploy`), as today.
+  - *As built (M6):* `default` is not a record in `aineb-projects` with an empty prefix. An empty prefix would overlap every other project, and the identity service would start checking membership for every existing agent. Instead, agents in no project use the gateway's own configuration (`refuse_unassigned: false`, the default), and the identity service keeps using today's grants for them (`projects.require: false` during an upgrade).
+- Today's administrators become company admins (`company_admins` in `aineb-projects`); today's viewers keep their console role.
+- Until a second project exists, nothing changes for agents or for the people using the console. Test: `aineb/tests/v2_upgrade.rs` runs the same requests against a v1 configuration with and without projects and gets the same answers, and the same audit records.
 - Passes, the token format and the revocation authority are unchanged in phase 1.
 
 ## 12. Milestones on `v2`
@@ -467,9 +469,9 @@ Phones: the switcher and every new screen follow the rules from the phone fixes 
 | M1 | `projects` module and `aineb-projects` service: data model, store, permission matrix, risk, API (section 8) | Tests 1–5, 16 and 18–21 pass. **Done** (`aineb/docs/projects-service.md`) |
 | M2 | Gateway: project table, per-route upstreams, connect-time address check, baseline, project-scoped approvers, blocks, rate limits, project release key; project events with bodies hidden from members | Tests 6–13, 15 and 17 pass. **Done** (gateway: tests 6–13, 15; `aineb-projects` signs and pushes bundles and serves project views: test 17) |
 | M3 | Audit per-project chains and the company chain | Test 14 passes; old logs still verify. **Done**: one log file per project (`<audit_dir>/projects/<id>/`), verified on its own, continuing across restarts; project checkpoints in the gateway's log |
-| M4 | Identity service grants with a project; platform agent mapping | Passes are only issued inside a person's projects |
+| M4 | Identity service grants with a project; platform agent mapping | Passes are only issued inside a person's projects. **Done**: `aineb-projects` signs a project table (projects, prefixes, members) with the project release key and pushes it to the identity service, which issues a pass for a project's agent only to a member; project grants by verified e-mail or group, managed from the console's Access tab; platform agents name their project, and project routes admit platform tiers. Tests: `v2_project_grants` 18/18, `v2_platform_projects` 8/8 |
 | M5 | Console screens (section 10) | Test 22 passes, desktop and phone. **Done**: the Projects screen and switcher (`console/src/screens/Projects.tsx`), project-only sign-in, `console/e2e/e2e-projects.cjs` 24/24 |
-| M6 | Upgrade path (section 11) and the attack runner's cross-project round | An upgraded trial behaves exactly as before |
+| M6 | Upgrade path (section 11) and the attack runner's cross-project round | An upgraded trial behaves exactly as before. **Done**: `v2_upgrade` 7/7 (same answers and audit with and without projects; a second project changes nothing for existing agents; the cross-project round refuses routes both ways and another project's approval, and reports a broken setup as an error) |
 | M7 | Google Cloud lab: two projects across two gateways, a soak with faults, the cross-project attack round running | All tests pass on the lab; results committed; merge `v2` into `main` |
 
 ## 13. Open questions for Khan

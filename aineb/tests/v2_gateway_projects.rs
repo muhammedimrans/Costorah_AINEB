@@ -29,7 +29,7 @@ fn approval(sk: &SigningKey, name: &str, held: &Value) -> String {
     approval_header(&sign_approval(sk, &b))
 }
 fn pr(prefix: &str, methods: &[&str], effect: Effect, rule: Decision, upstream: &str) -> ProjectRoute {
-    ProjectRoute { prefix: prefix.into(), methods: methods.iter().map(|m| m.to_string()).collect(), effect, upstream: upstream.into(), rule, response_untrusted: false, waf: WafMode::Off, rate_per_agent: 1000, tls: false }
+    ProjectRoute { platform_tiers: vec![], prefix: prefix.into(), methods: methods.iter().map(|m| m.to_string()).collect(), effect, upstream: upstream.into(), rule, response_untrusted: false, waf: WafMode::Off, rate_per_agent: 1000, tls: false }
 }
 fn admin(gw: &Gw, method: &str, path: &str, body: &Value) -> Resp {
     http_json(gw.admin, method, path, Some("adm"), body)

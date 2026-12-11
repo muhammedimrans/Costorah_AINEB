@@ -109,6 +109,11 @@ pub struct HumanIssuerCfg {
     pub leeway_secs: u64,
     #[serde(default = "d3600")]
     pub max_lifetime_secs: u64,
+    /// v2 (M4): the claim that holds the person's e-mail address. Unset: `email`, used only when the token also says
+    /// `email_verified: true`. Set it only to a claim this issuer guarantees (e.g. Entra ID `upn` in your own tenant):
+    /// it is then trusted as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email_claim: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -194,6 +199,65 @@ pub struct IdSvcLifecycle {
     /// Shared Signals receiver: IdP account and session events suspend humans and revoke their live credentials
     #[serde(default)]
     pub ssf: Option<crate::ssf::SsfCfg>,
+}
+
+/// v2 (M4), read from an optional `projects` section of the same config file: passes for a project's agents only
+/// for the project's members.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct IdSvcProjectsCfg {
+    /// hex Ed25519 public key of the project release key (the table pushed by aineb-projects is signed with it)
+    pub release_pubkey: String,
+    /// the last table received, kept across restarts
+    pub table_file: String,
+    /// `tenant` of passes issued under project grants that name none
+    pub tenant: String,
+    /// refuse agents that belong to no project (default). Off: such agents use the older grants as before.
+    #[serde(default = "yes")]
+    pub require: bool,
+}
+fn yes() -> bool {
+    true
+}
+
+pub struct ProjectsState {
+    pub cfg: IdSvcProjectsCfg,
+    vk: VerifyingKey,
+    pub table: std::sync::RwLock<Option<crate::projects::ProjectTable>>,
+    write: Mutex<()>,
+}
+
+impl ProjectsState {
+    pub fn new(cfg: IdSvcProjectsCfg) -> Result<ProjectsState, String> {
+        let pk = crate::projects::unhex32(cfg.release_pubkey.trim()).ok_or("projects.release_pubkey: 64 hex characters")?;
+        let vk = VerifyingKey::from_bytes(&pk).map_err(|_| "projects.release_pubkey: not an Ed25519 public key")?;
+        if cfg.tenant.is_empty() || cfg.tenant.len() > 128 {
+            return Err("projects.tenant: 1-128 characters".into());
+        }
+        let table = match std::fs::read(&cfg.table_file) {
+            Ok(b) => {
+                let sb: crate::projects::SignedBundle = serde_json::from_slice(&b).map_err(|e| format!("{}: {e}", cfg.table_file))?;
+                Some(crate::projects::open_table(&vk, &sb).map_err(|e| format!("{}: {e}; refusing to start", cfg.table_file))?)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(format!("{}: {e}", cfg.table_file)),
+        };
+        Ok(ProjectsState { cfg, vk, table: std::sync::RwLock::new(table), write: Mutex::new(()) })
+    }
+
+    /// A table from aineb-projects: signed with the project release key, and newer than the one held.
+    pub fn install(&self, sb: &crate::projects::SignedBundle) -> Result<u64, (u16, String)> {
+        let t = crate::projects::open_table(&self.vk, sb).map_err(|e| (400, e))?;
+        let _w = self.write.lock().unwrap();
+        let held = self.table.read().unwrap().as_ref().map(|t| t.seq).unwrap_or(0);
+        if t.seq <= held {
+            return Err((409, format!("stale: table {} is not newer than the one held ({held})", t.seq)));
+        }
+        crate::mgmt::atomic_write(std::path::Path::new(&self.cfg.table_file), &serde_json::to_vec(sb).unwrap()).map_err(|e| (500, e))?;
+        let seq = t.seq;
+        *self.table.write().unwrap() = Some(t);
+        Ok(seq)
+    }
 }
 
 pub const BISCUIT_TYPE: &str = "urn:aineb:token-type:biscuit";
@@ -407,7 +471,11 @@ impl Human {
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct TokenFacts {
     pub issuer: String,
+    /// v2: the issuer's URL (groups are matched to projects as `<issuer URL>:<group id>`)
+    pub issuer_url: String,
     pub subject: String,
+    /// v2: the person's e-mail address, lowercase, only when the token proves it (see HumanIssuerCfg.email_claim)
+    pub email: Option<String>,
     pub exp: u64,
     pub groups: Vec<String>,
     pub groups_overage: bool,
@@ -432,6 +500,8 @@ pub struct Core {
     // phase 18: grants (config + managed, by person or group), the admin API's state
     pub grants: crate::idmgmt::GrantStore,
     pub mgmt: Option<crate::idmgmt::IdMgmt>,
+    /// v2 (M4)
+    pub projects: Option<ProjectsState>,
 }
 
 /// What one exchange got as far as verifying (for people and events).
@@ -508,7 +578,7 @@ impl Core {
             None => None,
         };
         let grants = crate::idmgmt::GrantStore::new(cfg.grants.iter().map(grant_of).collect(), None, &cfg.spiffe.trust_domain, names.clone(), HashSet::new())?;
-        Ok(Core { cfg, sk, humans, managed_humans: std::sync::RwLock::new(Vec::new()), spiffe, nonces: Mutex::new(HashMap::new()), issued: AtomicU64::new(0), refused: AtomicU64::new(0), audit: Mutex::new(audit), ext: IdSvcExt::default(), biscuit_root: None, idjag_key: None, ssf: None, grants, mgmt: None })
+        Ok(Core { cfg, sk, humans, managed_humans: std::sync::RwLock::new(Vec::new()), spiffe, nonces: Mutex::new(HashMap::new()), issued: AtomicU64::new(0), refused: AtomicU64::new(0), audit: Mutex::new(audit), ext: IdSvcExt::default(), biscuit_root: None, idjag_key: None, ssf: None, grants, mgmt: None, projects: None })
     }
 
     /// Phase 14 options. Validates and loads keys; call before serving.
@@ -587,6 +657,57 @@ impl Core {
         Ok(self)
     }
 
+    /// v2 (M4): projects (call before serving).
+    pub fn with_projects(mut self, p: Option<IdSvcProjectsCfg>) -> Result<Core, String> {
+        if let Some(c) = p {
+            self.projects = Some(ProjectsState::new(c)?);
+        }
+        Ok(self)
+    }
+
+    /// The URL of an issuer by its name (config file or managed).
+    fn issuer_url_of(&self, name: &str) -> Option<String> {
+        self.humans.iter().find(|h| h.cfg.name == name).map(|h| h.cfg.issuer.clone()).or_else(|| self.managed_humans.read().unwrap().iter().find(|(h, _)| h.cfg.name == name).map(|(h, _)| h.cfg.issuer.clone()))
+    }
+
+    /// v2 (M4): a grant that names a project must stay inside it: the project exists and is active, the agent is in
+    /// its prefix, and the grant names an e-mail address or a group that is a member. A group may be written
+    /// `<issuer URL>:<group id>` with issuer "*" (as aineb-projects knows groups); it is resolved to the issuer here.
+    pub fn check_project_grant(&self, g: &mut crate::idmgmt::Grant) -> Result<(), String> {
+        if g.project.is_empty() {
+            return Ok(());
+        }
+        let ps = self.projects.as_ref().ok_or("this identity service has no projects section")?;
+        if g.issuer == "*" && !g.group.is_empty() {
+            let all: Vec<(String, String)> = self.humans.iter().map(|h| (h.cfg.name.clone(), h.cfg.issuer.clone())).chain(self.managed_humans.read().unwrap().iter().map(|(h, _)| (h.cfg.name.clone(), h.cfg.issuer.clone()))).collect();
+            let (name, rest) = all.iter().find_map(|(n, u)| g.group.strip_prefix(&format!("{u}:")).map(|r| (n.clone(), r.to_string()))).ok_or("group: <issuer URL>:<group id>, for an issuer this service knows")?;
+            g.issuer = name;
+            g.group = rest;
+        }
+        if !g.subject.is_empty() {
+            return Err("a project grant names an e-mail address or a group (membership is checked by those)".into());
+        }
+        let tab = ps.table.read().unwrap();
+        let t = tab.as_ref().ok_or("the project table has not been received yet")?;
+        let p = t.get(&g.project).ok_or("no such project")?;
+        if !p.active {
+            return Err("the project is archived".into());
+        }
+        if !crate::projects::grant_in_prefix(&g.agent, &p.agent_prefix) {
+            return Err(format!("agent {} is outside the project's agent prefix {}", g.agent, p.agent_prefix));
+        }
+        let member = if !g.email.is_empty() {
+            p.has_member(Some(&g.email), &[])
+        } else {
+            let url = self.issuer_url_of(&g.issuer).ok_or("unknown issuer")?;
+            p.has_member(None, &[format!("{url}:{}", g.group)])
+        };
+        if !member {
+            return Err("the person or group is not a member of the project".into());
+        }
+        Ok(())
+    }
+
     pub fn idjag_jwks(&self) -> Option<Value> {
         use aws_lc_rs::signature::KeyPair;
         let (k, j) = (self.idjag_key.as_ref()?, self.ext.idjag.as_ref()?);
@@ -647,7 +768,14 @@ impl Core {
         let sub = v.claims.get(&h.cfg.subject_claim).and_then(|x| x.as_str()).filter(|s| valid_subject(s)).ok_or(Refusal::Grant("subject_token: no user subject (app-only token?)".into()))?;
         // phase 18: group membership only from the verified token; with an overage the list is not used at all
         let (groups, overage) = crate::idmgmt::token_groups(&Value::Object(v.claims.clone()), groups_claim);
-        Ok(TokenFacts { issuer: h.cfg.name.clone(), subject: sub.to_string(), exp: v.exp, groups: if overage { Vec::new() } else { groups }, groups_overage: overage, claims: v.claims })
+        let email = match &h.cfg.email_claim {
+            Some(c) => v.claims.get(c).and_then(|x| x.as_str()).map(|e| e.trim().to_ascii_lowercase()),
+            None => (v.claims.get("email_verified") == Some(&Value::Bool(true)) || v.claims.get("email_verified").and_then(|x| x.as_str()) == Some("true"))
+                .then(|| v.claims.get("email").and_then(|x| x.as_str()).map(|e| e.trim().to_ascii_lowercase()))
+                .flatten(),
+        }
+        .filter(|e| e.len() <= 254 && e.split('@').count() == 2 && !e.starts_with('@') && e.split('@').nth(1).is_some_and(|d| d.contains('.')));
+        Ok(TokenFacts { issuer: h.cfg.name.clone(), issuer_url: h.cfg.issuer.clone(), email, subject: sub.to_string(), exp: v.exp, groups: if overage { Vec::new() } else { groups }, groups_overage: overage, claims: v.claims })
     }
 
     /// Phase 19 (setup wizard): load an issuer's keys and, with a sample token, verify it exactly as an exchange
@@ -734,7 +862,7 @@ impl Core {
     }
 
     /// Verify the human's delegated access token. Returns (issuer name, subject, exp, groups, groups overage).
-    fn verify_human(&self, tok: &str, now: u64) -> Result<(String, String, u64, Vec<String>, bool), Refusal> {
+    fn verify_human(&self, tok: &str, now: u64) -> Result<TokenFacts, Refusal> {
         let (iss, kid) = jose::peek_unverified(tok).map_err(|e| Refusal::Grant(format!("subject_token: {e}")))?;
         let iss = iss.ok_or(Refusal::Grant("subject_token: no iss".into()))?;
         let f = match self.humans.iter().find(|h| h.cfg.issuer == iss) {
@@ -745,7 +873,7 @@ impl Core {
                 Self::check_person_token(&h, tok, kid.as_deref(), now, g.as_deref())?
             }
         };
-        Ok((f.issuer, f.subject, f.exp, f.groups, f.groups_overage))
+        Ok(f)
     }
 
     /// Verify the agent's JWT-SVID. Returns (spiffe id, exp).
@@ -843,7 +971,8 @@ impl Core {
         let msg = exchange_pop_input(&self.cfg.iss, subject_token, actor_token, &cnf, ts, &nonce);
         vk.verify_strict(&msg, &Signature::from_bytes(&pop)).map_err(|_| Refusal::Grant("pop: bad signature".into()))?;
 
-        let (issuer, subject, human_exp, groups, overage) = self.verify_human(subject_token, now)?;
+        let facts = self.verify_human(subject_token, now)?;
+        let (issuer, subject, human_exp, groups, overage) = (facts.issuer.clone(), facts.subject.clone(), facts.exp, facts.groups.clone(), facts.groups_overage);
         ctx.human = format!("{issuer}:{subject}");
         (ctx.groups, ctx.overage) = (groups.clone(), overage);
         let (agent, agent_exp) = self.verify_agent(actor_token, now)?;
@@ -855,8 +984,33 @@ impl Core {
         if self.ssf.as_ref().is_some_and(|s| s.is_suspended(&format!("{issuer}:{subject}"))) {
             return Err(Refusal::Denied("human suspended by the identity provider"));
         }
+        // v2 (M4): an agent of a project gets a pass only for a member of that project (from the signed table)
+        let mut scope = crate::idmgmt::Scope { email: facts.email.clone(), project: None };
+        if let Some(ps) = &self.projects {
+            let tab = ps.table.read().unwrap();
+            // no table yet: fail closed when projects are required; otherwise (an upgrade in progress) as before
+            let hit = match tab.as_ref() {
+                Some(t) => t.for_agent(&agent),
+                None if ps.cfg.require => return Err(Refusal::Unavailable("the project table has not been received yet")),
+                None => None,
+            };
+            match hit {
+                Some(p) => {
+                    if !p.active {
+                        return Err(Refusal::Denied("the agent's project is archived"));
+                    }
+                    let gs: Vec<String> = groups.iter().map(|g| format!("{}:{g}", facts.issuer_url)).collect();
+                    if !p.has_member(facts.email.as_deref(), &gs) {
+                        return Err(Refusal::Denied("the person is not a member of the agent's project"));
+                    }
+                    scope.project = Some(p.id.clone());
+                }
+                None if ps.cfg.require => return Err(Refusal::Denied("the agent belongs to no project")),
+                None => {}
+            }
+        }
         // phase 18: the person's own grant, or a group grant, most specific first; ambiguous grants refuse
-        let g = match self.grants.select(&issuer, &subject, &groups, &agent) {
+        let g = match self.grants.select_in(&issuer, &subject, &groups, &agent, &scope) {
             crate::idmgmt::Pick::One(g) => g,
             crate::idmgmt::Pick::Ambiguous(gs) => {
                 ctx.grant = gs.iter().map(|g| g.id.as_str()).collect::<Vec<_>>().join(",");
@@ -883,7 +1037,7 @@ impl Core {
             kid: self.cfg.kid,
             iss: self.cfg.iss.clone(),
             aud,
-            tenant: g.tenant.clone(),
+            tenant: if g.tenant.is_empty() { self.projects.as_ref().map(|p| p.cfg.tenant.clone()).unwrap_or_default() } else { g.tenant.clone() },
             agent,
             human: format!("{issuer}:{subject}"),
             policy_class: g.policy_class,
@@ -1008,6 +1162,10 @@ impl IdSvc {
     }
     /// Phase 18: with a `management` section (group grants, grants file, admin API).
     pub fn start_managed(cfg: IdSvcConfig, sk: SigningKey, ext: IdSvcExt, lc: IdSvcLifecycle, m: Option<crate::idmgmt::IdSvcMgmtCfg>) -> Result<IdSvc, String> {
+        Self::start_projects(cfg, sk, ext, lc, m, None)
+    }
+    /// v2 (M4): with a `projects` section.
+    pub fn start_projects(cfg: IdSvcConfig, sk: SigningKey, ext: IdSvcExt, lc: IdSvcLifecycle, m: Option<crate::idmgmt::IdSvcMgmtCfg>, p: Option<IdSvcProjectsCfg>) -> Result<IdSvc, String> {
         let tls = match &cfg.tls {
             Some(t) => Some(build_tls(t)?),
             None => None,
@@ -1018,6 +1176,10 @@ impl IdSvc {
         if let Some(m) = m {
             core = core.with_mgmt(m)?;
         }
+        if p.is_some() && core.mgmt.as_ref().and_then(|m| m.cfg.admin_listen.as_ref()).is_none() {
+            return Err("projects needs management.admin_listen (aineb-projects pushes the project table there)".into());
+        }
+        core = core.with_projects(p)?;
         let core = Arc::new(core);
         let stop = Arc::new(AtomicBool::new(false));
         let admin_addr = match core.mgmt.as_ref().and_then(|m| m.cfg.admin_listen.clone()) {
@@ -1225,13 +1387,19 @@ pub fn admin_route(core: &Core, req: &Request, role: &str) -> (u16, Value) {
         }
         ("GET", ["grants"]) => (200, json!({"version": core.grants.version(), "persisted": core.grants.persisted(), "groups_claims": m.cfg.groups_claims, "grants": core.grants.list()})),
         ("POST", ["grants"]) => {
-            let g: crate::idmgmt::Grant = match serde_json::from_value(body.get("grant").cloned().unwrap_or(body.clone())) {
+            let mut g: crate::idmgmt::Grant = match serde_json::from_value(body.get("grant").cloned().unwrap_or(body.clone())) {
                 Ok(g) => g,
                 Err(e) => return (400, json!({"error": "invalid_grant_spec", "detail": e.to_string()})),
             };
+            if let Err(e) = core.check_project_grant(&mut g) {
+                return (400, json!({"error": "invalid_grant_spec", "detail": e}));
+            }
+            if g.tenant.is_empty() && !g.project.is_empty() {
+                g.tenant = core.projects.as_ref().map(|p| p.cfg.tenant.clone()).unwrap_or_default();
+            }
             match core.grants.add(g, role, t) {
                 Ok(g) => {
-                    m.events.publish(crate::mgmt::Event { ts: t, kind: "admin".into(), decision: "grant.add".into(), grant: g.id.clone(), human: if g.subject.is_empty() { format!("group:{}", g.group) } else { format!("{}:{}", g.issuer, g.subject) }, agent: g.agent.clone(), actor: role.into(), ..Default::default() });
+                    m.events.publish(crate::mgmt::Event { ts: t, kind: "admin".into(), decision: "grant.add".into(), grant: g.id.clone(), human: if !g.email.is_empty() { g.email.clone() } else if g.subject.is_empty() { format!("group:{}", g.group) } else { format!("{}:{}", g.issuer, g.subject) }, agent: g.agent.clone(), actor: role.into(), ..Default::default() });
                     core.audit(json!({"ts": t, "result": "grant.add", "grant": g}));
                     (201, json!({"grant": g, "persisted": core.grants.persisted()}))
                 }
@@ -1258,6 +1426,29 @@ pub fn admin_route(core: &Core, req: &Request, role: &str) -> (u16, Value) {
                 crate::idmgmt::Pick::None => (200, json!({"decision": "none", "detail": "refused: no grant for this person (or their groups) and agent"})),
             }
         }
+        // ---- v2 (M4): the signed project table from aineb-projects
+        ("PUT", ["projects", "table"]) => {
+            let Some(ps) = &core.projects else { return (404, json!({"error": "projects_not_configured"})) };
+            let sb: crate::projects::SignedBundle = match serde_json::from_value(body.clone()) {
+                Ok(s) => s,
+                Err(e) => return (400, json!({"error": "invalid_table", "detail": e.to_string()})),
+            };
+            match ps.install(&sb) {
+                Ok(seq) => {
+                    m.events.publish(crate::mgmt::Event { ts: t, kind: "admin".into(), decision: "projects.table".into(), reason: format!("seq {seq}"), actor: role.into(), ..Default::default() });
+                    core.audit(json!({"ts": t, "result": "projects.table", "seq": seq}));
+                    (200, json!({"seq": seq}))
+                }
+                Err((c, e)) => (c, json!({"error": if c == 409 { "stale_table" } else { "invalid_table" }, "detail": e})),
+            }
+        }
+        ("GET", ["projects", "table"]) => match &core.projects {
+            None => (404, json!({"error": "projects_not_configured"})),
+            Some(ps) => {
+                let tab = ps.table.read().unwrap();
+                (200, json!({"seq": tab.as_ref().map(|t| t.seq), "projects": tab.as_ref().map(|t| t.projects.iter().map(|p| json!({"id": p.id, "agent_prefix": p.agent_prefix, "active": p.active, "members": p.members.len()})).collect::<Vec<_>>()), "require": ps.cfg.require}))
+            }
+        },
         // ---- phase 19: identity providers (setup wizard)
         ("GET", ["issuers"]) => (200, json!({"issuers": core.issuers()})),
         ("POST", ["issuers", "check"]) => {

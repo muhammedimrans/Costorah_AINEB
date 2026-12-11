@@ -347,7 +347,7 @@ fn attacker(env: &Env) -> Attacker {
     std::fs::write(d.join("revoked.tok"), mint("spiffe://lab.test/agent/revoked-bot", "entra:rev-oid", &rev_key, 290)).unwrap();
     std::fs::write(d.join("revoked.key"), hex(&[202; 32])).unwrap();
     let cred = |n: &str, t: &str, k: &str| Credential { name: n.into(), token_file: d.join(t).to_string_lossy().into(), key_file: d.join(k).to_string_lossy().into() };
-    Attacker::new(AttackConfig {
+    Attacker::new(AttackConfig { cross_project: None,
         target: gw_addr(&env.lab, 1).to_string(),
         replicas: vec![gw_addr(&env.lab, 2).to_string()],
         gw_id: "gw-lab".into(),

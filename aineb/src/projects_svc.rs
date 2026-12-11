@@ -59,6 +59,19 @@ pub struct SvcConfig {
     /// how often bundles that did not reach every gateway are pushed again
     #[serde(default = "d_push")]
     pub push_interval_secs: u64,
+    // ---- M4: the identity service
+    /// its admin API: the signed project table goes there, and each project's grants are managed there
+    #[serde(default)]
+    pub idsvc: Option<IdSvcRef>,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct IdSvcRef {
+    /// http://host:port (keep it on a private network)
+    pub url: String,
+    /// the identity service's admin token
+    pub token_file: String,
 }
 fn d_admins() -> u8 {
     2
@@ -243,6 +256,9 @@ pub enum Ev {
     ApproverKeyAdded { project: String, key: ApproverKey },
     ApproverKeyRemoved { project: String, name: String },
     BundleIssued { project: String, seq: u64, sha: String, at: u64 },
+    /// M4: grants live in the identity service; these records say who changed them through a project
+    GrantAdded { project: String, grant: String, who: String, agent: String },
+    GrantRemoved { project: String, grant: String },
 }
 
 #[derive(Default)]
@@ -390,6 +406,7 @@ impl State {
                     p.bundle_at = *at;
                 }
             }
+            Ev::GrantAdded { .. } | Ev::GrantRemoved { .. } => {}
         }
     }
 
@@ -497,6 +514,10 @@ pub struct Svc {
     gateways: Vec<(GatewayRef, String)>,
     push: Mutex<BTreeMap<(String, String), PushStatus>>,
     kick: Mutex<Option<std::sync::mpsc::Sender<()>>>,
+    // M4
+    idsvc: Option<(IdSvcRef, String)>,
+    /// the last table the identity service accepted: its content hash, and how the last push went
+    table_push: Mutex<(String, PushStatus)>,
 }
 
 /// What one gateway holds of one project, as far as this service knows.
@@ -600,7 +621,20 @@ impl Svc {
         if !gateways.is_empty() && release_sk.is_none() {
             return Err("gateways need release_key_file (the project release key)".into());
         }
-        Ok(Svc { cfg, console_token, inner: Mutex::new(Inner { log, st }), release_sk, gateways, push: Mutex::new(BTreeMap::new()), kick: Mutex::new(None) })
+        let idsvc = match &cfg.idsvc {
+            Some(r) => {
+                let ok = r.url.strip_prefix("http://").is_some_and(|hp| hp.rsplit_once(':').is_some_and(|(h, p)| !h.is_empty() && p.parse::<u16>().is_ok()));
+                if !ok {
+                    return Err("idsvc.url: http://host:port".into());
+                }
+                if release_sk.is_none() {
+                    return Err("idsvc needs release_key_file (the project table is signed with the project release key)".into());
+                }
+                Some((r.clone(), std::fs::read_to_string(&r.token_file).map_err(|e| format!("idsvc.token_file: {e}"))?.trim().to_string()))
+            }
+            None => None,
+        };
+        Ok(Svc { cfg, console_token, inner: Mutex::new(Inner { log, st }), release_sk, gateways, push: Mutex::new(BTreeMap::new()), kick: Mutex::new(None), idsvc, table_push: Mutex::new((String::new(), PushStatus::default())) })
     }
 
     pub fn start(self) -> Result<Running, String> {
@@ -611,7 +645,7 @@ impl Svc {
             let mut g = svc.inner.lock().unwrap();
             svc.reissue(&mut g);
         }
-        if !svc.gateways.is_empty() {
+        if !svc.gateways.is_empty() || svc.idsvc.is_some() {
             let (tx, rx) = std::sync::mpsc::channel::<()>();
             *svc.kick.lock().unwrap() = Some(tx);
             let s3 = svc.clone();
@@ -755,10 +789,28 @@ impl Svc {
                 Err(_) => return err(400, "bad_json", "the body is not JSON"),
             }
         };
+        let before = g.log.seq;
+        // a member named in the query (`?principal=group:<issuer URL>:<id>`, percent-encoded): a group's issuer is a URL,
+        // which cannot be a path segment
+        let principal_q = req.target.split_once('?').and_then(|(_, q)| crate::idsvc::parse_form(q.as_bytes()).ok()).and_then(|q| q.get("principal").cloned());
+        if req.method == "DELETE" && segs.len() == 4 && segs[..2] == ["v1", "projects"] && segs[3] == "members" {
+            if let Some(who) = principal_q {
+                let id = segs[2].to_string();
+                let before = g.log.seq;
+                let out = match self.remove_member(&mut g, &c, &id, &who) {
+                    Ok(o) | Err(o) => o,
+                };
+                if self.reissue(&mut g) || g.log.seq != before {
+                    self.kick();
+                }
+                return out;
+            }
+        }
         let out = match self.route(&mut g, &c, req.method.as_str(), &segs, &body) {
             Ok(o) | Err(o) => o,
         };
-        if self.reissue(&mut g) {
+        // any change (a person removed, a project archived) goes to the gateways and the identity service at once
+        if self.reissue(&mut g) || g.log.seq != before {
             self.kick();
         }
         out
@@ -802,8 +854,51 @@ impl Svc {
         Some((p.bundle_seq, rules::sign_bundle(sk, &b)))
     }
 
+    /// M4: every project the identity service must know (active and archived), with its members.
+    fn table(&self, g: &Inner) -> rules::ProjectTable {
+        let projects = g
+            .st
+            .projects
+            .values()
+            .filter(|p| matches!(p.state, PState::Active | PState::Archived))
+            .map(|p| rules::TableProject { id: p.id.clone(), agent_prefix: p.agent_prefix.clone(), active: p.state == PState::Active, members: g.st.members.get(&p.id).into_iter().flatten().map(|m| m.principal.key()).collect() })
+            .collect();
+        // the log only grows, and every change to a project or its people is a record: its number orders tables
+        rules::ProjectTable { v: 1, seq: g.log.seq.max(1), issued_at: now(), projects }
+    }
+
+    /// M4: send the identity service the project table if it changed since it last accepted one. Returns whether the
+    /// identity service now holds the current table.
+    pub fn push_table(&self) -> bool {
+        let (Some((r, tok)), Some(sk)) = (&self.idsvc, &self.release_sk) else { return false };
+        let t = {
+            let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            self.table(&g)
+        };
+        let sha = hex(&Sha256::digest(serde_json::to_vec(&t.projects).unwrap()));
+        let (held_sha, held_seq) = {
+            let tp = self.table_push.lock().unwrap();
+            (tp.0.clone(), tp.1.seq)
+        };
+        // unchanged: only check the identity service still holds it (it may have been restarted without its file)
+        if held_sha == sha && matches!(http(&r.url, "GET", "/v1/projects/table", tok, None), Ok((200, v)) if v["seq"].as_u64().is_some_and(|s| s >= held_seq)) {
+            return true;
+        }
+        let sb = rules::sign_table(sk, &t);
+        let st = match http(&r.url, "PUT", "/v1/projects/table", tok, Some(&serde_json::to_value(&sb).unwrap())) {
+            // 409: it already holds this table or a newer one (after a restart, nothing changed in between)
+            Ok((200, _)) | Ok((409, _)) => PushStatus { seq: t.seq, ok: true, error: None, at: now() },
+            Ok((code, v)) => PushStatus { seq: t.seq, ok: false, error: Some(format!("{code} {}", v["detail"].as_str().or(v["error"].as_str()).unwrap_or(""))), at: now() },
+            Err(e) => PushStatus { seq: t.seq, ok: false, error: Some(e), at: now() },
+        };
+        let ok = st.ok;
+        *self.table_push.lock().unwrap() = (if ok { sha } else { String::new() }, st);
+        ok
+    }
+
     /// Push every bundle a gateway does not hold yet. Network calls run without the state lock.
     pub fn push_pending(&self) {
+        self.push_table();
         let work: Vec<(String, u64, rules::SignedBundle)> = {
             let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             g.st.projects.keys().filter_map(|id| self.signed_bundle(&g.st, id).map(|(seq, b)| (id.clone(), seq, b))).collect()
@@ -890,6 +985,9 @@ impl Svc {
                 let p = &g.st.projects[*id];
                 let mut v = self.push_json(id);
                 v["bundle_seq"] = json!(p.bundle_seq);
+                if self.idsvc.is_some() {
+                    v["idsvc"] = serde_json::to_value(&self.table_push.lock().unwrap().1).unwrap();
+                }
                 Ok((200, v))
             }
             ("DELETE", ["v1", "projects", id, "keys", kid]) => {
@@ -1287,6 +1385,79 @@ impl Svc {
         let body = || serde_json::from_slice::<Value>(&req.body).unwrap_or(json!({}));
         let q: BTreeMap<String, String> = req.target.split_once('?').map(|(_, q)| q.split('&').filter_map(|kv| kv.split_once('=')).map(|(k, v)| (k.to_string(), v.to_string())).collect()).unwrap_or_default();
         let out = match (m, segs) {
+            // ---- M4: who may get passes for this project's agents (grants in the identity service)
+            ("GET", ["v1", "projects", id, "grants"]) => (|| {
+                self.authz(req, id, Action::ViewProject)?;
+                let (r, tok) = self.idsvc.as_ref().ok_or_else(|| err(501, "idsvc_not_configured", "this service is not connected to the identity service"))?;
+                match http(&r.url, "GET", "/v1/grants", tok, None) {
+                    Ok((200, v)) => {
+                        let gs: Vec<Value> = v["grants"].as_array().into_iter().flatten().filter(|g| g["project"].as_str() == Some(id)).cloned().collect();
+                        Ok((200, json!({"grants": gs, "table": self.table_push.lock().unwrap().1})))
+                    }
+                    Ok((c, v)) => Err(err(502, "idsvc_error", &format!("the identity service answered {c} {}", v["error"].as_str().unwrap_or("")))),
+                    Err(e) => Err(err(502, "idsvc_unreachable", &e)),
+                }
+            })(),
+            ("POST", ["v1", "projects", id, "grants"]) => (|| {
+                let (c, _, p) = self.authz(req, id, Action::ManageGrants)?;
+                if p.state != PState::Active {
+                    return Err(err(409, "project_not_active", "the project is not active"));
+                }
+                let (r, tok) = self.idsvc.as_ref().ok_or_else(|| err(501, "idsvc_not_configured", "this service is not connected to the identity service"))?;
+                let b = body();
+                let agent = b["agent"].as_str().unwrap_or("").trim().to_string();
+                if !rules::grant_in_prefix(&agent, &p.agent_prefix) {
+                    return Err(err(400, "bad_agent", &format!("agent: one agent, or <path>/* for several, inside {}", p.agent_prefix)));
+                }
+                let who = Self::principal(&b)?;
+                {
+                    let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+                    if !g.st.members.get(*id).into_iter().flatten().any(|m| m.principal == who) {
+                        return Err(err(400, "not_a_member", "add them to the project first: passes are only for its members"));
+                    }
+                }
+                // the identity service checks membership against the signed table: make sure it holds the latest
+                if !self.push_table() {
+                    return Err(err(502, "idsvc_unreachable", "the identity service did not take the current project table"));
+                }
+                let num = |k: &str, max: u64| b[k].as_u64().unwrap_or(0).min(max);
+                let mut grant = json!({"issuer": "*", "agent": agent, "project": id, "tenant": "", "policy_class": num("policy_class", u32::MAX as u64), "net_class": num("net_class", u32::MAX as u64), "risk": num("risk", 255), "note": b["note"].as_str().unwrap_or("").chars().take(200).collect::<String>()});
+                match &who {
+                    Principal::Person(e) => grant["email"] = json!(e),
+                    Principal::Group(gr) => grant["group"] = json!(gr),
+                }
+                match http(&r.url, "POST", "/v1/grants", tok, Some(&json!({"grant": grant}))) {
+                    Ok((201, v)) => {
+                        let gid = v["grant"]["id"].as_str().unwrap_or("").to_string();
+                        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+                        Self::commit(&mut g, &c.name(), Ev::GrantAdded { project: id.to_string(), grant: gid, who: who.key(), agent })?;
+                        Ok((201, json!({"grant": v["grant"]})))
+                    }
+                    Ok((code, v)) => Err((if code == 409 { 409 } else { 400 }, json!({"error": v["error"], "message": v["detail"]}))),
+                    Err(e) => Err(err(502, "idsvc_unreachable", &e)),
+                }
+            })(),
+            ("DELETE", ["v1", "projects", id, "grants", gid]) => (|| {
+                let (c, _, _) = self.authz(req, id, Action::ManageGrants)?;
+                let (r, tok) = self.idsvc.as_ref().ok_or_else(|| err(501, "idsvc_not_configured", "this service is not connected to the identity service"))?;
+                let mine = match http(&r.url, "GET", "/v1/grants", tok, None) {
+                    Ok((200, v)) => v["grants"].as_array().into_iter().flatten().any(|g| g["id"].as_str() == Some(gid) && g["project"].as_str() == Some(id)),
+                    Ok((code, _)) => return Err(err(502, "idsvc_error", &format!("the identity service answered {code}"))),
+                    Err(e) => return Err(err(502, "idsvc_unreachable", &e)),
+                };
+                if !mine {
+                    return Err(err(404, "not_found", "no such grant in this project"));
+                }
+                match http(&r.url, "DELETE", &format!("/v1/grants/{gid}"), tok, None) {
+                    Ok((200, _)) => {
+                        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+                        Self::commit(&mut g, &c.name(), Ev::GrantRemoved { project: id.to_string(), grant: gid.to_string() })?;
+                        Ok((200, json!({"removed": gid})))
+                    }
+                    Ok((code, _)) => Err(err(502, "idsvc_error", &format!("the identity service answered {code}"))),
+                    Err(e) => Err(err(502, "idsvc_unreachable", &e)),
+                }
+            })(),
             ("POST", ["v1", "projects", id, "push"]) => (|| {
                 self.authz(req, id, Action::Enforce)?;
                 self.push_pending();

@@ -4,6 +4,7 @@
 //! POST /token (RFC 8693 token exchange, form-encoded), GET /healthz. See src/idsvc.rs.
 //! Phase 18: with a `management` section, group grants, a grants file and an admin API (/v1/grants, /v1/people,
 //! /v1/events). See src/idmgmt.rs and docs/management-api.md.
+//! v2 (M4): with a `projects` section, passes for a project's agents only for its members (signed project table).
 //! Phase 15: with a `lifecycle.ssf` section, POST /ssf/events (RFC 8935 push) and GET /ssf/status. See src/ssf.rs.
 use aineb_token::idsvc::{IdSvc, IdSvcConfig, IdSvcExt, IdSvcLifecycle};
 use ed25519_dalek::SigningKey;
@@ -38,7 +39,12 @@ fn main() {
         .ok()
         .and_then(|v| v.get("management").cloned())
         .map(|v| serde_json::from_value(v).unwrap_or_else(|e| panic!("{path}: management: {e}")));
-    let svc = IdSvc::start_managed(cfg, SigningKey::from_bytes(&sk), ext, lc, mg).unwrap_or_else(|e| {
+    // v2 (M4): optional "projects" section (passes for a project's agents only for its members)
+    let pj: Option<aineb_token::idsvc::IdSvcProjectsCfg> = serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(&path).unwrap())
+        .ok()
+        .and_then(|v| v.get("projects").cloned())
+        .map(|v| serde_json::from_value(v).unwrap_or_else(|e| panic!("{path}: projects: {e}")));
+    let svc = IdSvc::start_projects(cfg, SigningKey::from_bytes(&sk), ext, lc, mg, pj).unwrap_or_else(|e| {
         eprintln!("aineb-idsvc: {e}");
         std::process::exit(1)
     });

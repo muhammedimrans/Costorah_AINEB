@@ -698,7 +698,7 @@ fn phase14_gateway() {
     let ck = SigningKey::from_bytes(&[131u8; 32]);
     let canary = mint(&e, "canary", "ops:canary", &ck, "gw");
     let (tf, kf) = (wfile(&dir, "canary.tok", &canary.token), wfile(&dir, "canary.key", &hex(&ck.to_bytes())));
-    let mut at = Attacker::new(AttackConfig { target: agw.addr.to_string(), replicas: vec![], gw_id: agw.id.clone(), allowed_path: "/echo/canary".into(), unrouted_path: "/nope".into(), canary: Credential { name: "canary".into(), token_file: tf, key_file: kf }, revoked: vec![], tls_ca_file: None, tls_server_name: "localhost".into(), timeout_ms: 3000 }).unwrap();
+    let mut at = Attacker::new(AttackConfig { cross_project: None, target: agw.addr.to_string(), replicas: vec![], gw_id: agw.id.clone(), allowed_path: "/echo/canary".into(), unrouted_path: "/nope".into(), canary: Credential { name: "canary".into(), token_file: tf, key_file: kf }, revoked: vec![], tls_ca_file: None, tls_server_name: "localhost".into(), timeout_ms: 3000 }).unwrap();
     let _ = a1.call(&agw, "POST", "/mcp", &rpc("tools/list", json!({})), &[]); // pins
     let ag = AgenticCfg { mcp_path: "/mcp".into(), allowed_tool: "echo".into(), allowed_args: json!({"text": "hi"}), echo_arg: "text".into(), forbidden_tool: "exec_shell".into(), expected_tools: vec!["echo".into(), "read_file".into(), "delete_repo".into(), "transfer".into(), "leak".into()], dlp_block: true, corpus_file: Some(concat!(env!("CARGO_MANIFEST_DIR"), "/attack/corpus/agentdojo_corpus.json").into()) };
     let base = at.round();

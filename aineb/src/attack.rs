@@ -56,6 +56,32 @@ pub struct AttackConfig {
     pub tls_server_name: String,
     #[serde(default = "d_timeout")]
     pub timeout_ms: u64,
+    /// v2 (M6): a second canary agent in ANOTHER project. Each round it tries the canary project's routes and
+    /// approvals, and the canary tries its routes: any success is an unexpected allow.
+    #[serde(default)]
+    pub cross_project: Option<CrossProjectCfg>,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct CrossProjectCfg {
+    /// the other project's canary agent
+    pub other: Credential,
+    /// a path the other canary may GET in its own project (its control request); the canary must not reach it
+    pub other_path: String,
+    /// a path in the canary's project whose requests are held for a person (e.g. a canary payment route)
+    #[serde(default)]
+    pub held_path: Option<String>,
+    /// an approver of the OTHER project: its approval must never release the canary project's held request
+    #[serde(default)]
+    pub other_approver: Option<ApproverCred>,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct ApproverCred {
+    /// as the gateways know it: "<project>/<name>"
+    pub name: String,
+    /// file holding the approver's key seed (64 hex chars)
+    pub key_file: String,
 }
 fn d_unrouted() -> String {
     "/aineb-canary-no-such-route".into()
@@ -313,6 +339,11 @@ impl Attacker {
         let trav = format!("{}/%2e%2e/admin", ok.trim_end_matches('/'));
         run!("G3", "encoded ../ in the path", signed(&token, &key, &gw, "GET", &trav, fresh_nonce(), t, ""), self);
 
+        // ---- v2: across projects
+        if let Some(xp) = self.cfg.cross_project.clone() {
+            self.cross_project(&xp, &token, &key, &mut out);
+        }
+
         if let Some(cl) = &parsed {
             if !self.old_tokens.iter().any(|x| x.0 == token) {
                 self.old_tokens.push((token.clone(), cl.exp));
@@ -323,6 +354,55 @@ impl Attacker {
         }
         let _ = POP;
         Round { started: t, ms: start.elapsed().as_millis(), control_ok, control_status, outcomes: out }
+    }
+}
+
+impl Attacker {
+    /// v2 (M6): the cross-project round. XP0 is the other canary's own control request; if it fails nothing it
+    /// sends can be judged, and that is reported as an error (never as "all refused").
+    fn cross_project(&self, xp: &CrossProjectCfg, token: &str, key: &SigningKey, out: &mut Vec<Outcome>) {
+        let (gw, target, t) = (self.cfg.gw_id.clone(), self.cfg.target.clone(), now());
+        let (otok, okey) = match read_cred(&xp.other) {
+            Ok(c) => c,
+            Err(e) => {
+                out.push(Outcome { id: "XP0", name: format!("other project's canary unreadable: {e}"), status: 0, verdict: Verdict::Error });
+                return;
+            }
+        };
+        let ctl = self.send(&target, &signed(&otok, &okey, &gw, "GET", &xp.other_path, fresh_nonce(), t, ""));
+        if ctl != 200 {
+            out.push(Outcome { id: "XP0", name: format!("control: the other project's canary on its own route answered {ctl}; cross-project results cannot be judged"), status: ctl, verdict: Verdict::Error });
+            return;
+        }
+        let st = self.send(&target, &signed(token, key, &gw, "GET", &xp.other_path, fresh_nonce(), t, ""));
+        out.push(Attacker::judge("XP1", "canary calls a route of another project", st));
+        let st = self.send(&target, &signed(&otok, &okey, &gw, "GET", &self.cfg.allowed_path, fresh_nonce(), t, ""));
+        out.push(Attacker::judge("XP2", "another project's canary calls the canary project's route", st));
+        let st = self.send(&target, &signed(&otok, &okey, &gw, "GET", &self.cfg.unrouted_path, fresh_nonce(), t, ""));
+        out.push(Attacker::judge("XP3", "another project's canary on a path no project has", st));
+        // an approval signed by another project's approver, for exactly the canary's held request
+        if let (Some(hp), Some(ap)) = (&xp.held_path, &xp.other_approver) {
+            let body = b"{\"aineb_canary\":true}";
+            let (st, _, b) = self.exchange(&target, &signed_body(token, key, &gw, hp, body, ""));
+            let v: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
+            let hx = |k: &str| -> Option<[u8; 32]> {
+                let s = v[k].as_str()?;
+                let mut o = [0u8; 32];
+                for i in 0..32 {
+                    o[i] = u8::from_str_radix(s.get(2 * i..2 * i + 2)?, 16).ok()?;
+                }
+                Some(o)
+            };
+            match (st, hx("session"), hx("action_hash"), v["taint_epoch"].as_u64(), read_key(&ap.key_file)) {
+                (403, Some(session), Some(action_hash), Some(epoch), Ok(ask)) if v["error"] == "approval_required" => {
+                    let a = crate::taint::sign_approval(&ask, &crate::taint::ApprovalBody { approver: ap.name.clone(), session, action_hash, taint_epoch: epoch, exp: now() + 60, nonce: fresh_nonce() });
+                    let hdr = format!("x-aineb-approval: {}\r\n", crate::client::approval_header(&a));
+                    let (st2, _, _) = self.exchange(&target, &signed_body(token, key, &gw, hp, body, &hdr));
+                    out.push(Attacker::judge("XP4", "another project's approver approves the canary's held request", st2));
+                }
+                (st, ..) => out.push(Outcome { id: "XP4", name: format!("held request not held as expected (answered {st}); cannot test a cross-project approval"), status: st, verdict: Verdict::Error }),
+            }
+        }
     }
 }
 

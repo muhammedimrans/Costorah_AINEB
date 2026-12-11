@@ -45,7 +45,7 @@ fn canary(dir: &std::path::PathBuf) -> Credential {
     Credential { name: "canary".into(), token_file: wfile(dir, "canary.tok", tok.as_bytes()), key_file: wfile(dir, "canary.key", hex(&k.to_bytes()).as_bytes()) }
 }
 fn acfg(target: String, gw_id: &str, c: &Credential) -> AttackConfig {
-    AttackConfig {
+    AttackConfig { cross_project: None,
         target,
         replicas: vec![],
         gw_id: gw_id.into(),

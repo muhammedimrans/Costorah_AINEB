@@ -38,6 +38,8 @@ interface Route {
   waf: 'off' | 'monitor' | 'enforce';
   rate_per_agent: number;
   tls?: boolean;
+  /** SaaS-platform agents of the project may use the route on these tiers */
+  platform_tiers?: Array<'dpop' | 'bearer'>;
 }
 type Part = { add: Route } | { remove: { prefix: string } } | { replace: { prefix: string; route: Route } } | { members_see_bodies: boolean };
 interface Change {
@@ -245,7 +247,7 @@ function RequestDrawer({ open, onClose, email, after }: { open: boolean; onClose
 
 // ------------------------------------------------------------------ one project
 
-type TabId = 'overview' | 'routes' | 'changes' | 'held' | 'activity' | 'people' | 'keys' | 'log';
+type TabId = 'overview' | 'routes' | 'changes' | 'held' | 'activity' | 'people' | 'access' | 'keys' | 'log';
 
 function ProjectPage({ id, tab, go, onSignedOut, email }: { id: string; tab: TabId; go: Go; onSignedOut: () => void; email: string | null }) {
   const { data: p, error, reload, at } = usePoll(() => api<Project>('GET', path(id)), [id], 15000, onSignedOut);
@@ -258,6 +260,7 @@ function ProjectPage({ id, tab, go, onSignedOut, email }: { id: string; tab: Tab
     { id: 'held', label: 'Held', show: true },
     { id: 'activity', label: 'Activity', show: true },
     { id: 'people', label: 'People', show: true },
+    { id: 'access', label: 'Access', show: true },
     { id: 'keys', label: 'Keys', show: has(p, 'owner', 'project_admin', 'company_admin') },
     { id: 'log', label: 'Log', show: has(p, 'owner', 'project_admin', 'company_admin') },
   ];
@@ -298,6 +301,7 @@ function ProjectPage({ id, tab, go, onSignedOut, email }: { id: string; tab: Tab
           {tab === 'held' && <Held p={p} onSignedOut={onSignedOut} />}
           {tab === 'activity' && <Activity p={p} onSignedOut={onSignedOut} />}
           {tab === 'people' && <People p={p} onSignedOut={onSignedOut} after={refresh} email={email} />}
+          {tab === 'access' && <Access p={p} onSignedOut={onSignedOut} />}
           {tab === 'keys' && <Keys p={p} onSignedOut={onSignedOut} />}
           {tab === 'log' && <Log p={p} onSignedOut={onSignedOut} />}
         </div>
@@ -418,7 +422,7 @@ function Routes({ p, onSignedOut, after, setTab }: { p: Project; onSignedOut: ()
                 <tr key={r.prefix} className="border-b border-line last:border-0">
                   <td className="mono px-5 py-3">{r.prefix}</td>
                   <td className="px-5 py-3">{r.methods.join(', ')}</td>
-                  <td className="px-5 py-3">{EFFECT[r.effect]}{r.response_untrusted ? ', outside content' : ''}</td>
+                  <td className="px-5 py-3">{EFFECT[r.effect]}{r.response_untrusted ? ', outside content' : ''}{tiers(r)}</td>
                   <td className="px-5 py-3"><Status tone={r.rule === 'allow' ? 'good' : r.rule === 'deny' ? 'bad' : 'warn'}>{RULE[r.rule]}</Status></td>
                   <td className="mono px-5 py-3 break-all">{r.upstream}{r.tls === false ? ' (no TLS)' : ''}</td>
                   <td className="px-5 py-3 text-right whitespace-nowrap">
@@ -520,6 +524,19 @@ function RouteDrawer({ p, edit, onClose, after }: { p: Project; edit: { route: R
           <input type="checkbox" checked={r.tls !== false} onChange={(e) => set('tls', e.target.checked)} />
           Connect with TLS
         </label>
+        <fieldset>
+          <legend className="mb-1.5 text-sm text-quiet">Agents inside SaaS platforms (Copilot Studio, Agentforce) may use it with</legend>
+          <div className="flex flex-wrap gap-2">
+            {(['dpop', 'bearer'] as const).map((t) => {
+              const on = (r.platform_tiers || []).includes(t);
+              return (
+                <button type="button" key={t} aria-pressed={on} onClick={() => set('platform_tiers', on ? (r.platform_tiers || []).filter((x) => x !== t) : [...(r.platform_tiers || []), t])} className={`rounded-full px-3.5 py-1.5 text-sm ring-1 ${on ? 'bg-lime text-coal ring-lime' : 'ring-line text-quiet'}`}>
+                  {t === 'dpop' ? 'Proof-of-possession tokens (DPoP)' : 'Plain bearer tokens (high risk)'}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
         <Field label="Note for the reviewer">
           <input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
         </Field>
@@ -532,10 +549,11 @@ function RouteDrawer({ p, edit, onClose, after }: { p: Project; edit: { route: R
 
 // ---- changes
 
+const tiers = (r: Route) => (r.platform_tiers?.length ? `, platform agents: ${r.platform_tiers.join(' and ')}` : '');
 function describe(part: Part): string {
-  if ('add' in part) return `Add ${part.add.prefix} (${EFFECT[part.add.effect]}, ${RULE[part.add.rule]}, ${part.add.upstream})`;
+  if ('add' in part) return `Add ${part.add.prefix} (${EFFECT[part.add.effect]}, ${RULE[part.add.rule]}, ${part.add.upstream}${tiers(part.add)})`;
   if ('remove' in part) return `Remove ${part.remove.prefix}`;
-  if ('replace' in part) return `Change ${part.replace.prefix} to ${part.replace.route.prefix} (${EFFECT[part.replace.route.effect]}, ${RULE[part.replace.route.rule]}, ${part.replace.route.upstream})`;
+  if ('replace' in part) return `Change ${part.replace.prefix} to ${part.replace.route.prefix} (${EFFECT[part.replace.route.effect]}, ${RULE[part.replace.route.rule]}, ${part.replace.route.upstream}${tiers(part.replace.route)})`;
   return part.members_see_bodies ? 'Show request bodies to members' : 'Hide request bodies from members';
 }
 
@@ -766,7 +784,7 @@ function People({ p, onSignedOut, after, email }: { p: Project; onSignedOut: () 
               {owner && !m.roles.includes('owner') && (
                 <span className="flex flex-wrap gap-1">
                   {'person' in m.principal && <ConfirmButton confirm="Make them the owner?" onConfirm={() => act.run(() => api('POST', path(p.id, '/owner'), { person: who(m) }))}>Make owner</ConfirmButton>}
-                  <ConfirmButton confirm="Remove from the project?" onConfirm={() => act.run(() => api('DELETE', path(p.id, `/members/${key(m)}`)))}>Remove</ConfirmButton>
+                  <ConfirmButton confirm="Remove from the project?" onConfirm={() => act.run(() => api('DELETE', path(p.id, `/members?principal=${encodeURIComponent(key(m))}`)))}>Remove</ConfirmButton>
                 </span>
               )}
             </li>
@@ -818,6 +836,89 @@ function People({ p, onSignedOut, after, email }: { p: Project; onSignedOut: () 
           </form>
         )}
       </Card>
+    </div>
+  );
+}
+
+// ---- access: who may get passes for which of the project's agents (grants in the identity service)
+
+interface Grant {
+  id: string;
+  email?: string;
+  group?: string;
+  issuer: string;
+  agent: string;
+  note?: string;
+  created: number;
+}
+
+function Access({ p, onSignedOut }: { p: Project; onSignedOut: () => void }) {
+  const { data, error, reload } = usePoll(() => api<{ grants: Grant[]; table: { seq: number; ok: boolean; error: string | null; at: number } }>('GET', path(p.id, '/grants')), [p.id], 0, onSignedOut);
+  const members = usePoll(() => api<{ members: Member[] }>('GET', path(p.id, '/members')), [p.id], 0, onSignedOut);
+  const act = useAct(reload);
+  const admin = has(p, 'project_admin', 'company_admin') && p.state === 'active';
+  const [f, setF] = useState({ who: '', agent: `${p.agent_prefix}*`, note: '' });
+  const people = (members.data?.members || []).map(key);
+  const add = (e: FormEvent) => {
+    e.preventDefault();
+    const [kind, ...rest] = f.who.split(':');
+    act.run(() => api('POST', path(p.id, '/grants'), { [kind]: rest.join(':'), agent: f.agent.trim(), note: f.note }));
+  };
+  if (error instanceof ApiError && error.status === 501) {
+    return <Empty title="Not connected to the identity service">The projects service has no <span className="mono">idsvc</span> setting, so grants for this project are managed in the identity service directly.</Empty>;
+  }
+  const label = (g: Grant) => g.email || `${g.group} (group)`;
+  return (
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.4fr_1fr]">
+      <Card>
+        <CardHead title="Who may use the project's agents" sub="The identity service gives a pass for one of these agents only to a member of this project, and only with a grant here." />
+        <Problem error={error} />
+        <ul className="divide-y divide-line">
+          {(data?.grants || []).map((g) => (
+            <li key={g.id} className="flex flex-wrap items-center gap-3 py-3">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{label(g)}</span>
+                <span className="mono block text-sm break-all text-quiet">{g.agent}</span>
+                {g.note && <span className="block text-sm text-quiet">{g.note}</span>}
+              </span>
+              {!people.includes(g.email ? `person:${g.email}` : `group:${g.group}`) && g.email && <Status tone="idle">Not in the project</Status>}
+              {admin && <ConfirmButton confirm="Stop their passes?" onConfirm={() => act.run(() => api('DELETE', path(p.id, `/grants/${g.id}`)))}>Remove</ConfirmButton>}
+            </li>
+          ))}
+          {data && !data.grants.length && <li className="py-3 text-sm text-quiet">Nobody yet: no one can get a pass for this project's agents.</li>}
+        </ul>
+        {data?.table && (
+          <p className="mt-4 text-sm text-quiet">
+            {data.table.ok ? `The identity service holds the current list of projects and people (number ${data.table.seq}).` : `The identity service has not taken the latest list of projects and people${data.table.error ? `: ${data.table.error}` : ''}.`}
+          </p>
+        )}
+      </Card>
+      {admin && (
+        <Card>
+          <CardHead title="Give access" sub="To a person or group already in the project" />
+          <form onSubmit={add} className="space-y-3">
+            <Field label="Who">
+              <select className={inputCls} required value={f.who} onChange={(e) => setF({ ...f, who: e.target.value })}>
+                <option value="">Choose a member</option>
+                {(members.data?.members || []).map((m) => (
+                  <option key={key(m)} value={key(m)}>
+                    {who(m)}
+                    {'group' in m.principal ? ' (group)' : ''}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Agents" hint={`One agent, or ${p.agent_prefix}* for all of them, or a narrower path ending in /*.`}>
+              <input className={`${inputCls} mono`} required value={f.agent} onChange={(e) => setF({ ...f, agent: e.target.value })} />
+            </Field>
+            <Field label="Why">
+              <input className={inputCls} value={f.note} maxLength={200} onChange={(e) => setF({ ...f, note: e.target.value })} />
+            </Field>
+            {act.error && <p className="text-sm text-deny">{act.error}</p>}
+            <Button kind="go" type="submit" disabled={act.busy || !f.who}>Give access</Button>
+          </form>
+        </Card>
+      )}
     </div>
   );
 }

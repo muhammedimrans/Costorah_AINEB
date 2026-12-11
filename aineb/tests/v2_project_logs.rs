@@ -27,7 +27,7 @@ fn svc_call(addr: SocketAddr, path: &str, who: &str) -> (u16, Value) {
     (out.split(' ').nth(1).unwrap().parse().unwrap(), serde_json::from_str(out.split_once("\r\n\r\n").map(|x| x.1).unwrap_or("")).unwrap_or(Value::Null))
 }
 fn pr(prefix: &str, effect: Effect, rule: Decision, up: &str) -> ProjectRoute {
-    ProjectRoute { prefix: prefix.into(), methods: vec!["GET".into(), "POST".into()], effect, upstream: up.into(), rule, response_untrusted: false, waf: WafMode::Off, rate_per_agent: 1000, tls: false }
+    ProjectRoute { platform_tiers: vec![], prefix: prefix.into(), methods: vec!["GET".into(), "POST".into()], effect, upstream: up.into(), rule, response_untrusted: false, waf: WafMode::Off, rate_per_agent: 1000, tls: false }
 }
 fn parse(v: &Value) -> (Vec<Record>, Vec<SignedCheckpoint>, VerifyingKey) {
     let recs: Vec<Record> = serde_json::from_value(v["records"].clone()).unwrap();

@@ -131,6 +131,32 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   check('the owner adds an approver', true);
   await shot(p, '08-people');
 
+  // 6b. Access (M4): give a member access to the project's agents; it lands in the identity service as a project grant
+  await p.goto(B + '/#/projects?p=finance&tab=access');
+  await p.getByText('Nobody yet', { exact: false }).waitFor();
+  await p.getByLabel('Who').selectOption('person:dana@acme.test');
+  await p.getByLabel(/^Agents/).fill('spiffe://acme/agent/finance/*');
+  await p.getByLabel('Why').fill('dana approves and runs finance agents');
+  await p.getByRole('button', { name: 'Give access', exact: true }).click();
+  await p.getByText('dana approves and runs finance agents').waitFor();
+  const idsTok = require('fs').readFileSync(`${L}/ids/admin_token.txt`, 'utf8').trim();
+  const ids = await (await fetch('http://127.0.0.1:17441/v1/grants', { headers: { authorization: `Bearer ${idsTok}` } })).json();
+  const inIds = ids.grants.some((g) => g.project === 'finance' && g.email === 'dana@acme.test' && g.agent === 'spiffe://acme/agent/finance/*');
+  check('a project admin gives a member access; it is a project grant in the identity service', inIds);
+  await p.getByLabel(/^Agents/).fill('spiffe://acme/agent/*');
+  await p.getByRole('button', { name: 'Give access', exact: true }).click();
+  await p.getByText(/agent: one agent/).waitFor();
+  check('access wider than the project is refused, with the reason shown', true);
+  const table = await (await fetch('http://127.0.0.1:17441/v1/projects/table', { headers: { authorization: `Bearer ${idsTok}` } })).json();
+  check('the identity service holds the signed list of projects and people', table.projects?.some((x) => x.id === 'finance' && x.members === 3), JSON.stringify(table.projects));
+  await shot(p, '08b-access');
+  await s.goto(B + '/#/projects?p=finance&tab=access');
+  await s.getByText('dana approves and runs finance agents').waitFor();
+  await s.getByRole('button', { name: 'Remove' }).click();
+  await s.getByRole('button', { name: 'Yes', exact: true }).click();
+  await s.getByText('Nobody yet', { exact: false }).waitFor();
+  check('the other project admin removes it', true);
+
   // 7. Keys: a read+propose key, shown once
   await p.goto(B + '/#/projects?p=finance&tab=keys');
   await p.getByLabel('Label').fill('ci');

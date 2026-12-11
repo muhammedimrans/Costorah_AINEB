@@ -1,0 +1,133 @@
+{
+  "suite": "v2 M4: passes only inside a person's projects (signed project table in the identity service)",
+  "total": 18,
+  "passed": 18,
+  "checks": [
+    {
+      "group": "table",
+      "id": "T1",
+      "label": "aineb-projects pushes the signed table at start; an agent in no project is refused, even with an older grant",
+      "pass": true,
+      "observed": "(true, 403, \"the agent belongs to no project\", 403, \"the agent belongs to no project\")"
+    },
+    {
+      "group": "table",
+      "id": "T2",
+      "label": "projects and their people reach the identity service within seconds",
+      "pass": true,
+      "observed": "Object {\"seq\": Number(8), \"projects\": Array [Object {\"id\": String(\"finance\"), \"agent_prefix\": String(\"spiffe://acme/agent/finance/\"), \"active\": Bool(true), \"members\": Number(3)}, Object {\"id\": String(\"support\"), \"agent_prefix\": String(\"spiffe://acme/agent/support/\"), \"active\": Bool(true), \"members\": Number(1)}], \"require\": Bool(true)}"
+    },
+    {
+      "group": "grants",
+      "id": "G1",
+      "label": "a project admin grants a member the project's agents; the member gets a pass",
+      "pass": true,
+      "observed": "(201, Object {\"grant\": Object {\"id\": String(\"g-7c0832ccb795\"), \"issuer\": String(\"*\"), \"email\": String(\"priya@acme.com\"), \"project\": String(\"finance\"), \"agent\": String(\"spiffe://acme/agent/finance/*\"), \"tenant\": String(\"acme\"), \"policy_class\": Number(2), \"net_class\": Number(0), \"risk\": Number(0), \"note\": String(\"priya runs finance agents\"), \"source\": String(\"managed\"), \"created\": Number(1797019333), \"created_by\": String(\"admin\")}}, 200, \"\")"
+    },
+    {
+      "group": "grants",
+      "id": "G2",
+      "label": "refused: another project's agent, a pattern wider than the project, a non-member, a member (not an admin), another project's owner (404)",
+      "pass": true,
+      "observed": "(400, 400, 400, 403, 404)"
+    },
+    {
+      "group": "isolation",
+      "id": "I1",
+      "label": "priya holds a grant for support's agents but is not in support: refused",
+      "pass": true,
+      "observed": "(201, 403, \"the person is not a member of the agent's project\")"
+    },
+    {
+      "group": "isolation",
+      "id": "I2",
+      "label": "even with the identity service's admin token, a project grant must name a member and stay inside the prefix",
+      "pass": true,
+      "observed": "(\"the person or group is not a member of the project\", \"agent spiffe://acme/agent/support/helper is outside the project's agent prefix spiffe://acme/agent/finance/\", \"a project grant names an e-mail address or a group (membership is checked by those)\")"
+    },
+    {
+      "group": "isolation",
+      "id": "I3",
+      "label": "a company-wide grant for an outsider adds no one to a project: eve is refused",
+      "pass": true,
+      "observed": "(403, \"the person is not a member of the agent's project\")"
+    },
+    {
+      "group": "isolation",
+      "id": "I4",
+      "label": "an e-mail address the token does not mark verified does not count",
+      "pass": true,
+      "observed": "(403, \"the person is not a member of the agent's project\", 403)"
+    },
+    {
+      "group": "isolation",
+      "id": "I5",
+      "label": "a table signed with another key is refused; an older table is refused",
+      "pass": true,
+      "observed": "(400, 409)"
+    },
+    {
+      "group": "groups",
+      "id": "R1",
+      "label": "a group of the project gets a group grant; only for the agent granted; groups overage fails closed",
+      "pass": true,
+      "observed": "(201, Object {\"grant\": Object {\"id\": String(\"g-57413737088b\"), \"issuer\": String(\"entra\"), \"group\": String(\"fin-team\"), \"project\": String(\"finance\"), \"agent\": String(\"spiffe://acme/agent/finance/reporter\"), \"tenant\": String(\"acme\"), \"policy_class\": Number(0), \"net_class\": Number(0), \"risk\": Number(0), \"source\": String(\"managed\"), \"created\": Number(1797019333), \"created_by\": String(\"admin\")}}, 200, \"\", 403, 403, \"the person is not a member of the agent's project\")"
+    },
+    {
+      "group": "groups",
+      "id": "R2",
+      "label": "removing the group from the project stops its passes within seconds (the grant itself stays, inert)",
+      "pass": true,
+      "observed": "(200, true)"
+    },
+    {
+      "group": "manage",
+      "id": "M1",
+      "label": "a member sees the project's grants only (not company-wide ones); other projects: 404",
+      "pass": true,
+      "observed": "(200, Some(2), 404)"
+    },
+    {
+      "group": "manage",
+      "id": "M2",
+      "label": "a restarted identity service keeps the table (verified again at start) and the grants",
+      "pass": true,
+      "observed": "(200, Number(11), Number(11))"
+    },
+    {
+      "group": "manage",
+      "id": "M3",
+      "label": "removing the grant ends priya's passes; another project cannot remove it",
+      "pass": true,
+      "observed": "(404, 200, 403, \"no grant for this human and agent\")"
+    },
+    {
+      "group": "manage",
+      "id": "M4",
+      "label": "archiving a project stops every pass for its agents",
+      "pass": true,
+      "observed": "(200, true)"
+    },
+    {
+      "group": "manage",
+      "id": "M5",
+      "label": "the projects log records who added and removed grants",
+      "pass": true,
+      "observed": "(true, true)"
+    },
+    {
+      "group": "startup",
+      "id": "S1",
+      "label": "a table file that does not verify stops the start; projects need the admin API",
+      "pass": true,
+      "observed": "(\"/tmp/aineb-p15-26381-v2-grants/table.json: the signature does not verify with the project release key; refusing to start\", \"projects needs management.admin_listen (aineb-projects pushes the project table there)\")"
+    },
+    {
+      "group": "startup",
+      "id": "S2",
+      "label": "no table yet: projects required fails closed (503); require off works as before; an agent in no project then uses its older grant",
+      "pass": true,
+      "observed": "(503, \"the project table has not been received yet\", 200, \"\", true, 200)"
+    }
+  ]
+}

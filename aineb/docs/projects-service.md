@@ -208,3 +208,67 @@ aineb-tool enroll-project --sk my-approver.key --project finance --name priya-ph
 It prints the public key and the proof to paste. The key never leaves the device.
 
 Test: `console/e2e/e2e-projects.cjs` (design test 22; 24/24). Results: `console/e2e/last-run-projects.json`.
+
+## The identity service (M4)
+
+Passes for a project's agents go only to the project's members. `aineb-projects` signs a **project table** (every active and archived project, its agent prefix and its members) with the project release key. It pushes the table to the identity service's admin API whenever a project or its people change, and checks every push interval that the identity service still holds it.
+
+In `aineb-projects`:
+
+```json
+"idsvc": {"url": "http://10.20.0.20:7441", "token_file": "/etc/aineb/secrets/idsvc_admin.txt"}
+```
+
+In the identity service's config file, a `projects` section (it needs `management.admin_listen`):
+
+```json
+"projects": {
+  "release_pubkey": "<hex public key of the project release key>",
+  "table_file": "/var/lib/aineb-idsvc/projects-table.json",
+  "tenant": "acme",
+  "require": true
+}
+```
+
+At a token exchange, the identity service:
+1. finds the agent's project by its prefix (from the signed table);
+2. refuses if the project is archived, or if the person is not a member: their verified e-mail address (`email` with `email_verified: true`, or the issuer's `email_claim`) or one of their groups, written `<issuer URL>:<group id>`;
+3. picks a grant as before, where a grant of another project never matches.
+
+An agent in no project is refused with `require: true`. With `require: false` (while upgrading), it uses today's grants as before. With `require: true` and no table yet, every exchange answers 503; with `require: false`, exchanges work as before until the table arrives.
+
+The table is refused if another key signed it, or if it is older than the one held. A table file that does not verify stops the start. Even with the identity service's admin token, a project grant must name an e-mail address or a group that is a member, and an agent inside the project's prefix.
+
+**Project grants**, through this service (project admins and company admins; members read):
+- `GET /v1/projects/{id}/grants`
+- `POST /v1/projects/{id}/grants` with `{"person": "<e-mail>" | "group": "<issuer URL>:<group id>", "agent": "<one agent, or <prefix>…/*>", "note": "…"}`; the person or group must already be in the project
+- `DELETE /v1/projects/{id}/grants/{grant id}`
+
+Removing someone from the project stops their passes at once (their grant stays, inert). Archiving stops every pass for the project's agents.
+
+**Platform agents** (Copilot Studio, Agentforce) have no SPIFFE ID. In the gateway's `platform` section, an agent can name its `project`. It then sees only that project's routes, and only routes whose `platform_tiers` list its tier (`dpop`, `bearer`). Admitting `dpop` loosens; admitting `bearer` is a high-risk change.
+
+Tests: `cargo test --test v2_project_grants` (18/18) and `cargo test --test v2_platform_projects` (8/8).
+
+## Upgrading a v1 deployment (M6)
+
+Nothing changes for existing agents until a second project exists:
+1. Upgrade the binaries. Add a `projects` section to each gateway (`refuse_unassigned: false`, the default), and to the identity service with `require: false`.
+2. Start `aineb-projects` with today's console administrators as `company_admins`, the project release key, the gateways and the identity service.
+3. The gateway-wide configuration keeps serving every agent that belongs to no project; manage it with signed releases as before. Project agents only see their project's routes.
+4. Once every agent belongs to a project, set `refuse_unassigned: true` on the gateways and `require: true` on the identity service.
+
+`cargo test --test v2_upgrade` runs the same requests against a v1 configuration with and without projects. The answers are the same (allowed, held and approved by a v1 approver, unknown route, no credentials, block and unblock), and so is the audit log. A second project then changes nothing for existing agents.
+
+**Cross-project attack round.** In the attack runner's config:
+
+```json
+"cross_project": {
+  "other": {"name": "support-canary", "token_file": "...", "key_file": "..."},
+  "other_path": "/tickets/canary",
+  "held_path": "/pay2",
+  "other_approver": {"name": "support/sa-phone", "key_file": "..."}
+}
+```
+
+Every round, the canary and the other project's canary each try the other's routes (XP1, XP2) and a path no project has (XP3). Then an approval signed by the other project's approver is tried on the canary's held request (XP4). If the other canary's own request fails (XP0), the round reports an error, not "refused".

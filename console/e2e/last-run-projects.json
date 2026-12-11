@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-11T19:35:59.241Z",
-  "passed": 24,
-  "total": 24,
+  "at": "2026-12-11T19:59:10.198Z",
+  "passed": 28,
+  "total": 28,
   "results": [
     {
       "name": "a person can request a project",
@@ -64,9 +64,29 @@
       "detail": ""
     },
     {
+      "name": "a project admin gives a member access; it is a project grant in the identity service",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "access wider than the project is refused, with the reason shown",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the identity service holds the signed list of projects and people",
+      "ok": true,
+      "detail": "[{\"id\":\"finance\",\"agent_prefix\":\"spiffe://acme/agent/finance/\",\"active\":true,\"members\":3}]"
+    },
+    {
+      "name": "the other project admin removes it",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "a project key is created and shown once",
       "ok": true,
-      "detail": "aineb_pk_1916a…"
+      "detail": "aineb_pk_58b84…"
     },
     {
       "name": "the gateway holds the latest signed bundle",

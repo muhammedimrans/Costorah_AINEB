@@ -1660,7 +1660,8 @@ impl St {
         // v2: the agent's project, from the agent ID the identity service signed (prefixes never overlap). Its
         // agents only ever see its own routes; agents in no project use the gateway's own routes, or are refused.
         let proj = match &self.projects {
-            Some(pg) => match pg.for_agent(&id.agent) {
+            // platform (SaaS) agents have no SPIFFE ID: their configured project
+            Some(pg) => match pg.for_agent(&id.agent).or_else(|| id.kind.starts_with("platform-").then(|| self.platform.as_ref().and_then(|p| p.project_of(&id.agent))).flatten().and_then(|pid| pg.get(&pid))) {
                 Some(b) => Some(b),
                 None if pg.refuse_unassigned => {
                     self.audit_unauth(peer, req.target.as_bytes(), "deny:NoProject");
@@ -1842,7 +1843,12 @@ impl St {
         };
         ev(|e| e.route = route.prefix.clone());
         let mut effect = parse_effect(&route.effect).unwrap();
-        let pol = if proj.is_some() { RoutePolicy::default() } else { live.policies.get(&route.prefix).cloned().unwrap_or_default() };
+        // a project route has no gateway policy of its own; it admits platform agents only on the tiers it lists
+        let pol = match proj_route {
+            Some(r) => RoutePolicy { allow_tiers: r.platform_tiers.clone(), ..RoutePolicy::default() },
+            None if proj.is_some() => RoutePolicy::default(),
+            None => live.policies.get(&route.prefix).cloned().unwrap_or_default(),
+        };
         let audit = |action: &str, what: String| {
             self.engine.audit.lock().unwrap().append(now, &hex(&sess[..4]), action, &what, req.target.as_bytes());
         };

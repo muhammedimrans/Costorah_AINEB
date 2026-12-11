@@ -47,8 +47,10 @@ pub enum Action {
     ViewProject,
     SeeBodies,
     ExportAudit,
+    /// M4: which people may get passes for which of the project's agents (identity-service grants)
+    ManageGrants,
 }
-pub const ACTIONS: [Action; 20] = [
+pub const ACTIONS: [Action; 21] = [
     Action::ReviewProject,
     Action::RequestArchive,
     Action::ArchiveProject,
@@ -69,6 +71,7 @@ pub const ACTIONS: [Action; 20] = [
     Action::ViewProject,
     Action::SeeBodies,
     Action::ExportAudit,
+    Action::ManageGrants,
 ];
 
 /// The permission matrix for one role. `members_see_bodies` is the project's setting (off by default).
@@ -80,7 +83,7 @@ pub fn role_allows(role: Role, action: Action, members_see_bodies: bool) -> bool
         ReviewProject | ArchiveProject | ApproveHighRisk | RevokeEverywhere => role == CompanyAdmin,
         RequestArchive | ManagePeople | ManageAdmins | TransferOwner => matches!(role, CompanyAdmin | Owner),
         ProposeChange => role == ProjectAdmin,
-        ApplyTightening | ApproveLoosening | Enforce | Rollback => matches!(role, CompanyAdmin | ProjectAdmin),
+        ApplyTightening | ApproveLoosening | Enforce | Rollback | ManageGrants => matches!(role, CompanyAdmin | ProjectAdmin),
         ApproveHeldAction => role == Approver,
         DenyHeldAction => matches!(role, CompanyAdmin | Owner | ProjectAdmin | Approver),
         BlockInProject | CreateKey | ExportAudit => matches!(role, CompanyAdmin | Owner | ProjectAdmin),
@@ -138,6 +141,10 @@ pub struct ProjectRoute {
     /// connect to the upstream with TLS (default). Plain HTTP is for upstreams on a network you control.
     #[serde(default = "yes")]
     pub tls: bool,
+    /// v2 (M4): SaaS-platform agents of the project may use this route on these tiers ("dpop", "bearer"). Empty: only
+    /// agents with AINEB passes. Adding a tier loosens; adding "bearer" (a token that can be replayed) is high risk.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub platform_tiers: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -154,11 +161,14 @@ pub fn route_risk(old: Option<&ProjectRoute>, new: Option<&ProjectRoute>, privat
     match (old, new) {
         (_, None) => Risk::Tightens, // removing a route closes it
         (_, Some(n)) if private_upstream || matches!(n.effect, Effect::Money | Effect::WriteIrreversible) => Risk::High,
+        // a bearer-tier platform token can be replayed by whoever copies it: admitting it is high risk
+        (o, Some(n)) if n.platform_tiers.iter().any(|t| t == "bearer") && !o.is_some_and(|o| o.platform_tiers.iter().any(|t| t == "bearer")) => Risk::High,
         (None, Some(_)) => Risk::Loosens, // opening something new
         (Some(o), Some(n)) => {
             if !same_upstream(&o.upstream, &n.upstream) || o.effect != n.effect || (o.tls && !n.tls) {
                 Risk::High
-            } else if n.rule < o.rule
+            } else if n.platform_tiers.iter().any(|t| !o.platform_tiers.contains(t))
+                || n.rule < o.rule
                 || n.waf < o.waf
                 || n.rate_per_agent > o.rate_per_agent
                 || n.methods.iter().any(|m| !o.methods.contains(m))
@@ -295,6 +305,9 @@ pub fn valid_route(r: &ProjectRoute) -> Result<(), String> {
     }
     if p.split('/').any(|s| s == "." || s == "..") || p.contains("//") {
         return Err("prefix: no '.', '..' or empty segments".into());
+    }
+    if r.platform_tiers.len() > 2 || r.platform_tiers.iter().any(|t| t != "dpop" && t != "bearer") || (r.platform_tiers.len() == 2 && r.platform_tiers[0] == r.platform_tiers[1]) {
+        return Err("platform_tiers: dpop and/or bearer".into());
     }
     if r.methods.is_empty() || r.methods.iter().any(|m| !METHODS.contains(&m.as_str())) {
         return Err(format!("methods: one or more of {}", METHODS.join(", ")));
@@ -599,12 +612,103 @@ pub fn connect_allowed(addr: IpAddr, base: &Baseline) -> bool {
     !is_internal_ip(addr) || base.allow_private_upstreams.iter().any(|c| cidr_contains(c, addr))
 }
 
+// ------------------------------------------------------------------ M4: the project table for the identity service
+
+/// One project as the identity service needs it: which agents are its own, whether it is active, and who is in it.
+/// Members are written as aineb-projects keys them: `person:<verified e-mail>` or `group:<issuer>:<group id>`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct TableProject {
+    pub id: String,
+    pub agent_prefix: String,
+    pub active: bool,
+    pub members: Vec<String>,
+}
+
+/// Every project, signed with the project release key. The identity service issues a pass for a project's agent only
+/// to a member of that project, so a stolen identity-service admin token cannot hand one project's agents to an
+/// outsider: membership comes only from this signed table.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectTable {
+    pub v: u32,
+    /// only ever grows; an older table is refused
+    pub seq: u64,
+    pub issued_at: u64,
+    pub projects: Vec<TableProject>,
+}
+
+pub const TABLE_DOMAIN: &[u8] = b"aineb-project-table-v1\0";
+
+pub fn sign_table(sk: &ed25519_dalek::SigningKey, t: &ProjectTable) -> SignedBundle {
+    use ed25519_dalek::Signer;
+    let text = serde_json::to_string(t).expect("encode");
+    let sig = sk.sign(&[TABLE_DOMAIN, text.as_bytes()].concat());
+    SignedBundle { bundle: text, sig: sig.to_bytes().iter().map(|x| format!("{x:02x}")).collect() }
+}
+
+/// Check the signature (a project bundle's signature does not verify here: another domain), then the table's shape.
+pub fn open_table(vk: &ed25519_dalek::VerifyingKey, s: &SignedBundle) -> Result<ProjectTable, String> {
+    if s.bundle.len() > 8 << 20 {
+        return Err("the table is larger than 8 MiB".into());
+    }
+    let sig = unhex64(&s.sig).ok_or("sig: 128 hex characters")?;
+    vk.verify_strict(&[TABLE_DOMAIN, s.bundle.as_bytes()].concat(), &ed25519_dalek::Signature::from_bytes(&sig)).map_err(|_| "the signature does not verify with the project release key".to_string())?;
+    let t: ProjectTable = serde_json::from_str(&s.bundle).map_err(|e| format!("table: {e}"))?;
+    if t.v != 1 {
+        return Err(format!("table version {} is not supported", t.v));
+    }
+    if t.projects.len() > 10_000 {
+        return Err("at most 10000 projects".into());
+    }
+    for (i, p) in t.projects.iter().enumerate() {
+        if !valid_project_id(&p.id) {
+            return Err(format!("project {}: not a valid project id", p.id));
+        }
+        valid_agent_prefix(&p.agent_prefix).map_err(|e| format!("project {}: agent_prefix: {e}", p.id))?;
+        if t.projects[..i].iter().any(|q| q.id == p.id || prefixes_overlap(&q.agent_prefix, &p.agent_prefix)) {
+            return Err(format!("project {}: its id or agent prefix clashes with another project", p.id));
+        }
+        if p.members.len() > 10_000 || p.members.iter().any(|m| !(m.starts_with("person:") || m.starts_with("group:")) || m.len() > 320) {
+            return Err(format!("project {}: members are person:<e-mail> or group:<issuer>:<id>", p.id));
+        }
+    }
+    Ok(t)
+}
+
+impl ProjectTable {
+    /// The project whose agent prefix holds this agent (prefixes never overlap, so at most one).
+    pub fn for_agent(&self, agent: &str) -> Option<&TableProject> {
+        self.projects.iter().find(|p| agent.len() > p.agent_prefix.len() && agent.starts_with(&p.agent_prefix))
+    }
+    pub fn get(&self, id: &str) -> Option<&TableProject> {
+        self.projects.iter().find(|p| p.id == id)
+    }
+}
+
+impl TableProject {
+    /// Is this person in the project? `email`: their verified address, if the token proves one. `groups`: their
+    /// groups from the verified token, each written `<issuer>:<group id>` (the issuer's URL, as the console sends it).
+    pub fn has_member(&self, email: Option<&str>, groups: &[String]) -> bool {
+        self.members.iter().any(|m| match (m.strip_prefix("person:"), m.strip_prefix("group:")) {
+            (Some(p), _) => email.is_some_and(|e| e.eq_ignore_ascii_case(p)),
+            (_, Some(g)) => groups.iter().any(|x| x == g),
+            _ => false,
+        })
+    }
+}
+
+/// Is an identity-service grant pattern (an agent, or `<path>/*`) inside a project's agent prefix?
+pub fn grant_in_prefix(pattern: &str, prefix: &str) -> bool {
+    pattern.len() > prefix.len() && pattern.starts_with(prefix) && !pattern[prefix.len()..].starts_with('/')
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn route(prefix: &str, effect: Effect, rule: Decision) -> ProjectRoute {
-        ProjectRoute { prefix: prefix.into(), methods: vec!["GET".into()], effect, upstream: "api.example.com:443".into(), rule, response_untrusted: false, waf: WafMode::Monitor, rate_per_agent: 50, tls: true }
+        ProjectRoute { platform_tiers: vec![], prefix: prefix.into(), methods: vec!["GET".into()], effect, upstream: "api.example.com:443".into(), rule, response_untrusted: false, waf: WafMode::Monitor, rate_per_agent: 50, tls: true }
     }
 
     // Test 1: the permission matrix, written out independently from docs/design/v2-projects.md section 3.
@@ -612,7 +716,7 @@ mod tests {
     #[test]
     fn permission_matrix_matches_the_design() {
         use Action::*;
-        let t = [(ReviewProject, "x...."), (RequestArchive, "xx..."), (ArchiveProject, "x...."), (ManagePeople, "xx..."), (ManageAdmins, "xx..."), (TransferOwner, "xx..."), (ProposeChange, "..x.."), (ApplyTightening, "x.x.."), (ApproveLoosening, "x.x.."), (ApproveHighRisk, "x...."), (Enforce, "x.x.."), (Rollback, "x.x.."), (ApproveHeldAction, "...x."), (DenyHeldAction, "xxxx."), (BlockInProject, "xxx.."), (RevokeEverywhere, "x...."), (CreateKey, "xxx.."), (ViewProject, "xxxxx"), (SeeBodies, "xxxx."), (ExportAudit, "xxx..")];
+        let t = [(ReviewProject, "x...."), (RequestArchive, "xx..."), (ArchiveProject, "x...."), (ManagePeople, "xx..."), (ManageAdmins, "xx..."), (TransferOwner, "xx..."), (ProposeChange, "..x.."), (ApplyTightening, "x.x.."), (ApproveLoosening, "x.x.."), (ApproveHighRisk, "x...."), (Enforce, "x.x.."), (Rollback, "x.x.."), (ApproveHeldAction, "...x."), (DenyHeldAction, "xxxx."), (BlockInProject, "xxx.."), (RevokeEverywhere, "x...."), (CreateKey, "xxx.."), (ViewProject, "xxxxx"), (SeeBodies, "xxxx."), (ExportAudit, "xxx.."), (ManageGrants, "x.x..")];
         assert_eq!(t.len(), ACTIONS.len(), "every action is in the table");
         for (a, row) in t {
             for (i, r) in ROLES.iter().enumerate() {
@@ -636,6 +740,19 @@ mod tests {
     #[test]
     fn route_risk_classifies_every_field() {
         let o = route("/files", Effect::Read, Decision::NeedsApproval);
+        // M4: platform tiers: dpop loosens, bearer is high risk, taking a tier away tightens; only known tiers
+        let mut t = o.clone();
+        t.platform_tiers = vec!["dpop".into()];
+        assert_eq!(route_risk(Some(&o), Some(&t), false), Risk::Loosens);
+        assert_eq!(route_risk(Some(&t), Some(&o), false), Risk::Tightens);
+        let mut tb = t.clone();
+        tb.platform_tiers.push("bearer".into());
+        assert_eq!(route_risk(Some(&t), Some(&tb), false), Risk::High);
+        assert_eq!(route_risk(None, Some(&tb), false), Risk::High);
+        assert_eq!(route_risk(None, Some(&t), false), Risk::Loosens);
+        assert!(valid_route(&tb).is_ok());
+        tb.platform_tiers = vec!["magic".into()];
+        assert!(valid_route(&tb).is_err());
         let mut n = o.clone();
         assert_eq!(route_risk(Some(&o), Some(&n), false), Risk::Tightens);
         n.rule = Decision::Deny;
@@ -785,5 +902,34 @@ mod tests {
         assert!(connect_allowed("127.0.0.1".parse().unwrap(), &base));
         assert!(!connect_allowed("169.254.169.254".parse().unwrap(), &base));
         assert!(connect_allowed("93.184.216.34".parse().unwrap(), &Baseline::default()));
+    }
+    // M4: the project table: signed for its own purpose, no overlaps, membership by verified e-mail or group
+    #[test]
+    fn project_table() {
+        let sk = ed25519_dalek::SigningKey::from_bytes(&[9u8; 32]);
+        let tp = |id: &str, pre: &str, m: &[&str]| TableProject { id: id.into(), agent_prefix: pre.into(), active: true, members: m.iter().map(|x| x.to_string()).collect() };
+        let t = ProjectTable { v: 1, seq: 3, issued_at: 1, projects: vec![tp("finance", "spiffe://acme/agent/finance/", &["person:priya@acme.com", "group:https://idp.example:fin-team"]), tp("support", "spiffe://acme/agent/support/", &["person:sam@acme.com"])] };
+        let s = sign_table(&sk, &t);
+        let o = open_table(&sk.verifying_key(), &s).unwrap();
+        assert_eq!(o, t);
+        // a project bundle's signature is for another purpose and does not verify as a table
+        let as_bundle = { use ed25519_dalek::Signer; sk.sign(&[BUNDLE_DOMAIN, s.bundle.as_bytes()].concat()) };
+        assert!(open_table(&sk.verifying_key(), &SignedBundle { bundle: s.bundle.clone(), sig: as_bundle.to_bytes().iter().map(|x| format!("{x:02x}")).collect() }).is_err());
+        let other = ed25519_dalek::SigningKey::from_bytes(&[8u8; 32]);
+        assert!(open_table(&other.verifying_key(), &s).is_err());
+        let overlap = ProjectTable { projects: vec![tp("aaa", "spiffe://acme/agent/", &[]), tp("bbb", "spiffe://acme/agent/b/", &[])], ..t.clone() };
+        assert!(open_table(&sk.verifying_key(), &sign_table(&sk, &overlap)).unwrap_err().contains("clashes"));
+        let f = o.for_agent("spiffe://acme/agent/finance/invoice-bot").unwrap();
+        assert_eq!(f.id, "finance");
+        assert!(o.for_agent("spiffe://acme/agent/finance").is_none() && o.for_agent("spiffe://acme/agent/financex/a").is_none());
+        assert!(f.has_member(Some("Priya@acme.com"), &[]));
+        assert!(f.has_member(None, &["https://idp.example:fin-team".into()]));
+        assert!(!f.has_member(Some("sam@acme.com"), &["fin-team".into()]), "a bare group id is not the issuer's group");
+        assert!(!f.has_member(None, &[]));
+        assert!(grant_in_prefix("spiffe://acme/agent/finance/*", "spiffe://acme/agent/finance/"));
+        assert!(grant_in_prefix("spiffe://acme/agent/finance/invoice-bot", "spiffe://acme/agent/finance/"));
+        assert!(!grant_in_prefix("spiffe://acme/agent/*", "spiffe://acme/agent/finance/"));
+        assert!(!grant_in_prefix("spiffe://acme/agent/finance/", "spiffe://acme/agent/finance/"));
+        assert!(!grant_in_prefix("spiffe://acme/agent/support/x", "spiffe://acme/agent/finance/"));
     }
 }

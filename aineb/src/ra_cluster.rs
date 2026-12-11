@@ -985,6 +985,7 @@ impl Inner {
     // ---------------------------------------------------------------- gateways
     fn serve_gw(&self, mut s: TcpStream) {
         let _ = s.set_nodelay(true);
+        crate::revocation::keepalive(&s);
         let Ok(Msg::Hello { id, last_epoch }) = read_frame::<Msg>(&mut s) else { return };
         let Ok(w) = s.try_clone() else { return };
         let serial = self.gw_serial.fetch_add(1, SeqCst);

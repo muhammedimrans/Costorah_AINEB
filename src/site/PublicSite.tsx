@@ -8,6 +8,7 @@ import { HowItWorks } from './pages/HowItWorks';
 import { FollowRequest } from './pages/FollowRequest';
 import { Deploy } from './pages/Deploy';
 import { Docs } from './pages/Docs';
+import { Login } from './pages/Login';
 
 const ROUTES: Record<string, { title: string; page: React.FC }> = {
   '/': { title: 'Costorah: know every AI agent at work, stop any of them in one click', page: Home },
@@ -15,6 +16,7 @@ const ROUTES: Record<string, { title: string; page: React.FC }> = {
   '/follow-a-request': { title: 'Follow a request · Costorah', page: FollowRequest },
   '/deploy': { title: 'Deploy · Costorah', page: Deploy },
   '/docs': { title: 'Docs · Costorah', page: Docs },
+  '/login': { title: 'Log in · Costorah', page: Login },
 };
 
 const NotFound: React.FC = () => (

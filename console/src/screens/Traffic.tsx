@@ -203,7 +203,7 @@ export default function Traffic({ me, onSignedOut, feed, go }: { me: Me; onSigne
           <Chips label="Gateway" items={[{ id: 'all', label: 'All gateways' }, ...me.gateways.map((g) => ({ id: g, label: g }))]} value={gwSel} onChange={setGwSel} />
         </div>
       )}
-      <section className="stagger mb-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <section className="stagger mb-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <Card tone="dark">
           <div className="flex items-start justify-between">
             <p className="text-snow/60">Inbound, from agents</p>
@@ -254,7 +254,7 @@ export default function Traffic({ me, onSignedOut, feed, go }: { me: Me; onSigne
           </p>
         </Card>
       </section>
-      <div className="stagger mb-4 grid gap-4 xl:grid-cols-3">
+      <div className="stagger mb-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
         <History feed={feed} now={now} gwSel={gwSel} />
         <Card>
           <CardHead title="Time to answer" sub={me.gateways.length > 1 && gwSel === 'all' ? `${sel[0]?.gw ?? ''}; pick a gateway to see another` : 'From request read to answer written'} />

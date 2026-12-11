@@ -253,7 +253,7 @@ export default function Hosts({ me, onSignedOut }: { me: Me; onSignedOut: () => 
             <span className="text-paper">{s.host}</span>: {s.counts.agents} agent{s.counts.agents === 1 ? '' : 's'} among {s.processes} processes, scanned {ago(s.scanned_at / 1000, now)}
             {health.data?.interval_secs ? `, every ${health.data.interval_secs} s` : ''}.
           </p>
-          <div className="stagger mb-8 grid gap-4 md:grid-cols-3">
+          <div className="stagger mb-8 grid grid-cols-1 gap-4 md:grid-cols-3">
             <Card tone="dark">
               <div className="flex items-start justify-between">
                 <p className="text-snow/60">Not confined</p>
@@ -354,7 +354,7 @@ export default function Hosts({ me, onSignedOut }: { me: Me; onSignedOut: () => 
         <section className="max-w-[80ch]">
           <h2 className="font-display text-2xl font-medium">Confine agent pods in Kubernetes</h2>
           <p className="mt-1 text-sm text-quiet">aineb-run confines an agent it starts. For agents in pods, a Tetragon policy enforces in the kernel: writes only under the allowed folders, no reading secrets, no shells or network tools.</p>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Pod labels" hint="key=value, comma separated">
               <input className={inputCls} value={pol.labels} onChange={(e) => pol.setLabels(e.target.value)} />
             </Field>

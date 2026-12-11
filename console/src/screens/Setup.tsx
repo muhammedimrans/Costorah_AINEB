@@ -1,7 +1,7 @@
 import { ReactNode, useState } from 'react';
 import { api, Me } from '../api.ts';
 import { usePoll } from '../hooks.ts';
-import { Button, Empty, Field, inputCls, Problem, Title } from '../ui.tsx';
+import { Button, buttonCls, ConfirmButton, CopyButton, Empty, Field, inputCls, Problem, Title, Updated } from '../ui.tsx';
 
 // The setup wizard: one page, the steps in the order they depend on each other. Each step says whether it is done.
 
@@ -14,14 +14,16 @@ interface State {
 
 function Step({ n, title, done, children, why }: { n: number; title: string; done: boolean | null; why: string; children: ReactNode }) {
   return (
-    <section className="grid gap-x-6 border-t border-line py-8 md:grid-cols-[3rem_1fr]">
-      <div className={`mb-3 grid h-10 w-10 place-items-center rounded-full border font-display text-lg font-semibold ${done ? 'border-tether bg-tether/15 text-tether' : 'border-line text-quiet'}`} aria-hidden>
+    <section id={`step-${n}`} className="panel mb-4 grid scroll-mt-24 gap-x-6 p-7 md:grid-cols-[3.25rem_1fr]">
+      <div className={`mb-3 grid h-12 w-12 place-items-center rounded-full font-display text-xl font-medium ${done ? 'bg-lime text-coal' : 'bg-coal text-snow'}`} aria-hidden>
         {n}
       </div>
       <div className="min-w-0">
-        <h2 className="font-display text-xl font-semibold">
+        <h2 className="flex flex-wrap items-center gap-3 font-display text-[1.6rem] font-medium tracking-[-0.01em]">
           {title}
-          {done !== null && <span className={`ml-3 align-middle text-sm font-normal ${done ? 'text-tether' : 'text-signal'}`}>{done ? 'done' : 'to do'}</span>}
+          {done !== null && (
+            <span className={`rounded-full px-2.5 py-0.5 text-sm font-normal ${done ? 'bg-lime-soft text-tether' : 'bg-orange/15 text-signal'}`}>{done ? 'done' : 'to do'}</span>
+          )}
         </h2>
         <p className="mt-1 mb-5 max-w-[72ch] text-quiet">{why}</p>
         {children}
@@ -31,17 +33,18 @@ function Step({ n, title, done, children, why }: { n: number; title: string; don
 }
 
 function Result({ ok, children }: { ok: boolean; children: ReactNode }) {
-  return <div role="status" className={`mt-4 rounded-md border p-4 text-sm ${ok ? 'border-tether/50 bg-tether/5' : 'border-deny/50 bg-deny/5'}`}>{children}</div>;
+  return <div role="status" className={`mt-4 rounded-2xl p-4 text-sm ${ok ? 'bg-lime-soft/70' : 'bg-deny/10'}`}>{children}</div>;
 }
 
 export default function Setup({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
-  const { data: st, error, reload } = usePoll(() => api<State>('GET', '/api/wizard/state'), [], 0, onSignedOut);
+  const { data: st, error, reload, at } = usePoll(() => api<State>('GET', '/api/wizard/state'), [], 0, onSignedOut);
   const admin = me.role === 'admin';
   return (
     <>
       <Title sub="Connect your identity provider, decide which groups may use which agents, enroll approvers, check every dependency, add routes, and roll out in watch-only first. Then move console sign-in to your organisation accounts.">Setup</Title>
-      {!admin && <p className="mb-4 text-signal">You are signed in read-only: you can see each step but not change it.</p>}
+      {!admin && <p className="mb-4 rounded-2xl bg-orange/15 px-5 py-3 text-sm text-signal">You are signed in read-only: you can see each step but not change it.</p>}
       <Problem error={error} />
+      {st && <Progress st={st} me={me} at={at} onRefresh={reload} />}
       {st && (
         <div>
           <Provider st={st} admin={admin} onDone={reload} />
@@ -54,6 +57,56 @@ export default function Setup({ me, onSignedOut }: { me: Me; onSignedOut: () => 
         </div>
       )}
     </>
+  );
+}
+
+// ------------------------------------------------------------------ where you are
+
+function stepsDone(st: State, me: Me): Array<[string, boolean | null]> {
+  const approvers: any[] = st.gateways[0]?.config?.approvers || [];
+  const allTrust = st.trust.length === 0 || st.trust.every((t) => t.trusts);
+  const fails = st.gateways.reduce((n, g) => n + (g.checks?.summary?.fail ?? 1), 0);
+  const watching = st.gateways.some((g) => g.config?.watch_only);
+  return [
+    ['Identity provider', st.idsvc ? st.idsvc.issuers.length > 0 : null],
+    ['Groups to agents', st.idsvc ? st.idsvc.grants > 0 : null],
+    ['Keys and approvers', approvers.length > 0 && allTrust],
+    ['Dependencies', fails === 0],
+    ['Destinations', (st.gateways[0]?.config?.routes || []).length > 0],
+    [watching ? 'Watch-only on' : 'Enforcing', !watching],
+    ['Console sign-in', me.sso],
+  ];
+}
+
+function Progress({ st, me, at, onRefresh }: { st: State; me: Me; at: number | null; onRefresh: () => void }) {
+  const steps = stepsDone(st, me);
+  const done = steps.filter(([, d]) => d === true).length;
+  const counted = steps.filter(([, d]) => d !== null).length;
+  return (
+    <section className="panel mb-6 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p className="font-display text-[1.6rem] leading-tight font-medium">
+            {done} of {counted} steps done
+          </p>
+          <p className="text-sm text-quiet">{steps.some(([, d]) => d === null) ? 'Steps 1 and 2 need the identity service (CONSOLE_IDSVC).' : 'Work down the list; each step says why it matters.'}</p>
+        </div>
+        <Updated at={at} onRefresh={onRefresh} />
+      </div>
+      <div className="mt-4 h-2 overflow-hidden rounded-full bg-ink-3" aria-hidden>
+        <div className="h-full rounded-full bg-lime" style={{ width: `${counted ? (100 * done) / counted : 0}%`, transition: 'width 600ms cubic-bezier(.2,.8,.2,1)' }} />
+      </div>
+      <ol className="mt-4 flex flex-wrap gap-2">
+        {steps.map(([label, d], i) => (
+          <li key={label}>
+            <button onClick={() => document.getElementById(`step-${i + 1}`)?.scrollIntoView({ behavior: 'smooth' })} className={`flex items-center gap-2 rounded-full py-1.5 pr-3.5 pl-1.5 text-sm transition hover:brightness-95 ${d === true ? 'bg-lime-soft text-tether' : d === null ? 'bg-ink-3 text-dim' : 'bg-ink-3 text-paper'}`}>
+              <span className={`grid h-6 w-6 place-items-center rounded-full text-xs font-semibold ${d === true ? 'bg-lime text-coal' : d === null ? 'bg-line text-quiet' : 'bg-coal text-snow'}`}>{i + 1}</span>
+              {label}
+            </button>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -118,7 +171,7 @@ function Provider({ st, admin, onDone }: { st: State; admin: boolean; onDone: ()
   return (
     <Step n={1} title="Connect your identity provider" done={managed.length > 0} why="People prove who they are with your identity provider; the identity service checks their tokens (signature, audience, scope, tenant) before it issues an agent a pass. Test with a real token before saving: nothing is trusted until you save.">
       {managed.length > 0 && (
-        <ul className="mb-5 space-y-1 text-sm">
+        <ul className="mb-5 space-y-1.5 text-sm">
           {managed.map((i: any) => (
             <li key={i.config.name}>
               <span className="font-medium">{i.config.name}</span> <span className="mono text-quiet break-all">{i.config.issuer}</span>
@@ -126,6 +179,13 @@ function Provider({ st, admin, onDone }: { st: State; admin: boolean; onDone: ()
                 {' '}
                 ({i.source === 'config' ? 'from the config file' : 'added here'}, {i.keys?.keys ?? 0} signing keys{i.groups_claim ? `, groups from "${i.groups_claim}"` : ''})
               </span>
+              {admin && i.source !== 'config' && (
+                <span className="ml-2">
+                  <ConfirmButton confirm={`Remove ${i.config.name}? Its people can no longer get passes.`} onConfirm={() => api('DELETE', `/api/ids/v1/issuers/${encodeURIComponent(i.config.name)}`).then(onDone, setErr)}>
+                    Remove
+                  </ConfirmButton>
+                </span>
+              )}
             </li>
           ))}
         </ul>
@@ -134,7 +194,7 @@ function Provider({ st, admin, onDone }: { st: State; admin: boolean; onDone: ()
         <div className="max-w-3xl space-y-4">
           <div role="radiogroup" aria-label="Provider" className="flex flex-wrap gap-2">
             {(Object.keys(PRESETS) as Array<keyof typeof PRESETS>).map((k) => (
-              <button key={k} role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={`rounded-full border px-3 py-1 text-sm ${kind === k ? 'border-seal bg-seal/15' : 'border-line text-quiet'}`}>
+              <button key={k} role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={`rounded-full px-4 py-1.5 text-sm transition ${kind === k ? 'bg-coal text-snow' : 'text-quiet ring-1 ring-line hover:text-paper'}`}>
                 {PRESETS[k].label}
               </button>
             ))}
@@ -253,7 +313,12 @@ function Groups({ st, admin }: { st: State; admin: boolean }) {
   const [pv, setPv] = useState<any>(null);
   const [err, setErr] = useState<unknown>(null);
   const [done, setDone] = useState<string | null>(null);
-  if (!st.idsvc) return null;
+  if (!st.idsvc)
+    return (
+      <Step n={2} title="Decide which groups may use which agents" done={null} why="A grant lets everyone in a group hand work to the agents under a path.">
+        <p className="text-quiet">This step needs the identity service too (step 1).</p>
+      </Step>
+    );
   const grant = { issuer: f.issuer || withGroups[0]?.config.name, group: f.group, agent: f.agent, tenant: f.tenant, policy_class: Number(f.policy_class), note: f.note };
   const set = (k: string) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const words = (x: string) => (x === 'none' ? 'no access' : x === 'ambiguous' ? 'refused (ambiguous)' : x === 'new' ? 'this grant' : `grant ${x}`);
@@ -289,12 +354,34 @@ function Groups({ st, admin }: { st: State; admin: boolean }) {
               <input className={inputCls} value={f.note} onChange={set('note')} placeholder="Finance team, finance agents" />
             </Field>
           </div>
-          <div className="flex gap-3">
-            <Button onClick={() => api('POST', '/api/ids/v1/grants/preview', { grant }).then(setPv, setErr)}>Preview</Button>
-            <Button kind="go" disabled={!pv?.valid} onClick={() => api<any>('POST', '/api/ids/v1/grants', grant).then((r) => { setDone(`Added ${r.grant.id}.`); setPv(null); }, setErr)}>
+          <div className="flex flex-wrap gap-3">
+            <Button
+              disabled={!f.group.trim() || !f.agent.trim()}
+              onClick={() => {
+                setErr(null);
+                setDone(null);
+                api('POST', '/api/ids/v1/grants/preview', { grant }).then(setPv, setErr);
+              }}
+            >
+              Preview
+            </Button>
+            <Button
+              kind="go"
+              disabled={!pv?.valid}
+              onClick={() =>
+                api<any>('POST', '/api/ids/v1/grants', grant).then((r) => {
+                  setDone(`Added ${r.grant.id}.`);
+                  setPv(null);
+                }, setErr)
+              }
+            >
               Add the grant
             </Button>
+            <a href="#/grants" className={buttonCls('quiet')}>
+              See every grant
+            </a>
           </div>
+          {(!f.group.trim() || !f.agent.trim()) && <p className="text-sm text-quiet">Fill in the group and the agents to preview.</p>}
           {pv && (
             <Result ok={!pv.changes.some((c: any) => c.after === 'ambiguous')}>
               {pv.changes.length === 0 ? (
@@ -339,19 +426,27 @@ function Keys({ st, admin, onDone }: { st: State; admin: boolean; onDone: () => 
         {st.idsvc?.signing_key && (
           <>
             <dt className="text-quiet">Identity service signs passes with</dt>
-            <dd className="mono break-all">{st.idsvc.signing_key.pubkey}</dd>
+            <dd className="mono flex items-start gap-1 break-all">
+              {st.idsvc.signing_key.pubkey} <CopyButton small text={st.idsvc.signing_key.pubkey} label="Copy" />
+            </dd>
           </>
         )}
         {keys?.service_keys?.map((k: any) => (
           <div key={k.kid} className="contents">
             <dt className="text-quiet">Gateways trust (key {k.kid})</dt>
-            <dd className="mono break-all">{k.pubkey}</dd>
+            <dd className="mono flex items-start gap-1 break-all">
+              {k.pubkey} <CopyButton small text={k.pubkey} label="Copy" />
+            </dd>
           </div>
         ))}
         <dt className="text-quiet">Revocation authority</dt>
-        <dd className="mono break-all">{keys?.revocation_authority || 'none configured'}</dd>
+        <dd className="mono flex items-start gap-1 break-all">
+          {keys?.revocation_authority || 'none configured'} {keys?.revocation_authority && <CopyButton small text={keys.revocation_authority} label="Copy" />}
+        </dd>
         <dt className="text-quiet">Audit log signing</dt>
-        <dd className="mono break-all">{keys?.audit}</dd>
+        <dd className="mono flex items-start gap-1 break-all">
+          {keys?.audit} {keys?.audit && <CopyButton small text={keys.audit} label="Copy" />}
+        </dd>
       </dl>
       {st.trust.length > 0 && (
         <ul className="mt-4 space-y-1 text-sm">
@@ -362,7 +457,7 @@ function Keys({ st, admin, onDone }: { st: State; admin: boolean; onDone: () => 
           ))}
         </ul>
       )}
-      <h3 className="mt-7 mb-2 font-display font-semibold">Approvers</h3>
+      <h3 className="mt-7 mb-2 font-display text-lg font-medium">Approvers</h3>
       {approvers.length === 0 ? (
         <p className="text-sm text-signal">Nobody can approve held payments yet.</p>
       ) : (
@@ -371,9 +466,9 @@ function Keys({ st, admin, onDone }: { st: State; admin: boolean; onDone: () => 
             <li key={a.name} className="flex flex-wrap items-center gap-3">
               <span className="font-medium">{a.name}</span> <span className="mono text-quiet">{short(a.pubkey)}</span>
               {admin && (
-                <Button kind="quiet" onClick={() => api('POST', '/api/wizard/approvers/remove', { name: a.name }).then(onDone, setErr)}>
+                <ConfirmButton confirm={`Remove ${a.name}? They can no longer approve.`} onConfirm={() => api('POST', '/api/wizard/approvers/remove', { name: a.name }).then(onDone, setErr)}>
                   Remove
-                </Button>
+                </ConfirmButton>
               )}
             </li>
           ))}
@@ -382,17 +477,20 @@ function Keys({ st, admin, onDone }: { st: State; admin: boolean; onDone: () => 
       {admin && (
         <div className="max-w-3xl space-y-3">
           <div className="flex flex-wrap items-end gap-3">
-            <Field label="New approver's name">
-              <input className={inputCls} value={name} onChange={(e) => setName(e.target.value.toLowerCase())} placeholder="priya-phone" />
+            <Field label="New approver's name" hint="Lower-case letters, digits and dashes">
+              <input className={inputCls} value={name} onChange={(e) => setName(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} placeholder="priya-phone" />
             </Field>
-            <Button disabled={!name} onClick={() => api<any>('POST', '/api/wizard/enroll/challenge', {}).then((r) => setCh(r.challenge), setErr)}>
+            <Button disabled={!name || approvers.some((a) => a.name === name)} onClick={() => api<any>('POST', '/api/wizard/enroll/challenge', {}).then((r) => setCh(r.challenge), setErr)}>
               Start enrolling
             </Button>
           </div>
           {ch && (
             <>
               <p className="text-sm text-quiet">On the approver's own device (their key never leaves it):</p>
-              <pre className="mono overflow-x-auto rounded-md border border-line bg-ink p-3 text-xs whitespace-pre-wrap break-all">{`aineb-tool keygen approver.key      # once; keep this file only on that device\naineb-tool enroll --sk approver.key --challenge ${ch}`}</pre>
+              <div className="flex items-start gap-2">
+                <pre className="mono min-w-0 flex-1 overflow-x-auto rounded-2xl bg-ink-3 p-4 text-xs whitespace-pre-wrap break-all">{`aineb-tool keygen approver.key      # once; keep this file only on that device\naineb-tool enroll --sk approver.key --challenge ${ch}`}</pre>
+                <CopyButton text={`aineb-tool enroll --sk approver.key --challenge ${ch}`} />
+              </div>
               <Field label="Paste the line it printed" hint="Two values: the public key and the signature over this challenge. Valid for 10 minutes, once.">
                 <input className={`${inputCls} mono text-xs`} value={resp} onChange={(e) => setResp(e.target.value)} />
               </Field>
@@ -439,7 +537,7 @@ function Checks({ st, onDone }: { st: State; onDone: () => void }) {
             {!g.checks ? (
               <p className="text-deny">Not answering: {g.error?.detail || g.error?.error}</p>
             ) : (
-              <ul className="divide-y divide-line/70 rounded-lg border border-line text-sm">
+              <ul className="panel divide-y divide-line/60 overflow-hidden text-sm">
                 {g.checks.checks.map((c: any) => (
                   <li key={c.id} className="px-4 py-2.5">
                     <span className={`font-medium ${LEVEL[c.level]}`}>{LEVEL_WORD[c.level]}</span> <span className="text-quiet">{c.id.replace('_', ' ')}</span>
@@ -473,19 +571,21 @@ function Routes({ st, admin, onDone }: { st: State; admin: boolean; onDone: () =
   const [res, setRes] = useState<any>(null);
   const [err, setErr] = useState<unknown>(null);
   const routes: any[] = st.gateways[0]?.config?.routes || [];
+  const okPrefix = /^\/[^\s?#]*$/.test(prefix);
   const effectWords: Record<string, string> = { read: 'reads', write_reversible: 'changes', write_irreversible: 'cannot be undone', money: 'moves money' };
   return (
     <Step n={5} title="Add the destinations agents may reach" done={routes.length > 0} why="Everything not on this list is refused. Each template sets what the destination does, which decides when a person must approve.">
-      <ul className="mb-5 divide-y divide-line/70 rounded-lg border border-line text-sm">
+      {routes.length === 0 && <p className="mb-4 text-sm text-signal">No destinations yet: every agent request is refused.</p>}
+      <ul className="mb-5 panel divide-y divide-line/60 overflow-hidden text-sm">
         {routes.map((r) => (
           <li key={r.prefix} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
             <span>
               <span className="mono">{r.prefix}</span> <span className="text-quiet">{(r.methods || []).join(', ') || 'any method'}, {effectWords[r.effect] || r.effect}{r.response_untrusted ? ', outside content' : ''}{r.response_sensitive ? ', sensitive' : ''}{r.waf ? `, WAF ${r.waf}` : ''}</span>
             </span>
             {admin && (
-              <Button kind="quiet" onClick={() => api('POST', '/api/wizard/routes/remove', { prefix: r.prefix }).then(onDone, setErr)}>
+              <ConfirmButton confirm={`Remove ${r.prefix}? Agents are refused there at once.`} onConfirm={() => api('POST', '/api/wizard/routes/remove', { prefix: r.prefix }).then(onDone, setErr)}>
                 Remove
-              </Button>
+              </ConfirmButton>
             )}
           </li>
         ))}
@@ -507,7 +607,20 @@ function Routes({ st, admin, onDone }: { st: State; admin: boolean; onDone: () =
             </Field>
           </div>
           <p className="text-sm text-quiet">{TEMPLATE_DETAIL[t]}</p>
-          <Button kind="go" disabled={!prefix} onClick={() => api('POST', '/api/wizard/routes', { template: t, prefix }).then((r) => { setRes(r); setPrefix(''); onDone(); }, setErr)}>
+          {prefix && !okPrefix && <p className="text-sm text-signal">A path starts with / and has no spaces, for example /invoices.</p>}
+          {okPrefix && routes.some((r) => r.prefix === prefix) && <p className="text-sm text-signal">{prefix} is already on the list.</p>}
+          <Button
+            kind="go"
+            disabled={!okPrefix || routes.some((r) => r.prefix === prefix)}
+            onClick={() => {
+              setErr(null);
+              api('POST', '/api/wizard/routes', { template: t, prefix }).then((r) => {
+                setRes(r);
+                setPrefix('');
+                onDone();
+              }, setErr);
+            }}
+          >
             Add to every gateway
           </Button>
           {res && <p className="text-sm text-tether">Added on {res.results.filter((x: any) => x.status === 200).length} of {res.results.length} gateway(s).</p>}
@@ -529,6 +642,11 @@ function Watch({ st, admin, onDone }: { st: State; admin: boolean; onDone: () =>
       <p className="mb-4 text-sm">
         {on.length === 0 ? <span className="text-tether">Enforcing on every gateway.</span> : <span className="text-signal">Watch-only on {all ? 'every gateway' : on.join(', ')}.</span>}
       </p>
+      <div className="mb-4">
+        <a href="#/live?filter=watch" className={buttonCls('plain')}>
+          See what would be refused
+        </a>
+      </div>
       {admin && (
         <div className="flex gap-3">
           {!all && <Button onClick={() => api('POST', '/api/wizard/watch', { on: true }).then(onDone, setErr)}>Turn watch-only on</Button>}
@@ -572,7 +690,13 @@ function SignIn({ me, st }: { me: Me; st: State }) {
               Set <span className="mono">CONSOLE_OIDC</span> for the console and restart it:
             </li>
           </ol>
-          <pre className="mono overflow-x-auto rounded-md border border-line bg-ink p-3 text-xs">{env}</pre>
+          <div className="flex items-start gap-2">
+            <pre className="mono min-w-0 flex-1 overflow-x-auto rounded-2xl bg-ink-3 p-4 text-xs">{env}</pre>
+            <CopyButton text={env} />
+          </div>
+          <p className="text-quiet">
+            Okta or another provider: use its issuer (for Okta, <span className="mono">https://your-domain.okta.com/oauth2/default</span>), drop <span className="mono">tenant</span>, and put the groups or roles that mean administrator and read-only in <span className="mono">admin_groups</span> / <span className="mono">viewer_groups</span> (with <span className="mono">groups_claim</span>) or <span className="mono">admin_roles</span> / <span className="mono">viewer_roles</span>.
+          </p>
           <p className="text-quiet">
             With CONSOLE_OIDC set, the password becomes emergency-only (CONSOLE_PASSWORD_MODE=emergency). Keep it somewhere safe: it is how you get in when the provider is down or misconfigured.
           </p>

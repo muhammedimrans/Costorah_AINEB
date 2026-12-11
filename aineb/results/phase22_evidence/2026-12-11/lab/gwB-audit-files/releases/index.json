@@ -1,0 +1,27 @@
+{
+  "releases": [
+    {
+      "seq": 1,
+      "version": "41d5b3c641ddc18477b2f44f",
+      "previous": null,
+      "ts": 1796963499,
+      "actor": "config file",
+      "source": "startup",
+      "note": "",
+      "signed_version": null,
+      "changes": null
+    },
+    {
+      "seq": 2,
+      "version": "080bbfc2ef4336460c837ebf",
+      "previous": "41d5b3c641ddc18477b2f44f",
+      "ts": 1796963507,
+      "actor": "config file",
+      "source": "startup",
+      "note": "",
+      "signed_version": null,
+      "changes": null
+    }
+  ],
+  "max_signed": 0
+}

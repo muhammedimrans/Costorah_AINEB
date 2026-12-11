@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { api, gw, Me, Pending } from '../api.ts';
 import { usePoll } from '../hooks.ts';
-import { ago, Button, Drawer, Empty, Field, inputCls, Problem, shortAgent, shortHuman, Title, useNow } from '../ui.tsx';
+import { Banknote, Inbox, KeyRound, Send } from 'lucide-react';
+import { ago, Avatar, Button, Card, Drawer, Empty, Export, Field, IconDot, inputCls, Problem, SearchBox, shortAgent, shortHuman, Status, Tabs, Tag, Title, useNow } from '../ui.tsx';
 
 const EFFECT: Record<string, string> = { money: 'moves money', write_irreversible: 'cannot be undone', write_reversible: 'changes data', read: 'reads data' };
 const STATUS: Record<string, [string, string]> = {
@@ -15,6 +16,8 @@ const STATUS: Record<string, [string, string]> = {
 export default function Approvals({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const now = useNow(5000);
   const [open, setOpen] = useState<Pending | null>(null);
+  const [tab, setTab] = useState<'waiting' | 'decided'>('waiting');
+  const [q, setQ] = useState('');
   const { data, error, reload } = usePoll(
     () =>
       Promise.all(
@@ -29,53 +32,115 @@ export default function Approvals({ me, onSignedOut }: { me: Me; onSignedOut: ()
   const pending = data?.items.filter((p) => p.status === 'pending') || [];
   const decided = data?.items.filter((p) => p.status !== 'pending').slice(0, 30) || [];
 
+  const approved = decided.filter((p) => p.status === 'approved' || p.status === 'used').length;
+  const denied = decided.filter((p) => p.status === 'denied').length;
   return (
     <>
-      <Title sub="Requests the taint rules held because the agent had read outside content. Only an approver's own key can approve one; anyone here may deny it.">Approvals</Title>
+      <Title sub={`${pending.length} waiting, ${approved} approved and ${denied} denied lately. Only an approver's own key can approve; anyone here may deny.`}>Approvals</Title>
+      <Tabs tabs={[{ id: 'waiting', label: 'Waiting', count: pending.length }, { id: 'decided', label: 'Decided', count: decided.length }]} value={tab} onChange={setTab} />
       <Problem error={error} />
-      {data && pending.length === 0 ? (
-        <Empty title="Nothing is waiting">When an agent's request needs a person, it appears here within seconds.</Empty>
-      ) : (
-        <ul className="space-y-3">
-          {pending.map((p) => (
-            <li key={p.id} className="rounded-lg border border-signal/40 bg-ink-2 p-5">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <p className="text-[1.05rem]">
-                    <span className="font-semibold">{shortAgent(p.agent)}</span> <span className="text-quiet">for</span> <span className="font-semibold">{shortHuman(p.human)}</span> <span className="text-quiet">wants to</span>{' '}
-                    <span className="mono">
-                      {p.method} {p.path}
-                    </span>
-                  </p>
-                  <p className="mt-1 text-sm text-signal">
-                    {p.tool ? `MCP tool ${p.tool}, ` : ''}
-                    {EFFECT[p.effect] || p.effect}
-                    <span className="text-quiet">
-                      , asked {ago(p.created, now)}, expires in {Math.max(0, Math.ceil((p.expires - now) / 60))} min
-                    </span>
-                  </p>
-                </div>
-                <Button kind="plain" onClick={() => setOpen(p)}>
-                  Review
-                </Button>
+      {tab === 'waiting' && (
+        <>
+          <section className="stagger mb-6 grid gap-4 md:grid-cols-3">
+            <Card tone="dark">
+              <div className="flex items-start justify-between">
+                <p className="text-snow/60">Waiting now</p>
+                <IconDot tone="lime" size={40}>
+                  <Inbox size={18} />
+                </IconDot>
               </div>
-              <pre className="mono mt-3 max-h-40 overflow-auto rounded-md bg-ink p-3 text-sm whitespace-pre-wrap break-all text-paper">{p.body_preview || '(no body)'}</pre>
-            </li>
-          ))}
-        </ul>
+              <p className="num mt-3 font-display text-[2.4rem] leading-none font-medium">{pending.length}</p>
+              <p className="mt-2 text-sm text-snow/60">{pending.length ? `oldest asked ${ago(Math.min(...pending.map((p) => p.created)), now)}` : 'nothing held'}</p>
+            </Card>
+            <Card>
+              <div className="flex items-start justify-between">
+                <p className="text-quiet">Moves money or cannot be undone</p>
+                <IconDot tone="light" size={40}>
+                  <Banknote size={18} />
+                </IconDot>
+              </div>
+              <p className="num mt-3 font-display text-[2.4rem] leading-none font-medium">{pending.filter((p) => p.effect === 'money' || p.effect === 'write_irreversible').length}</p>
+              <p className="mt-2 text-sm text-quiet">of the requests waiting</p>
+            </Card>
+            <Card tone="lime">
+              <div className="flex items-start justify-between">
+                <p className="opacity-70">Approvers enrolled</p>
+                <span className="grid h-10 w-10 place-items-center rounded-full bg-white/70">
+                  <KeyRound size={18} />
+                </span>
+              </div>
+              <p className="num mt-3 font-display text-[2.4rem] leading-none font-medium">{data?.approvers.length ?? 0}</p>
+              <p className="mt-2 truncate text-sm opacity-70">{data?.approvers.join(', ') || 'enroll one in Setup'}</p>
+            </Card>
+          </section>
+          {data && pending.length === 0 ? (
+            <Empty title="Nothing is waiting">When an agent's request needs a person, it appears here within seconds.</Empty>
+          ) : (
+            <ul className="stagger grid gap-4 lg:grid-cols-2">
+              {pending.map((p) => {
+                const left = Math.max(0, Math.ceil((p.expires - now) / 60));
+                return (
+                  <li key={p.id}>
+                    <Card className="flex h-full flex-col">
+                      <div className="flex items-start gap-4">
+                        <IconDot>{p.effect === 'money' ? <Banknote size={21} /> : <Send size={20} />}</IconDot>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-display text-[1.25rem] font-medium">
+                            {shortAgent(p.agent)} <span className="text-quiet">wants to</span>
+                          </p>
+                          <p className="mono truncate text-sm">
+                            {p.method} {p.path}
+                          </p>
+                        </div>
+                        <Status tone={left < 3 ? 'bad' : 'warn'}>{left} min left</Status>
+                      </div>
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        <Tag soft>{EFFECT[p.effect] || p.effect}</Tag>
+                        {p.tool && <Tag>MCP tool {p.tool}</Tag>}
+                        <Tag>{p.gw}</Tag>
+                      </div>
+                      <pre className="mono mt-4 max-h-40 overflow-auto rounded-2xl bg-ink-3 p-4 text-sm whitespace-pre-wrap break-all text-paper">{p.body_preview || '(no body)'}</pre>
+                      <div className="mt-auto flex items-center justify-between gap-3 pt-5">
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <Avatar name={p.human} size={34} />
+                          <span className="min-w-0">
+                            <span className="block truncate">for {shortHuman(p.human)}</span>
+                            <span className="block text-xs text-quiet">asked {ago(p.created, now)}</span>
+                          </span>
+                        </span>
+                        <Button kind="go" onClick={() => setOpen(p)}>
+                          Review
+                        </Button>
+                      </div>
+                    </Card>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
       )}
-      {decided.length > 0 && (
-        <section className="mt-10">
-          <h2 className="mb-3 font-display text-lg font-semibold">Decided</h2>
-          <ul className="divide-y divide-line/70 rounded-lg border border-line text-sm">
-            {decided.map((p) => {
+      {tab === 'decided' && decided.length > 0 && (
+        <div className="mb-5 flex flex-wrap items-center gap-3">
+          <SearchBox value={q} onChange={setQ} placeholder="Find an agent, person, path or approver" />
+          <Export name="aineb-approvals" rows={() => decided.map((p) => ({ id: p.id, status: p.status, agent: p.agent, person: p.human, method: p.method, path: p.path, effect: p.effect, asked: new Date(p.created * 1000).toISOString(), decided_by: p.decided_by || '', decided_at: p.decided_at ? new Date(p.decided_at * 1000).toISOString() : '', note: p.note || '', gateway: p.gw }))} />
+        </div>
+      )}
+      {tab === 'decided' && (decided.length === 0 ? (
+        <Empty title="Nothing decided yet">Approved, denied and expired requests appear here.</Empty>
+      ) : (
+          <ul className="panel divide-y divide-line/60 overflow-hidden text-sm">
+            {decided.filter((p) => !q || `${p.agent} ${p.human} ${p.path} ${p.decided_by || ''} ${p.note || ''}`.toLowerCase().includes(q.toLowerCase())).map((p) => {
               const [w, t] = STATUS[p.status] || [p.status, 'text-quiet'];
               return (
-                <li key={p.id} className="flex flex-wrap justify-between gap-3 px-4 py-2.5">
-                  <span>
-                    <span className="font-medium">{shortAgent(p.agent)}</span>{' '}
-                    <span className="mono text-quiet">
-                      {p.method} {p.path}
+                <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+                  <span className="flex min-w-0 items-center gap-3">
+                    <Avatar name={p.human} size={30} />
+                    <span>
+                      <span className="font-medium">{shortAgent(p.agent)}</span>{' '}
+                      <span className="mono text-quiet">
+                        {p.method} {p.path}
+                      </span>
                     </span>
                   </span>
                   <span className={t}>
@@ -87,8 +152,7 @@ export default function Approvals({ me, onSignedOut }: { me: Me; onSignedOut: ()
               );
             })}
           </ul>
-        </section>
-      )}
+      ))}
       <Drawer open={!!open} onClose={() => setOpen(null)} title="Review a held request">
         {open && <Review me={me} p={open} approvers={data?.approvers || []} done={() => { setOpen(null); reload(); }} />}
       </Drawer>
@@ -132,7 +196,7 @@ function Review({ me, p, approvers, done }: { me: Me; p: Pending; approvers: str
         <dt className="text-quiet">Gateway</dt>
         <dd className="mono">{p.gw}</dd>
       </dl>
-      <pre className="mono max-h-64 overflow-auto rounded-md bg-ink p-3 whitespace-pre-wrap break-all">{p.body_preview || '(no body)'}</pre>
+      <pre className="mono max-h-64 overflow-auto rounded-2xl bg-ink-3 p-4 whitespace-pre-wrap break-all">{p.body_preview || '(no body)'}</pre>
       {me.role !== 'admin' ? (
         <p className="text-quiet">You are signed in read-only.</p>
       ) : (
@@ -142,7 +206,7 @@ function Review({ me, p, approvers, done }: { me: Me; p: Pending; approvers: str
             <p className="text-quiet">
               An approval is the approver's own signature over exactly this request. The console cannot make one, so a stolen console password cannot approve a payment. On the approver's device, run:
             </p>
-            <pre className="mono overflow-x-auto rounded-md border border-line bg-ink p-3 text-xs whitespace-pre-wrap break-all">{cmd}</pre>
+            <pre className="mono overflow-x-auto rounded-2xl bg-ink-3 p-4 text-xs whitespace-pre-wrap break-all">{cmd}</pre>
             <Field label="Paste what it printed" hint="It is valid for this request only, once, for the time given by --ttl.">
               <textarea className={`${inputCls} mono h-20 text-xs`} value={signed} onChange={(e) => setSigned(e.target.value.trim())} />
             </Field>

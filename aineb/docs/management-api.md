@@ -169,7 +169,9 @@ The reloadable fields are `routes`, `route_policies`, `approvers`, `verbose_erro
 - `400` without `if_version`, `409 version_conflict` (with `current_version`) if the configuration changed in between
 - writes the config file atomically, keeping `<file>.prev`, before the change takes effect
 - swaps the configuration for new requests, keeping sessions, taint, approvals, blocks and the audit chain
-- returns `200 {"applied": true, "version", "previous_version", "persisted", "changes"}`
+- returns `200 {"applied": true, "version", "previous_version", "persisted", "release", "changes"}` (`release` is the new release's number)
+- the live configuration sent again answers `200 {"applied": false, "unchanged": true}` and records nothing
+- optional `note` (kept with the release) and `watch_secs` (10..3600, see "Releases and rollback" below)
 
 Send `<redacted>` back as the Redis password to keep the current one.
 
@@ -179,7 +181,7 @@ Set `management.config_apply: false` where configuration changes only through si
 
 ```json
 "management": { "state_dir": "", "config_apply": true, "approval_ttl_secs": 900, "max_pending": 1000,
-                "event_buffer": 4096, "max_streams": 8 }
+                "event_buffer": 4096, "max_streams": 8, "release_pubkey": null, "keep_releases": 30 }
 ```
 
 An empty `state_dir` means the audit directory, which is where `blocks.json` is kept.
@@ -235,6 +237,62 @@ The config file's `grants` keep working unchanged. They are listed with `source:
 | `POST /v1/grants/explain` | `{"issuer", "subject", "groups": [...], "agent"}`: which grant an exchange would use, `ambiguous` with the candidates, or `none`. Nothing is issued. |
 | `GET /v1/people` | who exchanged tokens: agents, groups from their last token, overage, issued and refused counts, last result and grant, plus suspended people |
 | `GET /v1/events`, `GET /v1/events/stream` | `kind: exchange` events (`issued` or `refused`, with reason and `grant`) and `kind: admin` events (`grant.add`, `grant.remove`) |
+
+## Phase 21: traffic
+
+Every answered request is counted: bytes in from the agent (request line, headers, body), bytes out to it, bytes the gateway sends to and receives from the protected service, the decision, the route, the agent and the person it acts for, and how long the answer took. Per-agent figures are kept for at most 500 agents (the rest are summed as "other") and per-route figures for at most 256 routes, so new identities cannot grow memory or the number of Prometheus series without bound. Counters start at zero when the gateway starts.
+
+| Call | Who | What |
+|---|---|---|
+| `GET /v1/traffic?top=50` | viewer | `requests`, `bytes_in`, `bytes_out`, `upstream_sent`, `upstream_received`, `open_connections`, `decisions` (count per decision), `routes` and the `top` busiest `agents` (each `requests`, `bytes_in`, `bytes_out`, `refused`; agents with their `human`), `agents_tracked`, `other_agents`, `latency_ms` (`p50`, `p95`, `p99` as bucket upper bounds, `mean`, `count`, cumulative `buckets`) |
+| `GET /v1/metrics/prometheus` | viewer | the same in the Prometheus text format (0.0.4), every series labelled `gw`: `aineb_traffic_requests_total`, `aineb_traffic_bytes_total{direction="in"\|"out"}`, `aineb_upstream_bytes_total{direction="sent"\|"received"}`, `aineb_decisions_total{decision}`, `aineb_route_requests_total{route}`, `aineb_route_refused_total{route}`, `aineb_route_bytes_total{route,direction}`, `aineb_agent_requests_total{agent,human}`, `aineb_agent_refused_total{agent,human}`, `aineb_agent_bytes_total{agent,human,direction}`, the histogram `aineb_request_duration_seconds`, every counter of `GET /v1/metrics` as `aineb_<name>_total`, and the gauges `aineb_open_connections`, `aineb_blocks`, `aineb_approvals_pending`, `aineb_fenced` |
+
+`GET /v1/metrics` also returns `bytes_in`, `bytes_out`, `upstream_bytes_sent` and `upstream_bytes_received`, and each request event carries `bytes_in`, `bytes_out` and `ms`.
+
+Scrape with the viewer token (Prometheus `authorization.credentials_file`). The Compose trial runs Prometheus and Grafana with a provisioned "AINEB traffic" dashboard (`deploy/compose/observability/`).
+
+## Phase 20: releases and rollback
+
+Every configuration a gateway runs is a **release**: the one it started with, each apply, each rollback, each signed bundle. Releases are kept in `<state_dir>/releases/` (the newest `keep_releases`, default 30, each with its full configuration, mode 0600). An unreadable release index stops the gateway from starting, because it holds the anti-rollback version for signed bundles.
+
+| Call | Who | What |
+|---|---|---|
+| `GET /v1/releases` | viewer | `current_version`, `max_signed_version`, `release_key` (whether signed bundles are accepted), `apply_enabled`, `watching` (see below) and `releases`, newest first: `seq`, `version`, `previous`, `ts`, `actor`, `source` (`startup`, `apply`, `rollback`, `signed`, `auto_rollback`), `note`, `signed_version`, `changes` |
+| `GET /v1/releases/{seq}` | viewer | one release, its configuration (Redis password redacted), and `compared_with_current` (routes, route policies, approvers and settings that differ from what runs now) |
+| `POST /v1/releases/{seq}/rollback` | admin | `{"if_version": "<current version>", "note": "..."}`. Checked like an apply; `409 already_live` for the live release. With `config_apply: false`, only signed and start-up releases can be put back. |
+| `POST /v1/releases/signed` | admin | `{"manifest": "<manifest.json text>", "signature": "<manifest.sig text>", "files": {"gateway.json": "<base64>"}}`, a bundle made by `aineb-deploy sign`. The signature is checked against `management.release_pubkey`, every file against its hash, no other files are accepted, and the bundle's version must be newer than any signed bundle before (`409` otherwise: an old bundle cannot be replayed). Accepted even when `config_apply` is off. |
+
+**Release key.** `aineb-deploy keygen --sk release.key` writes a new signing seed and prints the public key for `management.release_pubkey`; `aineb-deploy pubkey --sk release.key` prints it again. Keep the seed offline; the gateway holds only the public half.
+
+**Automatic rollback.** An apply with `watch_secs` is watched for that long. If at least 20 requests arrive and half or more fail (a 5xx answer, or refused because no route covers them), the gateway puts the previous release back by itself, records a release with source `auto_rollback`, and emits the admin event `release.auto_rollback`. `GET /v1/releases` shows the watch while it runs: `{"version", "until", "requests", "failures", "back_to"}`.
+
+Admin events: `config.apply`, `release.rollback`, `release.signed`, `release.auto_rollback`.
+
+## Phase 20: the attack runner as a service
+
+`aineb-attack attack.json --serve ADDR --token-file F [--viewer-token-file F] [--interval SECS] [--history FILE] [--allow-remote]` runs the synthetic attacker behind an admin API. It holds only its canary pass (re-read every round) and the canary's key, never a signing key. `--interval 0` runs rounds only on demand.
+
+| Call | Who | What |
+|---|---|---|
+| `GET /v1/health` | viewer | target, gateway id, schedule, whether a round is running, the last round's summary |
+| `GET /v1/runs` | viewer | round summaries, newest first (the last 200; kept in the `--history` file across restarts) |
+| `GET /v1/runs/{id}` | viewer | one round: every attack with the gateway's answer and verdict, the alerts |
+| `POST /v1/run` | admin | run a round now; `409 busy` while one runs |
+
+## Phase 20: the host agent (`aineb-hostd`)
+
+`aineb-hostd hostd.json --token-file F [--viewer-token-file F]` runs on each machine where people run agents (a systemd unit and an example config are in `deploy/host/`). `aineb-hostd hostd.json --once` prints one scan.
+
+A scan reads `/proc`: every agent-like process (Claude Code, Cursor, Codex, Aider, Gemini CLI, MCP servers, agent frameworks), whether it is **confined** (its own network namespace, seccomp filter mode, `no_new_privs`, and an `aineb-run` launcher among its ancestors; whatever is missing is listed), its connections to a gateway, and its connections straight to a watched AI service (the default list of hosted model APIs plus `watch` and `watch_ips`). Each unconfined agent comes with the `aineb-run` command that would confine it.
+
+| Call | Who | What |
+|---|---|---|
+| `GET /v1/health` | viewer | host, last scan time and counts, schedule, `allow_stop` |
+| `GET /v1/host` | viewer | the last scan |
+| `GET /v1/events?since=N` | viewer | changes between scans: `agent.unconfined`, `agent.confined`, `agent.gone`, `bypass.detected`, `process.stopped` |
+| `POST /v1/scan` | admin | scan now |
+| `POST /v1/policy` | viewer | `{"pod_labels": {...}, "write_allowed": [...], "read_denied": [...], "exec_denied": [...], "kill": false}` → a Tetragon TracingPolicy for agent pods, and lint results |
+| `POST /v1/processes/{pid}/stop` | admin | `{"reason": "...", "force": false}` (SIGTERM, or SIGKILL with `force`). Off unless `allow_stop` is true. Refused for pid 1, the host agent itself, anything that is not an agent from the last scan, a confined agent, and a process that exited or whose pid was reused since the scan (its start time must match). Every stop and every refusal goes to `audit_file`. |
 
 ## Phase 19: what the setup wizard uses
 

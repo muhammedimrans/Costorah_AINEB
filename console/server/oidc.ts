@@ -4,6 +4,8 @@
 // (Entra ID) the tenant. Roles come from the token's app roles (`roles`, Microsoft's recommendation: no groups
 // overage) or from group ids; with no matching role the sign-in is refused (strict, like Grafana's
 // role_attribute_strict). A token that left the groups out (overage) never counts as membership.
+// Google puts no roles or groups in its ID tokens: map verified e-mail addresses (admin_users, viewer_users) or
+// Workspace domains from the `hd` claim (admin_domains, viewer_domains) instead.
 
 import { createHash, createPublicKey, randomBytes, verify as cverify, JsonWebKey } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -18,10 +20,18 @@ export interface OidcConfig {
   admin_groups: string[];
   viewer_groups: string[];
   groups_claim: string;
+  // Providers without roles or groups in the ID token (Google): verified e-mail addresses, and Google Workspace
+  // domains from the `hd` claim (never from the address's suffix, which a consumer account can choose freely)
+  admin_users: string[];
+  viewer_users: string[];
+  admin_domains: string[];
+  viewer_domains: string[];
   tenant?: string; // Entra ID: required tid
   scopes: string;
   allow_http?: boolean; // tests only
 }
+
+const lower = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').map((x: string) => x.trim().toLowerCase()) : []);
 
 export function oidcFromEnv(v: string | undefined, allowHttp = false): OidcConfig | undefined {
   if (!v) return undefined;
@@ -38,6 +48,10 @@ export function oidcFromEnv(v: string | undefined, allowHttp = false): OidcConfi
     admin_groups: j.admin_groups ?? [],
     viewer_groups: j.viewer_groups ?? [],
     groups_claim: j.groups_claim ?? 'groups',
+    admin_users: lower(j.admin_users),
+    viewer_users: lower(j.viewer_users),
+    admin_domains: lower(j.admin_domains),
+    viewer_domains: lower(j.viewer_domains),
     tenant: j.tenant,
     scopes: j.scopes ?? 'openid profile email',
     allow_http: allowHttp,
@@ -188,8 +202,14 @@ export class Oidc {
     const has = (want: string[], have: string[]) => want.some((w) => have.includes(w));
     const user = c.preferred_username || c.email || c.upn || c.name || c.sub;
     const subject = c.oid || c.sub;
-    if (has(this.cfg.admin_roles, roles) || has(this.cfg.admin_groups, groups)) return { role: 'admin', user, subject };
-    if (has(this.cfg.viewer_roles, roles) || has(this.cfg.viewer_groups, groups)) return { role: 'viewer', user, subject };
+    // an e-mail address or domain counts only when the provider says it verified the address
+    const verified = c.email_verified === true || c.email_verified === 'true';
+    const email = verified && typeof c.email === 'string' ? [c.email.toLowerCase()] : [];
+    const hd = verified && typeof c.hd === 'string' ? [c.hd.toLowerCase()] : [];
+    if (has(this.cfg.admin_roles, roles) || has(this.cfg.admin_groups, groups) || has(this.cfg.admin_users ?? [], email) || has(this.cfg.admin_domains ?? [], hd))
+      return { role: 'admin', user, subject };
+    if (has(this.cfg.viewer_roles, roles) || has(this.cfg.viewer_groups, groups) || has(this.cfg.viewer_users ?? [], email) || has(this.cfg.viewer_domains ?? [], hd))
+      return { role: 'viewer', user, subject };
     if (overage && (this.cfg.admin_groups.length || this.cfg.viewer_groups.length))
       throw new SsoError('groups_overage', 'your account is in too many groups for them to be in the token; ask for the AINEB app role instead');
     throw new SsoError('no_role', `you are not assigned to this console (app role ${this.cfg.admin_roles[0]} or ${this.cfg.viewer_roles[0]})`);

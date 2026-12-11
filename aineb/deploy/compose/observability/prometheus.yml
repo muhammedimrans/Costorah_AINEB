@@ -1,0 +1,13 @@
+# Prometheus for the AINEB trial: scrapes each gateway's /v1/metrics/prometheus with the read-only viewer token.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+scrape_configs:
+  - job_name: aineb-gateway
+    metrics_path: /v1/metrics/prometheus
+    authorization:
+      type: Bearer
+      credentials_file: /metrics-secrets/viewer_token.txt
+    static_configs:
+      - targets: ["172.30.77.13:8444"]
+        labels: { deployment: trial }

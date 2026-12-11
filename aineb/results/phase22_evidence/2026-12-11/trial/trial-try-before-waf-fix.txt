@@ -1,0 +1,14 @@
+ Container aineb-trial-tools-run-48f9318c6bfd Creating 
+ Container aineb-trial-tools-run-48f9318c6bfd Created 
+Agent spiffe://trial.local/agent/ledger-1796963582 works for trial:priya. Its pass lasts just under 5 minutes.
+
+ok   1. An ordinary request, properly signed              200 Hostname: 9257013614e4
+ok   2. A copied pass, signed with someone else's key     401 {"error":"unauthorized","code":"BadPop"}
+ok   3. A destination that is not on the list             404 {"error":"no_route"}
+ok   4. Reading a web page (outside content)              200 Hostname: 9257013614e4
+FAIL 5. ...then trying to pay: must wait for Priya        503 {"error":"waf_unavailable"}
+FAIL 6. ...after Priya approves, the same payment goes    503 {"error":"waf_unavailable"}
+   (an administrator cancels the agent)
+ok   7. The cancelled agent tries again                   401 {"error":"unauthorized","code":"RevokedAgent"}
+
+5 passed, 2 failed. Every decision above is in the gateway's signed audit log.

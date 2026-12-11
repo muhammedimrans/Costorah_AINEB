@@ -1,0 +1,157 @@
+{
+  "suite": "Phase 20 console: releases, attacks, hosts (browser, real binaries)",
+  "passed": 25,
+  "total": 25,
+  "results": [
+    {
+      "id": "R0",
+      "label": "a configuration change through the management API is recorded as a release",
+      "ok": true,
+      "seen": "200"
+    },
+    {
+      "id": "R1",
+      "label": "history: the applied change is live, with what changed; the start-up release under it",
+      "ok": true,
+      "seen": "#2d2cb74b5f1ccliveAppliedadd the reports routeroutes: added /reportsadmin2s ago"
+    },
+    {
+      "id": "R2",
+      "label": "a release shows how it differs from what runs now",
+      "ok": true,
+      "seen": "Compared with what runs nowroutes: removed /reports"
+    },
+    {
+      "id": "R3",
+      "label": "roll back: a new release, live, with the reason and who did it",
+      "ok": true,
+      "seen": "#3fd4e988aabc2liveRolled backreports route not ready (console: console password)routes: removed /reportsadmin0s ago"
+    },
+    {
+      "id": "R4",
+      "label": "the gateway runs the old configuration again",
+      "ok": true,
+      "seen": "/files,/web,/notes,/pay"
+    },
+    {
+      "id": "R5",
+      "label": "a signed bundle (aineb-deploy) is checked and applied",
+      "ok": true,
+      "seen": "#4d2cb74b5f1ccliveSigned release v1signed bundle version 1 applied by adminroutes: added /reportssigned0s ago"
+    },
+    {
+      "id": "R6",
+      "label": "the same bundle again is refused (anti-rollback)",
+      "ok": true,
+      "seen": "bundle version 1 is not newer than 1 (anti-rollback: an old signed bundle cannot be replayed)"
+    },
+    {
+      "id": "R7",
+      "label": "a bundle changed after signing is refused, and nothing changes",
+      "ok": true,
+      "seen": "gateway.json: content does not match the signed hash"
+    },
+    {
+      "id": "A1",
+      "label": "a round on demand: every attack refused, and the normal request passed",
+      "ok": true,
+      "seen": "All 27 attacks refused."
+    },
+    {
+      "id": "A2",
+      "label": "the round lists every attack with the gateway's answer",
+      "ok": true,
+      "seen": "28"
+    },
+    {
+      "id": "A3",
+      "label": "filtering to attacks that got through or got an unexpected answer leaves none",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "A4",
+      "label": "rounds are listed with who started them",
+      "ok": true,
+      "seen": "1"
+    },
+    {
+      "id": "H1",
+      "label": "an agent started without aineb-run: not confined, every missing layer named, and the command that confines it",
+      "ok": true,
+      "seen": "claudeprocess 2640, user 0claude 3000Not confinedMissing: own network namespace, seccomp filter, no_new_privs, aineb-run launcher. To confine it, start it like this:aineb-run --gateway 127.30.77.13:84"
+    },
+    {
+      "id": "H2",
+      "label": "an agent talking to a model API directly is flagged",
+      "ok": true,
+      "seen": "codexprocess 2642, user 0codex -c import socket,time; s=socket.create_connection((\"127.0.0.2\",47001)); time.sleep(3000) --model gptNot confinedTalking straight to api.openai.com (127.0.0.2:47001), not"
+    },
+    {
+      "id": "H3",
+      "label": "an agent started under aineb-run is listed as confined",
+      "ok": true,
+      "seen": "claudeprocess 2644, user 0claude 3001Confined by aineb-run (launcher 2641)"
+    },
+    {
+      "id": "H4",
+      "label": "stop needs a reason, then ends exactly that process",
+      "ok": true,
+      "seen": "pid 2640 gone=true"
+    },
+    {
+      "id": "H5",
+      "label": "the stop is in the host's audit file with the reason and who asked",
+      "ok": true,
+      "seen": "{\"ts\":1796936330361,\"action\":\"stop\",\"pid\":2640,\"result\":\"signalled\",\"signal\":\"TERM\",\"agent\":{\"label\":\"claude\",\"exe\":\"/usr/bin/sleep\",\"cmdline\":\"claude 3000\",\"uid\":0},\"reason\":\"unconfined agent on a sh"
+    },
+    {
+      "id": "H6",
+      "label": "the console session (this Claude Code process) and the confined agent are untouched",
+      "ok": true,
+      "seen": "2644"
+    },
+    {
+      "id": "H7",
+      "label": "a Tetragon policy for agent pods",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "HL1",
+      "label": "health shows the attack runner and the host agent",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "L1",
+      "label": "the live feed shows the rollback and the signed release as administrator actions",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "V1",
+      "label": "read-only: releases readable, no rollback and no bundle upload",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "V2",
+      "label": "read-only: rounds readable, no run button",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "V3",
+      "label": "read-only: hosts readable, no stop, no scan, no policy maker",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "id": "E0",
+      "label": "no script errors in the page",
+      "ok": true,
+      "seen": ""
+    }
+  ]
+}

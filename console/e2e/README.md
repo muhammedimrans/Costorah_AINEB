@@ -37,3 +37,25 @@ E2E_DIR=... TRIAL_DIR=... AINEB_BIN=.../target/release node e2e.cjs
 It writes `e2e-results.json` and screenshots to `$E2E_DIR`.
 
 `CONSOLE_OIDC_ALLOW_HTTP=1` and the stand-in provider exist for this test only. In production the provider and the console's redirect address are HTTPS.
+
+## Releases, attacks and hosts (phase 20)
+
+`e2e-p20.cjs` drives the Releases, Attacks and Hosts screens in a real browser against:
+- the native trial, with the gateway trusting a release key (`init.sh` now creates one)
+- the canary service (`deploy/compose/canary.sh`)
+- `aineb-attack --serve`
+- `aineb-hostd`, with real agent processes on the machine: one unconfined, one started under `aineb-run`, and one talking to a stand-in model API on 127.0.0.2 that the host agent watches as `api.openai.com`
+- the console with `CONSOLE_ATTACK` and `CONSOLE_HOSTS`
+
+What it checks:
+- **Releases.** A configuration change is recorded. Rolling back from the console records who did it and why, and the gateway runs the old configuration again. A signed bundle (`aineb-deploy sign`) is applied. The same bundle again is refused (anti-rollback), and so is a bundle changed after signing.
+- **Attacks.** A round on demand: every attack refused, each one listed with the gateway's answer.
+- **Hosts.** Unconfined, bypassing and confined agents are told apart. Stopping one needs a reason, ends exactly that process, and is in the host's audit file. A Tetragon policy can be generated.
+- **Health and Live.** The new services appear on Health, and rollbacks and signed releases appear in Live.
+- **Read-only.** The viewer sign-in can read everything and change nothing.
+
+```sh
+E2E_DIR=... TRIAL_DIR=... AINEB_BIN=.../target/release node e2e-p20.cjs
+```
+
+The last run is in `last-run-p20.json` (25 of 25).

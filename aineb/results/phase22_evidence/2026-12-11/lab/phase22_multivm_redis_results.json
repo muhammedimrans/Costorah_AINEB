@@ -1,0 +1,235 @@
+{
+  "suite": "Phase 22 test 1: revocation authority cluster on separate GCP VMs in three zones (real network, real faults)",
+  "environment": {
+    "vms": {
+      "aineb-ra1": {
+        "ip": "10.20.0.31",
+        "zone": "us-central1-a",
+        "machine": "e2-small"
+      },
+      "aineb-ra2": {
+        "ip": "10.20.0.32",
+        "zone": "us-central1-b",
+        "machine": "e2-small"
+      },
+      "aineb-ra3": {
+        "ip": "10.20.0.33",
+        "zone": "us-central1-c",
+        "machine": "e2-small"
+      }
+    },
+    "gateways": {
+      "gwA": {
+        "ip": "10.20.0.10",
+        "zone": "us-central1-a"
+      },
+      "gwB": {
+        "ip": "10.20.0.11",
+        "zone": "us-central1-b"
+      }
+    },
+    "driver": "aineb-gw (us-central1-a, e2-standard-2)",
+    "stale_ms": 3000,
+    "binaries": "release build, from the aineb image built on aineb-gw",
+    "kernel": {
+      "aineb-ra1": "6.1.0-57-cloud-amd64",
+      "aineb-ra2": "6.1.0-57-cloud-amd64",
+      "aineb-ra3": "6.1.0-57-cloud-amd64"
+    },
+    "rtt_ms_from_driver": {
+      "aineb-ra1": 0.75,
+      "aineb-ra2": 1.092,
+      "aineb-ra3": 1.172
+    },
+    "rtt_ms_between_nodes": {
+      "ra1-ra2": 1.143,
+      "ra1-ra3": 1.171,
+      "ra2-ra3": 1.404
+    },
+    "redis": {
+      "primary": "aineb-ra3 10.20.0.33 us-central1-c",
+      "replica": "aineb-ra2 10.20.0.32 us-central1-b",
+      "blackout_secs": 11,
+      "timeout_ms": 300,
+      "persistence": "off (like the trial)",
+      "version": "v=7.0.15"
+    }
+  },
+  "metrics": {
+    "request_ms_memory_store_gwA": {
+      "n": 100,
+      "p50": 4.6,
+      "p95": 7.3,
+      "max": 10.0,
+      "min": 3.6
+    },
+    "request_ms_redis_store_gwA_zone_a_redis_zone_c": {
+      "n": 100,
+      "p50": 6.5,
+      "p95": 8.4,
+      "max": 12.4,
+      "min": 5.0
+    },
+    "request_ms_redis_store_gwB_zone_b_redis_zone_c": {
+      "n": 100,
+      "p50": 9.3,
+      "p95": 11.4,
+      "max": 17.7,
+      "min": 7.7
+    },
+    "redis_down_restart": {
+      "redis_up_to_first_200_s": 10.7
+    },
+    "partition_gateway_redis": {
+      "refusal_ms_when_unreachable": 610
+    },
+    "netem_redis 100 ms (under timeout_ms 300)": {
+      "codes": {
+        "200": 10
+      },
+      "ms": {
+        "n": 10,
+        "p50": 106.6,
+        "p95": 109.7,
+        "max": 109.7,
+        "min": 105.5
+      }
+    },
+    "netem_redis 400 ms (over timeout_ms 300)": {
+      "codes": {
+        "503": 10
+      },
+      "ms": {
+        "n": 10,
+        "p50": 305.4,
+        "p95": 637.6,
+        "max": 637.6,
+        "min": 304.5
+      }
+    },
+    "failover_to_replica": {
+      "primary_death_to_service_s": 22.7
+    }
+  },
+  "summary": {
+    "total": 19,
+    "failed": 0,
+    "seconds": 108
+  },
+  "checks": [
+    {
+      "section": "setup",
+      "check": "3 authority nodes in 3 zones elect one ready leader",
+      "ok": true,
+      "observed": "leader node 1"
+    },
+    {
+      "section": "setup",
+      "check": "both gateways (zones a and b), each pointed at all 3 nodes, become healthy",
+      "ok": true,
+      "observed": "[200, 200]"
+    },
+    {
+      "section": "setup",
+      "check": "an agent is served by both gateways",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "contrast_memory_store",
+      "check": "control: with per-gateway memory stores, a request accepted by gateway A replays on gateway B",
+      "ok": true,
+      "observed": "A 200, replay on B (200, '{\"ok\":true}')"
+    },
+    {
+      "section": "setup",
+      "check": "both gateways restarted on the shared Redis store",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "shared_store",
+      "check": "shared Redis store: a request accepted by gateway A is refused as a replay on gateway B (other machine)",
+      "ok": true,
+      "observed": "A 200, replay on B (401, '{\"error\":\"unauthorized\"}')"
+    },
+    {
+      "section": "shared_store",
+      "check": "and refused on gateway A itself",
+      "ok": true,
+      "observed": "(401, '{\"error\":\"unauthorized\"}')"
+    },
+    {
+      "section": "shared_store",
+      "check": "cost of the shared store across zones (100 requests per gateway, client-side time)",
+      "ok": true,
+      "observed": "memory p50 4.6 ms; redis A p50 6.5 p95 8.4; B p50 9.3 p95 11.4"
+    },
+    {
+      "section": "redis_down_restart",
+      "check": "Redis stopped: both gateways refuse (503, fail closed), never allow",
+      "ok": true,
+      "observed": "[503, 503]"
+    },
+    {
+      "section": "redis_down_restart",
+      "check": "Redis back with a NEW run_id (all nonces lost): requests refused for the blackout (11 s) on both gateways, then served",
+      "ok": true,
+      "observed": "first 200 after Redis came back: A 10.7 s, B 10.7 s"
+    },
+    {
+      "section": "redis_down_restart",
+      "check": "a request captured before the restart cannot be replayed after the blackout (its proof has expired)",
+      "ok": true,
+      "observed": "(401, '{\"error\":\"unauthorized\"}')"
+    },
+    {
+      "section": "partition_gateway_redis",
+      "check": "gateway B cut off from Redis: refuses (503) after about timeout_ms; gateway A unaffected",
+      "ok": true,
+      "observed": "B 503 in 610 ms"
+    },
+    {
+      "section": "partition_gateway_redis",
+      "check": "healed: gateway B serves again at once (same Redis run_id, no blackout)",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "netem_redis",
+      "check": "Redis VM delayed by 100 ms (under timeout_ms 300): gateway answers 200",
+      "ok": true,
+      "observed": "{200: 10}, p50 106.6 ms"
+    },
+    {
+      "section": "netem_redis",
+      "check": "Redis VM delayed by 400 ms (over timeout_ms 300): gateway answers 503",
+      "ok": true,
+      "observed": "{503: 10}, p50 305.4 ms"
+    },
+    {
+      "section": "failover_to_replica",
+      "check": "the replica in zone b is in sync with the primary",
+      "ok": true,
+      "observed": "# Replication role:slave master_host:10.20.0.33 master_port:6379 master_link_status:up master_last_io_seconds_ago:1 master_sync_in_progress:0 slave_read_repl_of"
+    },
+    {
+      "section": "failover_to_replica",
+      "check": "right after the failover the gateways refuse: new run_id, so the blackout starts (a nonce may not have replicated)",
+      "ok": true,
+      "observed": "503"
+    },
+    {
+      "section": "failover_to_replica",
+      "check": "after the blackout both gateways serve from the promoted replica",
+      "ok": true,
+      "observed": "22.7 s after the primary died"
+    },
+    {
+      "section": "failover_to_replica",
+      "check": "a request accepted just before the failover cannot be replayed afterwards",
+      "ok": true,
+      "observed": "(401, '{\"error\":\"unauthorized\"}')"
+    }
+  ]
+}

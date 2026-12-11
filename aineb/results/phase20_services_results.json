@@ -1,0 +1,189 @@
+{
+  "suite": "Phase 20 services: attack runner API and host agent for confinement",
+  "total": 26,
+  "passed": 26,
+  "checks": [
+    {
+      "group": "attack",
+      "id": "AS1",
+      "label": "refuses a short admin token, and a non-loopback address unless allowed",
+      "pass": true,
+      "observed": "(Some(\"the admin token must have 16+ characters\"), Some(\"listen is not loopback; allow it only behind a firewall (--allow-remote)\"))"
+    },
+    {
+      "group": "attack",
+      "id": "AS2",
+      "label": "health: target, schedule (on demand), nothing run yet",
+      "pass": true,
+      "observed": "Object {\"target\": String(\"127.0.0.1:45485\"), \"gw_id\": String(\"gw-p20a\"), \"interval_secs\": Number(0), \"running\": Bool(false), \"agentic\": Bool(false), \"last\": Null, \"runs\": Number(0)}"
+    },
+    {
+      "group": "attack",
+      "id": "AS3",
+      "label": "no token: 401; the viewer token cannot start a round: 403",
+      "pass": true,
+      "observed": "(401, 403)"
+    },
+    {
+      "group": "attack",
+      "id": "AS4",
+      "label": "a round on demand against a correct gateway: control request passes, every attack denied, no alerts",
+      "pass": true,
+      "observed": "Object {\"id\": Number(1), \"started\": Number(1796933371), \"ms\": Number(60), \"trigger\": String(\"on demand\"), \"control_ok\": Bool(true), \"control_status\": Number(200), \"denied\": Number(27), \"allowed\": Number(0), \"errors\": Number(0), \"alerts\": Array [], \"attacks\": Number(28)}"
+    },
+    {
+      "group": "attack",
+      "id": "AS5",
+      "label": "the round is listed, and its detail has every attack with its answer and verdict",
+      "pass": true,
+      "observed": "(Some(1), Some(28), 404)"
+    },
+    {
+      "group": "attack",
+      "id": "AS6",
+      "label": "one round at a time: a second start while one runs gets 409",
+      "pass": true,
+      "observed": "(200, 409)"
+    },
+    {
+      "group": "attack",
+      "id": "AS7",
+      "label": "against a service reachable without the gateway, the round raises alerts",
+      "pass": true,
+      "observed": "Some(27)"
+    },
+    {
+      "group": "attack",
+      "id": "AS8",
+      "label": "rounds are kept in the history file: after a restart they are listed and numbering continues",
+      "pass": true,
+      "observed": "(2, Some(2), Number(3))"
+    },
+    {
+      "group": "attack",
+      "id": "AS9",
+      "label": "with an interval, rounds run on their own (trigger: schedule)",
+      "pass": true,
+      "observed": "true"
+    },
+    {
+      "group": "attack",
+      "id": "AS10",
+      "label": "aineb-attack --serve runs the same service",
+      "pass": true,
+      "observed": "(\"aineb-attack serving on 127.0.0.1:34833\", Bool(true))"
+    },
+    {
+      "group": "hostd",
+      "id": "HD1",
+      "label": "refuses a short admin token",
+      "pass": true,
+      "observed": "Some(\"the admin token must have 16+ characters\")"
+    },
+    {
+      "group": "hostd",
+      "id": "HD2",
+      "label": "an agent started without aineb-run is unconfined, with every missing layer named, and the command that would confine it",
+      "pass": true,
+      "observed": "Object {\"pid\": Number(12156), \"start\": Number(359098), \"label\": String(\"claude\"), \"exe\": String(\"/usr/bin/sleep\"), \"cmdline\": String(\"claude 301\"), \"uid\": Number(0), \"netns\": Number(4026531833), \"own_netns\": Bool(false), \"seccomp\": Number(0), \"no_new_privs\": Bool(false), \"launcher_pid\": Null, \"confined\": Bool(false), \"missing\": Array [String(\"own network namespace\"), String(\"seccomp filter\"), String(\"no_new_privs\"), String(\"aineb-run launcher\")], \"routed\": Bool(false), \"bypass\": Array [], \"sugge..."
+    },
+    {
+      "group": "hostd",
+      "id": "HD3",
+      "label": "an agent started under aineb-run is confined: own network namespace, seccomp, no_new_privs, launcher found",
+      "pass": true,
+      "observed": "Object {\"pid\": Number(12160), \"start\": Number(359099), \"label\": String(\"claude\"), \"exe\": String(\"/usr/bin/sleep\"), \"cmdline\": String(\"claude 302\"), \"uid\": Number(0), \"netns\": Number(4026532264), \"own_netns\": Bool(true), \"seccomp\": Number(2), \"no_new_privs\": Bool(true), \"launcher_pid\": Number(12157), \"confined\": Bool(true), \"missing\": Array [], \"routed\": Bool(false), \"bypass\": Array [], \"suggest\": Null, \"connections\": Number(0)}"
+    },
+    {
+      "group": "hostd",
+      "id": "HD4",
+      "label": "the launcher itself is not listed as an agent",
+      "pass": true,
+      "observed": "12157"
+    },
+    {
+      "group": "hostd",
+      "id": "HD5",
+      "label": "an agent talking to a hosted model API directly is flagged as a bypass",
+      "pass": true,
+      "observed": "(Array [Object {\"pid\": Number(12158), \"exe\": String(\"/usr/local/bin/python3.13\"), \"cmdline\": String(\"codex -c import socket,time; s=socket.create_connection((\\\"127.0.0.2\\\",45111)); time.sleep(300) --agent\"), \"uid\": Number(0), \"netns\": Number(4026531833), \"remote\": String(\"127.0.0.2:45111\"), \"host\": String(\"api.openai.com\"), \"category\": String(\"llm_api\"), \"agent_like\": String(\"codex\")}], Object {\"agents\": Number(5), \"confined\": Number(1), \"unconfined\": Number(4), \"bypass\": Number(1), \"routed\": Nu..."
+    },
+    {
+      "group": "hostd",
+      "id": "HD6",
+      "label": "an agent connected to the gateway is routed, not a bypass",
+      "pass": true,
+      "observed": "(Bool(true), Array [])"
+    },
+    {
+      "group": "hostd",
+      "id": "HD7",
+      "label": "ordinary processes are not listed",
+      "pass": true,
+      "observed": "12163"
+    },
+    {
+      "group": "hostd",
+      "id": "HD8",
+      "label": "the first scan reports each unconfined agent and the bypass as events",
+      "pass": true,
+      "observed": "(4, 1, 1)"
+    },
+    {
+      "group": "hostd",
+      "id": "HD9",
+      "label": "no token: 401; the viewer token can read but cannot scan or stop: 403",
+      "pass": true,
+      "observed": "(401, 403, 403)"
+    },
+    {
+      "group": "hostd",
+      "id": "HD10",
+      "label": "stop refuses: no reason (400), a confined agent (409), pid 1 (403), a process that is not an agent (404)",
+      "pass": true,
+      "observed": "(400, String(\"confined\"), 403, 404)"
+    },
+    {
+      "group": "hostd",
+      "id": "HD11",
+      "label": "stop ends an unconfined agent, and the stop (and every refusal) is in the audit file",
+      "pass": true,
+      "observed": "(200, true, 5)"
+    },
+    {
+      "group": "hostd",
+      "id": "HD12",
+      "label": "a process that exited since the scan is not signalled (409 changed)",
+      "pass": true,
+      "observed": "Object {\"error\": String(\"changed\"), \"detail\": String(\"the process exited or the pid was reused since the scan; scan again\")}"
+    },
+    {
+      "group": "hostd",
+      "id": "HD13",
+      "label": "the next scan reports what went away and the stop",
+      "pass": true,
+      "observed": "(2, 1, 0)"
+    },
+    {
+      "group": "hostd",
+      "id": "HD14",
+      "label": "a Tetragon policy for agent pods, linted; relative paths refused",
+      "pass": true,
+      "observed": "(String(\"TracingPolicy\"), Array [], 400)"
+    },
+    {
+      "group": "hostd",
+      "id": "HD15",
+      "label": "stopping is off unless the operator turns it on",
+      "pass": true,
+      "observed": "Object {\"error\": String(\"disabled\"), \"detail\": String(\"stopping processes is off on this host (allow_stop)\")}"
+    },
+    {
+      "group": "hostd",
+      "id": "HD16",
+      "label": "aineb-hostd --once prints one scan",
+      "pass": true,
+      "observed": "(Some(0), Object {\"agents\": Number(3), \"confined\": Number(1), \"unconfined\": Number(2), \"bypass\": Number(1), \"routed\": Number(0)})"
+    }
+  ]
+}

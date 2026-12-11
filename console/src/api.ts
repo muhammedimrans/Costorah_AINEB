@@ -37,6 +37,9 @@ export interface Me {
   gateways: string[];
   idsvc: boolean;
   ra: boolean;
+  attack: boolean;
+  hosts: string[];
+  grafana: string | null;
 }
 
 export interface Ev {
@@ -55,6 +58,9 @@ export interface Ev {
   approval_id?: string;
   actor?: string;
   grant?: string;
+  bytes_in?: number;
+  bytes_out?: number;
+  ms?: number;
   gw?: string; // added by the console: which gateway
 }
 

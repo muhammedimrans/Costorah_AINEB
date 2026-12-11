@@ -1,0 +1,13 @@
+{
+  "listen": "127.0.0.1:9470",
+  "allow_remote": false,
+  "gateways": ["10.0.0.10:8443"],
+  "run_gateway": "10.0.0.10:8443",
+  "watch": [{"host": "mcp.internal.example", "category": "mcp_server"}],
+  "watch_ips": [],
+  "dns": true,
+  "interval_secs": 30,
+  "allow_stop": false,
+  "audit_file": "/var/lib/aineb-hostd/stop-audit.jsonl",
+  "host_name": null
+}

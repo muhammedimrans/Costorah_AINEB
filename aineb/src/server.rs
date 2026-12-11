@@ -457,6 +457,8 @@ struct St {
     nconns: AtomicUsize,
     stop: AtomicBool,
     m: Metrics,
+    /// phase 21: bytes in and out, per route, per agent, latency
+    traffic: crate::traffic::Traffic,
     tls: Option<Arc<rustls::ServerConfig>>,
     waf: Option<SocketAddr>,
     // phase 14
@@ -516,6 +518,9 @@ struct Mgmt {
     streams: AtomicUsize,
     started: u64,
     apply: Mutex<()>,
+    // phase 20
+    releases: crate::mgmt::Releases,
+    guard: Mutex<Option<crate::mgmt::Guard>>,
 }
 
 /// What one request was, for its event: filled in along the pipeline (one thread serves one connection).
@@ -880,7 +885,21 @@ impl Server {
             streams: AtomicUsize::new(0),
             started: unix_now(),
             apply: Mutex::new(()),
+            releases: crate::mgmt::Releases::open(std::path::Path::new(&state_dir).join("releases"), cfg.management.keep_releases)?,
+            guard: Mutex::new(None),
         };
+        if let Some(k) = &cfg.management.release_pubkey {
+            unhex32(k).and_then(|k| VerifyingKey::from_bytes(&k).map_err(|e| e.to_string())).map_err(|e| format!("management.release_pubkey: {e}"))?;
+        }
+        // phase 20: the configuration this process starts with is a release too (unless it is the last one recorded)
+        {
+            let v = config_version(&cfg);
+            if mgmt.releases.last().map(|r| r.version != v).unwrap_or(true) {
+                let prev = mgmt.releases.last().map(|r| r.version);
+                let rec = crate::mgmt::ReleaseRec { seq: 0, version: v, previous: prev, ts: unix_now(), actor: "config file".into(), source: "startup".into(), note: String::new(), signed_version: None, changes: Value::Null };
+                mgmt.releases.record(&serde_json::to_value(&cfg).unwrap(), rec)?;
+            }
+        }
         let audit_sk = SigningKey::from_bytes(&sec.audit_sk);
         let receipt_sk = audit_sk.clone();
         let audit_vk = audit_sk.verifying_key();
@@ -910,6 +929,7 @@ impl Server {
             nconns: AtomicUsize::new(0),
             stop: AtomicBool::new(false),
             m: Metrics::default(),
+            traffic: crate::traffic::Traffic::default(),
             tls,
             waf,
             txn,
@@ -1179,9 +1199,12 @@ impl St {
     // ---------------------------------------------------------------- the request pipeline
     fn handle(&self, req: &Request, peer: &SocketAddr, bound: &mut Option<Bound>, stream: &TcpStream) -> Resp {
         ev(|e| *e = EvCtx::default());
+        let t0 = std::time::Instant::now();
         let mut r = self.handle_inner(req, peer, bound, stream);
         self.persist_audit(false);
-        self.publish_request(req, peer, &r);
+        let b_in = crate::traffic::wire_size(req.method.len() + req.target.len() + 10, &req.headers, req.body.len());
+        let b_out = crate::traffic::wire_size(17, &r.headers, r.body.len());
+        self.publish_request(req, peer, &r, b_in, b_out, t0.elapsed().as_micros() as u64);
         if self.cfg.receipts {
             let decision = match r.status {
                 200..=299 => "allow",
@@ -1204,7 +1227,7 @@ impl St {
     }
 
     /// Phase 18: one event per request (not for the public documents), and the agent's decision counters.
-    fn publish_request(&self, req: &Request, peer: &SocketAddr, r: &Resp) {
+    fn publish_request(&self, req: &Request, peer: &SocketAddr, r: &Resp, b_in: u64, b_out: u64, micros: u64) {
         let ctx = EV.with(|c| std::mem::take(&mut *c.borrow_mut()));
         if ctx.public {
             return;
@@ -1232,6 +1255,8 @@ impl St {
                 s.last_route = ctx.route.clone();
             }
         }
+        self.guard_count(r.status >= 500 || reason == "no_route");
+        self.traffic.record(&ctx.agent, &ctx.human, &ctx.route, &decision, b_in, b_out, micros);
         // the path only: a query string can carry what DLP exists to stop
         let path: String = req.path().chars().take(512).collect();
         self.mgmt.events.publish(crate::mgmt::Event {
@@ -1247,6 +1272,9 @@ impl St {
             route: ctx.route,
             peer: peer.ip().to_string(),
             approval_id: ctx.approval_id,
+            bytes_in: b_in,
+            bytes_out: b_out,
+            ms: Some((micros / 1000).min(u32::MAX as u64) as u32),
             ..Default::default()
         });
     }
@@ -1266,6 +1294,35 @@ impl St {
             }
         });
         true
+    }
+
+    /// Phase 20: count requests while a new configuration is watched; at least 20 requests with half or more failing
+    /// (5xx, or refused because no route matches) put the previous release back, once.
+    fn guard_count(&self, failed: bool) {
+        let fire = {
+            let mut g = self.mgmt.guard.lock().unwrap();
+            let Some(x) = g.as_mut() else { return };
+            if unix_now() > x.until {
+                *g = None;
+                return;
+            }
+            x.requests += 1;
+            x.failures += failed as u64;
+            if x.requests >= 20 && x.failures * 2 >= x.requests {
+                g.take()
+            } else {
+                None
+            }
+        };
+        if let Some(x) = fire {
+            let Ok(_one) = self.mgmt.apply.try_lock() else { return };
+            if self.live().version == x.version {
+                let r = self.rollback_locked(&x.back_to.to_string(), &Value::Null, "auto-rollback", "auto_rollback");
+                if r.status != 200 {
+                    self.admin_event("auto-rollback", "release.auto_rollback_failed", &x.version, &String::from_utf8_lossy(&r.body));
+                }
+            }
+        }
     }
 
     fn live(&self) -> Arc<Live> {
@@ -2161,7 +2218,9 @@ impl St {
         s.write_all(&bytes).map_err(|_| "write")?;
         let limit = lim.max_upstream_response as u64 + 16384;
         let mut buf = Vec::new();
-        s.take(limit).read_to_end(&mut buf).map_err(|_| "read")?;
+        let got = s.take(limit).read_to_end(&mut buf);
+        self.traffic.upstream(bytes.len(), buf.len());
+        got.map_err(|_| "read")?;
         if buf.len() as u64 >= limit {
             return Err("too_large");
         }
@@ -2194,7 +2253,7 @@ impl St {
 
     fn metrics_json(&self) -> Value {
         let m = &self.m;
-        json!({"requests":m.requests.load(SeqCst),"auth_fail":m.auth_fail.load(SeqCst),"allowed":m.allowed.load(SeqCst),
+        let v = json!({"requests":m.requests.load(SeqCst),"auth_fail":m.auth_fail.load(SeqCst),"allowed":m.allowed.load(SeqCst),
                         "stepup":m.stepup.load(SeqCst),"sink":m.sink.load(SeqCst),"deny":m.deny.load(SeqCst),"upstream_err":m.upstream_err.load(SeqCst),
                         "bad_request":m.bad_request.load(SeqCst),"rate_limited":m.rate_limited.load(SeqCst),"fenced":m.fenced.load(SeqCst),
                         "conns_rejected":m.conns_rejected.load(SeqCst),"no_route":m.no_route.load(SeqCst),
@@ -2204,7 +2263,13 @@ impl St {
                         "dlp_blocked":m.dlp_blocked.load(SeqCst),"dlp_redacted":m.dlp_redacted.load(SeqCst),"dlp_monitored":m.dlp_monitored.load(SeqCst),"injection_flagged":m.injection_flagged.load(SeqCst),
                         "pdp_denied":m.pdp_denied.load(SeqCst),"pdp_errors":m.pdp_errors.load(SeqCst),"delegated_requests":m.delegated_requests.load(SeqCst),"wimse_requests":m.wimse_requests.load(SeqCst),
                         "txn_minted":m.txn_minted.load(SeqCst),"anchors_ok":m.anchors_ok.load(SeqCst),"anchor_errors":m.anchor_errors.load(SeqCst),
-                        "platform_requests":m.platform_requests.load(SeqCst),"platform_denied":m.platform_denied.load(SeqCst),"clf_flagged":m.clf_flagged.load(SeqCst),"clf_unavailable":m.clf_unavailable.load(SeqCst),"watch_passed":m.watch_passed.load(SeqCst)})
+                        "platform_requests":m.platform_requests.load(SeqCst),"platform_denied":m.platform_denied.load(SeqCst),"clf_flagged":m.clf_flagged.load(SeqCst),"clf_unavailable":m.clf_unavailable.load(SeqCst),"watch_passed":m.watch_passed.load(SeqCst)});
+        let t = &self.traffic;
+        let mut v = v;
+        for (k, x) in [("bytes_in", &t.bytes_in), ("bytes_out", &t.bytes_out), ("upstream_bytes_sent", &t.upstream_sent), ("upstream_bytes_received", &t.upstream_received)] {
+            v[k] = json!(x.load(SeqCst));
+        }
+        v
     }
 
     // ---------------------------------------------------------------- admin (separate port, bearer token)
@@ -2383,6 +2448,23 @@ impl St {
             ("GET", ["health"]) => self.v1_health(now),
             ("GET", ["checks"]) => self.v1_checks(now),
             ("GET", ["metrics"]) => jr(200, self.metrics_json()),
+            // phase 21: traffic for the console, and the same for Prometheus / Grafana
+            ("GET", ["traffic"]) => {
+                let top = req.target.split_once('?').and_then(|(_, q)| q.split('&').find_map(|kv| kv.strip_prefix("top="))).and_then(|v| v.parse::<usize>().ok()).unwrap_or(50).clamp(1, 500);
+                let mut v = self.traffic.json(top);
+                v["gw_id"] = json!(self.cfg.gw_id);
+                v["open_connections"] = json!(self.nconns.load(SeqCst));
+                jr(200, v)
+            }
+            ("GET", ["metrics", "prometheus"]) => {
+                let m = self.metrics_json();
+                let counters: Vec<(String, u64)> = m.as_object().unwrap().iter().filter(|(k, _)| *k != "open_connections").filter_map(|(k, v)| Some((k.clone(), v.as_u64()?))).collect();
+                let now = unix_now();
+                let (blocks, pending) = (self.mgmt.blocks.list(now).len() as u64, self.mgmt.inbox.count("pending", now) as u64);
+                let fenced = self.rev.as_ref().map(|r| r.is_fenced()).unwrap_or(false) as u64;
+                let body = self.traffic.prometheus(&self.cfg.gw_id, &counters, &[("open_connections", "Open agent connections.", self.nconns.load(SeqCst) as u64), ("blocks", "Blocks in force.", blocks), ("approvals_pending", "Requests waiting for a person.", pending), ("fenced", "1 while cut off from the revocation authority (refusing everything).", fenced)]);
+                Resp { status: 200, headers: vec![("content-type".into(), "text/plain; version=0.0.4; charset=utf-8".into())], body: body.into_bytes(), close: false }
+            }
             ("GET", ["events"]) => {
                 let q = query(req);
                 let since = q.get("since").and_then(|s| s.parse().ok()).unwrap_or(0);
@@ -2443,6 +2525,10 @@ impl St {
                 Err(r) => r,
             },
             ("POST", ["config", "apply"]) => self.v1_apply(&body(), role),
+            ("GET", ["releases"]) => self.v1_releases(),
+            ("GET", ["releases", seq]) => self.v1_release(seq),
+            ("POST", ["releases", "signed"]) => self.v1_signed(&body(), role),
+            ("POST", ["releases", seq, "rollback"]) => self.v1_rollback(seq, &body(), role, "rollback"),
             _ => bad(404, "not_found", "no such endpoint"),
         }
     }
@@ -2658,12 +2744,37 @@ impl St {
             Some(_) => return jr(409, json!({"error": "version_conflict", "detail": "the configuration changed since you read it", "current_version": cur.version})),
             None => return bad(400, "invalid_request", "if_version: the version from GET /v1/config"),
         }
+        let watch = match &b["watch_secs"] {
+            Value::Null => None,
+            v => match v.as_u64() {
+                Some(t) if (10..=3600).contains(&t) => Some(t),
+                _ => return bad(400, "invalid_request", "watch_secs: 10..3600"),
+            },
+        };
         let (new, d, changes) = match self.check_config(b) {
             Ok(x) => x,
             Err(r) => return r,
         };
+        // the same configuration again: nothing to apply, and no release to record
+        if config_version(&new) == cur.version {
+            return jr(200, json!({"applied": false, "unchanged": true, "version": cur.version, "detail": "this is the live configuration"}));
+        }
+        let back_to = self.mgmt.releases.last().map(|r| r.seq);
+        let r = self.apply_now(new, d, changes, role, "apply", b["note"].as_str().unwrap_or(""), None);
+        // phase 20: watch the new configuration; roll back by itself if it breaks traffic
+        if let (200, Some(secs), Some(back)) = (r.status, watch, back_to) {
+            let v = self.live().version.clone();
+            *self.mgmt.guard.lock().unwrap() = Some(crate::mgmt::Guard { until: unix_now() + secs, version: v, back_to: back, requests: 0, failures: 0 });
+        }
+        r
+    }
+
+    /// Make a checked configuration live: config file first (atomically, keeping .prev), then the swap, then the
+    /// release record and the audit entry. The caller holds `mgmt.apply`.
+    #[allow(clippy::too_many_arguments)]
+    fn apply_now(&self, new: Config, d: Derived, changes: Value, role: &str, source: &str, note: &str, signed_version: Option<u64>) -> Resp {
+        let cur = self.live();
         let version = config_version(&new);
-        // on disk first: a gateway that restarts must come back with what it was running
         let path = self.mgmt.config_path.read().unwrap().clone();
         if let Some(p) = &path {
             let pb = std::path::Path::new(p);
@@ -2676,10 +2787,120 @@ impl St {
                 return bad(500, "persist_failed", e);
             }
         }
+        let full = serde_json::to_value(&new).unwrap();
         self.engine.set_approvers(d.approvers);
         *self.live.write().unwrap() = Arc::new(Live { config: new, version: version.clone(), policies: d.policies });
-        self.admin_event(role, "config.apply", &version, &format!("from {}", cur.version));
-        jr(200, json!({"applied": true, "version": version, "previous_version": cur.version, "persisted": path.is_some(), "changes": changes}))
+        let note: String = note.chars().take(500).collect();
+        let rec = crate::mgmt::ReleaseRec { seq: 0, version: version.clone(), previous: Some(cur.version.clone()), ts: unix_now(), actor: role.into(), source: source.into(), note: note.clone(), signed_version, changes: changes.clone() };
+        let rec = match self.mgmt.releases.record(&full, rec) {
+            Ok(r) => Some(r.seq),
+            Err(e) => {
+                self.admin_event(role, "release.record_failed", &version, &e);
+                None
+            }
+        };
+        let action = match source {
+            "rollback" => "release.rollback",
+            "signed" => "release.signed",
+            "auto_rollback" => "release.auto_rollback",
+            _ => "config.apply",
+        };
+        self.admin_event(role, action, &version, &format!("from {}{}", cur.version, if note.is_empty() { String::new() } else { format!(": {note}") }));
+        jr(200, json!({"applied": true, "version": version, "previous_version": cur.version, "persisted": path.is_some(), "release": rec, "changes": changes}))
+    }
+
+    fn v1_releases(&self) -> Resp {
+        let g = self.mgmt.guard.lock().unwrap().clone();
+        jr(200, json!({"current_version": self.live().version, "max_signed_version": self.mgmt.releases.max_signed(), "release_key": self.cfg.management.release_pubkey.is_some(),
+            "apply_enabled": self.cfg.management.config_apply,
+            "watching": g.filter(|g| g.until > unix_now()).map(|g| json!({"version": g.version, "until": g.until, "requests": g.requests, "failures": g.failures, "back_to": g.back_to})),
+            "releases": self.mgmt.releases.list()}))
+    }
+
+    fn v1_release(&self, seq: &str) -> Resp {
+        let Some((rec, cfg)) = seq.parse().ok().and_then(|n| self.mgmt.releases.get(n)) else { return bad(404, "not_found", "no such release (only the newest are kept)") };
+        let Ok(c) = serde_json::from_value::<Config>(cfg) else { return bad(500, "unreadable", "the stored configuration cannot be read") };
+        jr(200, json!({"release": rec, "config": redacted(&c), "compared_with_current": config_changes(&self.live().config, &c)}))
+    }
+
+    /// Put a kept release back (validated exactly like an apply; restart-only fields still refuse).
+    fn v1_rollback(&self, seq: &str, b: &Value, role: &str, source: &str) -> Resp {
+        let _one = self.mgmt.apply.lock().unwrap();
+        self.rollback_locked(seq, b, role, source)
+    }
+    fn rollback_locked(&self, seq: &str, b: &Value, role: &str, source: &str) -> Resp {
+        let cur = self.live();
+        if source == "rollback" {
+            match b["if_version"].as_str() {
+                Some(v) if v == cur.version => {}
+                Some(_) => return jr(409, json!({"error": "version_conflict", "detail": "the configuration changed since you read it", "current_version": cur.version})),
+                None => return bad(400, "invalid_request", "if_version: the current version"),
+            }
+        }
+        let Some((rec, cfg)) = seq.parse().ok().and_then(|n| self.mgmt.releases.get(n)) else { return bad(404, "not_found", "no such release (only the newest are kept)") };
+        if !self.cfg.management.config_apply && !matches!(rec.source.as_str(), "signed" | "startup") {
+            return bad(403, "config_apply_disabled", "this gateway takes only signed releases: roll back to a signed or start-up release");
+        }
+        if rec.version == cur.version {
+            return bad(409, "already_live", "this release is the live configuration");
+        }
+        let (new, d, changes) = match self.check_config(&json!({"config": cfg})) {
+            Ok(x) => x,
+            Err(r) => return r,
+        };
+        let note = if source == "auto_rollback" { format!("automatic rollback to #{}: the new release broke traffic", rec.seq) } else { b["note"].as_str().map(String::from).unwrap_or_else(|| format!("back to #{}", rec.seq)) };
+        self.apply_now(new, d, changes, role, source, &note, rec.signed_version)
+    }
+
+    /// An `aineb-deploy` bundle, signed offline with the release key: verified (signature, every file hash, no extra
+    /// files), newer than any signed release before (anti-rollback), then applied like any configuration.
+    fn v1_signed(&self, b: &Value, role: &str) -> Resp {
+        use base64::engine::general_purpose::STANDARD;
+        let Some(pk) = &self.cfg.management.release_pubkey else { return bad(404, "no_release_key", "management.release_pubkey is not set") };
+        let Ok(vk) = unhex32(pk).and_then(|k| VerifyingKey::from_bytes(&k).map_err(|e| e.to_string())) else { return bad(500, "bad_release_key", "management.release_pubkey") };
+        let (Some(man), Some(sig), Some(files)) = (b["manifest"].as_str(), b["signature"].as_str(), b["files"].as_object()) else {
+            return bad(400, "invalid_request", "manifest (text of manifest.json), signature (text of manifest.sig), files {name: base64}");
+        };
+        if files.len() > 16 || man.len() > 64 * 1024 {
+            return bad(400, "invalid_request", "too many files");
+        }
+        let _one = self.mgmt.apply.lock().unwrap();
+        let dir = self.mgmt.releases.incoming_dir();
+        let staged = (|| -> Result<(crate::deploy::Manifest, Config), String> {
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            std::fs::write(dir.join(crate::deploy::MANIFEST), man).map_err(|e| e.to_string())?;
+            std::fs::write(dir.join(crate::deploy::SIGFILE), sig).map_err(|e| e.to_string())?;
+            for (name, data) in files {
+                if name.is_empty() || name.contains('/') || name.starts_with('.') || name == crate::deploy::MANIFEST || name == crate::deploy::SIGFILE {
+                    return Err(format!("{name}: invalid file name"));
+                }
+                let bytes = STANDARD.decode(data.as_str().unwrap_or("")).map_err(|_| format!("{name}: not base64"))?;
+                std::fs::write(dir.join(name), bytes).map_err(|e| e.to_string())?;
+            }
+            let (m, _) = crate::deploy::verify_bundle(&dir, &vk)?;
+            let gwj = std::fs::read(dir.join("gateway.json")).map_err(|_| "the bundle has no gateway.json".to_string())?;
+            let c: Config = serde_json::from_slice(&gwj).map_err(|e| format!("gateway.json: {e}"))?;
+            Ok((m, c))
+        })();
+        let _ = std::fs::remove_dir_all(&dir);
+        let (m, c) = match staged {
+            Ok(x) => x,
+            Err(e) => {
+                self.admin_event(role, "release.signed_refused", "", &e);
+                return bad(400, "bundle_refused", e);
+            }
+        };
+        let max = self.mgmt.releases.max_signed();
+        if m.version <= max {
+            let e = format!("bundle version {} is not newer than {} (anti-rollback: an old signed bundle cannot be replayed)", m.version, max);
+            self.admin_event(role, "release.signed_refused", "", &e);
+            return bad(409, "bundle_refused", e);
+        }
+        let (new, d, changes) = match self.check_config(&json!({"config": serde_json::to_value(&c).unwrap()})) {
+            Ok(x) => x,
+            Err(r) => return r,
+        };
+        self.apply_now(new, d, changes, "signed", "signed", &format!("signed bundle version {} applied by {role}", m.version), Some(m.version))
     }
 
     /// `GET /v1/events/stream`: Server-Sent Events. Resumes after `Last-Event-ID` or `?since=`; without either it starts

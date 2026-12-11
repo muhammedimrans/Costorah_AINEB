@@ -36,10 +36,15 @@ pub struct MgmtCfg {
     pub event_buffer: usize,
     /// concurrent `GET /v1/events/stream` connections
     pub max_streams: usize,
+    /// phase 20: hex Ed25519 public key of the release key (aineb-deploy). Enables POST /v1/releases/signed, which is
+    /// accepted even when config_apply is off.
+    pub release_pubkey: Option<String>,
+    /// configurations kept for rollback
+    pub keep_releases: usize,
 }
 impl Default for MgmtCfg {
     fn default() -> Self {
-        MgmtCfg { state_dir: String::new(), config_apply: true, approval_ttl_secs: 900, max_pending: 1000, event_buffer: 4096, max_streams: 8 }
+        MgmtCfg { state_dir: String::new(), config_apply: true, approval_ttl_secs: 900, max_pending: 1000, event_buffer: 4096, max_streams: 8, release_pubkey: None, keep_releases: 30 }
     }
 }
 
@@ -80,7 +85,18 @@ pub struct Event {
     /// identity service: the grant that allowed (or would have allowed) a token exchange
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub grant: String,
+    /// phase 21, requests: bytes from the agent, bytes back to it, time to answer
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub bytes_in: u64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub bytes_out: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ms: Option<u32>,
 }
+fn is_zero(v: &u64) -> bool {
+    *v == 0
+}
+
 
 #[derive(Default, Clone, Debug)]
 pub struct Filter {
@@ -585,4 +601,103 @@ mod tests {
         assert!(ib.record(pend(3), s, a, 61).is_some(), "decided entries make room");
         assert!(ib.approve(&id2, Approval { body: vec![], sig: vec![] }, "x", 99, 62).is_err(), "denied cannot be approved");
     }
+}
+
+// ------------------------------------------------------------------ phase 20: releases
+
+/// One configuration that ran on this gateway. The configuration itself is in `<state_dir>/releases/<seq>.json`
+/// (owner-only: it holds the Redis password).
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct ReleaseRec {
+    pub seq: u64,
+    pub version: String,
+    #[serde(default)]
+    pub previous: Option<String>,
+    pub ts: u64,
+    /// who: "config file", "admin", "signed", "auto-rollback"
+    pub actor: String,
+    /// startup | apply | rollback | signed | auto_rollback
+    pub source: String,
+    #[serde(default)]
+    pub note: String,
+    /// for signed releases: the bundle's version
+    #[serde(default)]
+    pub signed_version: Option<u64>,
+    #[serde(default)]
+    pub changes: Value,
+}
+
+#[derive(Serialize, Deserialize, Default)]
+struct ReleaseIndex {
+    releases: Vec<ReleaseRec>,
+    /// the highest signed bundle version ever applied (anti-rollback)
+    max_signed: u64,
+}
+
+pub struct Releases {
+    dir: PathBuf,
+    idx: Mutex<ReleaseIndex>,
+    keep: usize,
+}
+impl Releases {
+    /// An index that cannot be read stops the start: anti-rollback state must not be lost silently.
+    pub fn open(dir: PathBuf, keep: usize) -> Result<Releases, String> {
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let f = dir.join("index.json");
+        let idx = match std::fs::read(&f) {
+            Ok(b) => serde_json::from_slice(&b).map_err(|e| format!("{}: {e} (refusing to start without the release history)", f.display()))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => ReleaseIndex::default(),
+            Err(e) => return Err(format!("{}: {e}", f.display())),
+        };
+        Ok(Releases { dir, idx: Mutex::new(idx), keep: keep.max(2) })
+    }
+    pub fn list(&self) -> Vec<ReleaseRec> {
+        let mut v = self.idx.lock().unwrap().releases.clone();
+        v.reverse();
+        v
+    }
+    pub fn last(&self) -> Option<ReleaseRec> {
+        self.idx.lock().unwrap().releases.last().cloned()
+    }
+    pub fn max_signed(&self) -> u64 {
+        self.idx.lock().unwrap().max_signed
+    }
+    /// Record a configuration that is now live: its file first, then the index.
+    pub fn record(&self, config: &Value, mut rec: ReleaseRec) -> Result<ReleaseRec, String> {
+        let mut idx = self.idx.lock().unwrap();
+        rec.seq = idx.releases.last().map(|r| r.seq + 1).unwrap_or(1);
+        atomic_write(&self.dir.join(format!("{}.json", rec.seq)), &serde_json::to_vec_pretty(config).unwrap())?;
+        if let Some(v) = rec.signed_version {
+            idx.max_signed = idx.max_signed.max(v);
+        }
+        idx.releases.push(rec.clone());
+        while idx.releases.len() > self.keep {
+            let old = idx.releases.remove(0);
+            let _ = std::fs::remove_file(self.dir.join(format!("{}.json", old.seq)));
+        }
+        atomic_write(&self.dir.join("index.json"), &serde_json::to_vec_pretty(&*idx).unwrap())?;
+        Ok(rec)
+    }
+    pub fn get(&self, seq: u64) -> Option<(ReleaseRec, Value)> {
+        let rec = self.idx.lock().unwrap().releases.iter().find(|r| r.seq == seq).cloned()?;
+        let cfg = serde_json::from_slice(&std::fs::read(self.dir.join(format!("{seq}.json"))).ok()?).ok()?;
+        Some((rec, cfg))
+    }
+    pub fn incoming_dir(&self) -> PathBuf {
+        let mut b = [0u8; 8];
+        crate::idsvc::fill_random(&mut b);
+        self.dir.join(format!("incoming-{}", crate::canary::hex(&b)))
+    }
+}
+
+/// After an apply with a watch window: roll back by itself when the new configuration breaks traffic.
+#[derive(Clone, Debug)]
+pub struct Guard {
+    pub until: u64,
+    /// the version that is being watched (only rolled back while it is still live)
+    pub version: String,
+    /// the release to go back to
+    pub back_to: u64,
+    pub requests: u64,
+    pub failures: u64,
 }

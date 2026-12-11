@@ -8,6 +8,11 @@
 #   upstream  172.30.77.20  a demo "protected system" that echoes what it receives
 #   init                    one-off: creates keys, secrets and the gateway config, then exits
 #   console   172.30.77.30  the web console on http://127.0.0.1:8080 (./trial.sh console prints the password)
+#   attack    172.30.77.31  the attack runner: a round of attacks on the gateway every 5 minutes, and on demand from
+#                           the console. It holds only a canary pass, which the canary service renews.
+#   canary                  renews the canary pass (it holds the identity service's key so the attack runner does not)
+#   prometheus 172.30.77.40 scrapes the gateway's traffic metrics with the read-only viewer token (127.0.0.1:9090)
+#   grafana   172.30.77.41  the "AINEB traffic" dashboard on http://127.0.0.1:3000 (./trial.sh grafana prints the password)
 #   tools                   on demand: the guided tour (./trial.sh try)
 #
 # Images come from GitHub's registry; `docker compose build` builds them from this repository instead.
@@ -32,6 +37,11 @@ volumes:
   aineb-config:
   aineb-data:
   ra-data:
+  aineb-attack:
+  attack-data:
+  metrics-secrets:
+  prometheus-data:
+  grafana-data:
 
 services:
   init:
@@ -47,6 +57,8 @@ services:
       - aineb-secrets:/secrets
       - aineb-config:/config
       - aineb-data:/data
+      - aineb-attack:/attack
+      - metrics-secrets:/metrics-secrets
     networks: [aineb]
 
   redis:
@@ -121,11 +133,75 @@ services:
       CONSOLE_VIEWER_PASSWORD_FILE: /secrets/console_viewer_password.txt
       CONSOLE_GATEWAYS: '[{"name":"gw-trial","url":"http://172.30.77.13:8444","token_file":"/secrets/gateway/admin_token.txt"}]'
       CONSOLE_RA: '[{"name":"ra-1","url":"http://172.30.77.11:7001","token_file":"/secrets/ra_admin.txt"}]'
+      CONSOLE_ATTACK: '{"name":"attack","url":"http://172.30.77.31:9480","token_file":"/secrets/attack_admin.txt"}'
+      CONSOLE_GRAFANA_URL: http://127.0.0.1:3000/d/aineb-traffic/aineb-traffic
+      # host agents run on the machines where people run agents (aineb/deploy/host), not in this trial:
+      # CONSOLE_HOSTS: '[{"name":"laptop-7","url":"http://10.0.0.7:9470","token_file":"/secrets/host_laptop-7.txt"}]'
     volumes:
       - aineb-secrets:/secrets:ro
     ports: ["127.0.0.1:8080:8080"]
     networks:
       aineb: { ipv4_address: 172.30.77.30 }
+
+  canary:
+    <<: *aineb
+    depends_on:
+      init: { condition: service_completed_successfully }
+    entrypoint: ["sh", "/opt/aineb-trial/canary.sh"]
+    command: []
+    volumes:
+      - ./canary.sh:/opt/aineb-trial/canary.sh:ro
+      - aineb-secrets:/secrets:ro
+      - aineb-attack:/attack
+    network_mode: none
+
+  attack:
+    <<: *aineb
+    depends_on:
+      init: { condition: service_completed_successfully }
+      gateway: { condition: service_healthy }
+      canary: { condition: service_started }
+    command: ["aineb-attack", "/attack/attack.json", "--serve", "0.0.0.0:9480", "--allow-remote", "--token-file", "/attack/attack_admin.txt",
+              "--interval", "300", "--history", "/var/lib/aineb/attack-runs.jsonl"]
+    volumes:
+      - aineb-attack:/attack:ro      # its canary pass and key; never the secrets volume
+      - attack-data:/var/lib/aineb
+    networks:
+      aineb: { ipv4_address: 172.30.77.31 }
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    depends_on:
+      init: { condition: service_completed_successfully }
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=30d"]
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - metrics-secrets:/metrics-secrets:ro
+      - prometheus-data:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+    networks:
+      aineb: { ipv4_address: 172.30.77.40 }
+
+  grafana:
+    image: grafana/grafana-oss:12.1.0
+    restart: unless-stopped
+    depends_on: [prometheus]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?run ./trial.sh up, which adds a random Grafana password to .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/aineb-traffic.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports: ["127.0.0.1:3000:3000"]
+    networks:
+      aineb: { ipv4_address: 172.30.77.41 }
 
   tools:
     <<: *aineb

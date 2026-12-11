@@ -27,11 +27,11 @@ function fake(who: string): Promise<http.Server> {
   return new Promise((ok) => s.listen(0, '127.0.0.1', () => ok(s)));
 }
 
-let gw1: http.Server, gw2: http.Server, ids: http.Server, ra: http.Server, con: http.Server, base: string;
+let gw1: http.Server, gw2: http.Server, ids: http.Server, ra: http.Server, atk: http.Server, host1: http.Server, con: http.Server, base: string;
 const url = (s: http.Server) => `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
 
 before(async () => {
-  [gw1, gw2, ids, ra] = await Promise.all([fake('gw1'), fake('gw2'), fake('ids'), fake('ra')]);
+  [gw1, gw2, ids, ra, atk, host1] = await Promise.all([fake('gw1'), fake('gw2'), fake('ids'), fake('ra'), fake('atk'), fake('host1')]);
   const cfg: ConsoleConfig = {
     adminPassword: ADMIN_PW,
     viewerPassword: VIEW_PW,
@@ -41,6 +41,8 @@ before(async () => {
     ],
     idsvc: { name: 'ids', url: url(ids), token: 'TOKEN-IDS-secret' },
     ra: [{ name: 'ra-1', url: url(ra), token: 'TOKEN-RA-secret' }],
+    attack: { name: 'attack', url: url(atk), token: 'TOKEN-ATK-secret' },
+    hosts: [{ name: 'laptop-7', url: url(host1), token: 'TOKEN-HOST-secret' }],
     staticDir: undefined,
     secureCookie: false,
     sessionIdleMs: 60_000,
@@ -51,7 +53,7 @@ before(async () => {
   await new Promise<void>((ok) => con.listen(0, '127.0.0.1', () => ok()));
   base = url(con);
 });
-after(() => [gw1, gw2, ids, ra, con].forEach((s) => s.close()));
+after(() => [gw1, gw2, ids, ra, atk, host1, con].forEach((s) => s.close()));
 
 async function req(method: string, p: string, opts: { cookie?: string; body?: unknown; header?: boolean; origin?: string } = {}) {
   const h: Record<string, string> = { 'content-type': 'application/json' };
@@ -147,6 +149,69 @@ test('event streams are relayed, with Last-Event-ID', async () => {
   assert.equal(r.headers.get('content-type'), 'text/event-stream');
   const t = await r.text();
   assert.match(t, /"last":"6"/);
+});
+
+test('releases: history and detail are readable; rollback and signed bundles are admin changes that name the person', async () => {
+  const v = await login(VIEW_PW);
+  assert.equal((await req('GET', '/api/gw/gw-a/v1/releases', { cookie: v })).status, 200);
+  assert.equal((await req('GET', '/api/gw/gw-a/v1/releases/12', { cookie: v })).status, 200);
+  assert.equal((await req('GET', '/api/gw/gw-a/v1/releases/x', { cookie: v })).status, 404);
+  assert.equal((await req('POST', '/api/gw/gw-a/v1/releases/3/rollback', { cookie: v, body: { if_version: 'v' } })).status, 403);
+  const a = await login(ADMIN_PW);
+  const n0 = seen.length;
+  assert.equal((await req('POST', '/api/gw/gw-a/v1/releases/3/rollback', { cookie: a, body: { if_version: 'v', note: 'bad route' } })).status, 200);
+  const hit = seen.slice(n0).find((x) => x.url === '/v1/releases/3/rollback')!;
+  assert.deepEqual(JSON.parse(hit.body), { if_version: 'v', note: 'bad route (console: console password)' });
+  assert.equal((await req('POST', '/api/gw/gw-a/v1/releases/signed', { cookie: a, body: { manifest: 'm', signature: 's', files: { 'gateway.json': 'x'.repeat(400_000) } } })).status, 200, 'a bundle may be larger than other bodies');
+  assert.equal((await req('POST', '/api/gw/gw-a/v1/blocks', { cookie: a, body: { files: 'x'.repeat(400_000) } })).status, 400, 'other bodies keep the small limit');
+  assert.equal((await req('POST', '/api/gw/gw-a/v1/releases/3', { cookie: a, body: {} })).status, 404);
+});
+
+test('attack runner: rounds are readable; only an admin starts one', async () => {
+  const v = await login(VIEW_PW);
+  for (const p of ['/api/attack/v1/health', '/api/attack/v1/runs', '/api/attack/v1/runs/4']) assert.equal((await req('GET', p, { cookie: v })).status, 200, p);
+  assert.equal((await req('POST', '/api/attack/v1/run', { cookie: v, body: {} })).status, 403);
+  assert.equal((await req('GET', '/api/attack/v1/runs/4/outcomes', { cookie: v })).status, 404);
+  const a = await login(ADMIN_PW);
+  const r = await req('POST', '/api/attack/v1/run', { cookie: a, body: {} });
+  assert.equal(r.status, 200);
+  assert.doesNotMatch(r.text, /TOKEN-/);
+  assert.ok(seen.some((x) => x.who === 'atk' && x.url === '/v1/run' && x.auth === 'Bearer TOKEN-ATK-secret'));
+});
+
+test('host agents: scans are readable; stop needs an admin and a reason, and names the person', async () => {
+  const v = await login(VIEW_PW);
+  for (const p of ['/api/hosts/laptop-7/v1/host', '/api/hosts/laptop-7/v1/health', '/api/hosts/laptop-7/v1/events?since=3']) assert.equal((await req('GET', p, { cookie: v })).status, 200, p);
+  assert.ok(seen.some((x) => x.who === 'host1' && x.url === '/v1/events?since=3'));
+  assert.equal((await req('GET', '/api/hosts/nope/v1/host', { cookie: v })).status, 404);
+  assert.equal((await req('POST', '/api/hosts/laptop-7/v1/processes/77/stop', { cookie: v, body: { reason: 'x' } })).status, 403);
+  const a = await login(ADMIN_PW);
+  assert.equal((await req('POST', '/api/hosts/laptop-7/v1/processes/77/stop', { cookie: a, body: {} })).status, 400);
+  assert.equal((await req('POST', '/api/hosts/laptop-7/v1/processes/77/kill', { cookie: a, body: { reason: 'x' } })).status, 404);
+  const n0 = seen.length;
+  assert.equal((await req('POST', '/api/hosts/laptop-7/v1/processes/77/stop', { cookie: a, body: { reason: 'unconfined agent', force: 'yes', extra: 1 } })).status, 200);
+  const hit = seen.slice(n0).find((x) => x.url === '/v1/processes/77/stop')!;
+  assert.deepEqual(JSON.parse(hit.body), { force: false, reason: 'unconfined agent (console: console password)' });
+  assert.equal((await req('POST', '/api/hosts/laptop-7/v1/scan', { cookie: a, body: {} })).status, 200);
+  const me = JSON.parse((await req('GET', '/api/me', { cookie: a })).text);
+  assert.equal(me.attack, true);
+  assert.deepEqual(me.hosts, ['laptop-7']);
+});
+
+test('the console keeps a trail of who changed what, without secrets', async () => {
+  const a = await login(ADMIN_PW);
+  await req('POST', '/api/blocks', { cookie: a, body: { kind: 'agent', subject: 'spiffe://acme/agent/trail', reason: 'trail test', password: 'nope', token: 'TOKEN-x' } });
+  const v = await login(VIEW_PW);
+  const r = JSON.parse((await req('GET', '/api/audit', { cookie: v })).text);
+  const e = r.entries.find((x: any) => x.subject === 'spiffe://acme/agent/trail');
+  assert.ok(e, 'the block is in the trail');
+  assert.equal(e.user, 'console password');
+  assert.equal(e.path, '/api/blocks');
+  assert.equal(e.status, 200);
+  assert.equal(e.reason, 'trail test');
+  assert.equal(e.password, undefined);
+  assert.equal(e.token, undefined);
+  assert.ok(r.entries.some((x: any) => x.action === 'sign_in'), 'sign-ins are there too');
 });
 
 test('sign-out ends the session', async () => {

@@ -1,0 +1,511 @@
+{
+  "suite": "Phase 22 test 1: revocation authority cluster on separate GCP VMs in three zones (real network, real faults)",
+  "environment": {
+    "vms": {
+      "aineb-ra1": {
+        "ip": "10.20.0.31",
+        "zone": "us-central1-a",
+        "machine": "e2-small"
+      },
+      "aineb-ra2": {
+        "ip": "10.20.0.32",
+        "zone": "us-central1-b",
+        "machine": "e2-small"
+      },
+      "aineb-ra3": {
+        "ip": "10.20.0.33",
+        "zone": "us-central1-c",
+        "machine": "e2-small"
+      }
+    },
+    "gateways": {
+      "gwA": {
+        "ip": "10.20.0.10",
+        "zone": "us-central1-a"
+      },
+      "gwB": {
+        "ip": "10.20.0.11",
+        "zone": "us-central1-b"
+      }
+    },
+    "driver": "aineb-gw (us-central1-a, e2-standard-2)",
+    "stale_ms": 3000,
+    "binaries": "release build, from the aineb image built on aineb-gw",
+    "kernel": {
+      "aineb-ra1": "6.1.0-57-cloud-amd64",
+      "aineb-ra2": "6.1.0-57-cloud-amd64",
+      "aineb-ra3": "6.1.0-57-cloud-amd64"
+    },
+    "rtt_ms_from_driver": {
+      "aineb-ra1": 0.628,
+      "aineb-ra2": 1.225,
+      "aineb-ra3": 1.205
+    },
+    "rtt_ms_between_nodes": {
+      "ra1-ra2": 1.095,
+      "ra1-ra3": 1.179,
+      "ra2-ra3": 1.377
+    }
+  },
+  "metrics": {
+    "propagation": {
+      "revoke_ack_ms": {
+        "n": 20,
+        "p50": 139.3,
+        "p95": 143.3,
+        "max": 143.6,
+        "min": 93.5
+      },
+      "ack_to_enforced_ms_gwA_zone_a": {
+        "n": 20,
+        "p50": 5.8,
+        "p95": 6.8,
+        "max": 11.0,
+        "min": 3.9
+      },
+      "ack_to_enforced_ms_gwB_zone_b": {
+        "n": 20,
+        "p50": 7.6,
+        "p95": 8.8,
+        "max": 9.0,
+        "min": 6.0
+      }
+    },
+    "leader_sigkill": {
+      "kill_to_ack_ms": {
+        "n": 3,
+        "p50": 1546.4,
+        "p95": 1910.4,
+        "max": 1910.4,
+        "min": 1280.2
+      }
+    },
+    "machine_crash": {
+      "crash_to_ack_ms": 6265,
+      "vm_back_after_s": 21
+    },
+    "partition_leader": {
+      "partition_to_new_leader_ms": 1965
+    },
+    "partition_gateway": {
+      "partition_to_fenced_ms": 3451,
+      "heal_to_open_ms": 3615
+    },
+    "clock_skew": {
+      "leader_clock_observations": {
+        "leader -2 s": "gateways stayed healthy",
+        "leader +2 s": "gateways stayed healthy"
+      }
+    },
+    "netem 50 ms +/- 10 ms delay and 5% loss": {
+      "revoke_ack_ms": {
+        "n": 10,
+        "p50": 763.1,
+        "p95": 2629.9,
+        "max": 2629.9,
+        "min": 611.9
+      },
+      "enforced_after_ack_ms": [
+        19,
+        9
+      ]
+    },
+    "netem 20 ms delay with 25% of packets reordered": {
+      "revoke_ack_ms": {
+        "n": 10,
+        "p50": 306.2,
+        "p95": 329.6,
+        "max": 329.6,
+        "min": 255.1
+      },
+      "enforced_after_ack_ms": [
+        6,
+        10
+      ]
+    },
+    "threshold_frost_propagation": {
+      "revoke_ack_ms": {
+        "n": 15,
+        "p50": 136.7,
+        "p95": 145.6,
+        "max": 146.0,
+        "min": 65.4
+      },
+      "ack_to_enforced_ms_gwA_zone_a": {
+        "n": 15,
+        "p50": 5.2,
+        "p95": 6.4,
+        "max": 6.7,
+        "min": 3.7
+      },
+      "ack_to_enforced_ms_gwB_zone_b": {
+        "n": 15,
+        "p50": 6.4,
+        "p95": 8.1,
+        "max": 8.4,
+        "min": 5.0
+      }
+    },
+    "threshold_frost_leader_sigkill": {
+      "kill_to_ack_ms": {
+        "n": 2,
+        "p50": 1618.6,
+        "p95": 1674.6,
+        "max": 1674.6,
+        "min": 1618.6
+      }
+    },
+    "threshold_frost": {
+      "signatures": 9,
+      "sign_p50_us": 3577,
+      "sign_p99_us": 5017,
+      "sign_max_us": 5017,
+      "cosign_ok": 4,
+      "cosign_refused": 1,
+      "sign_fail": 1
+    }
+  },
+  "summary": {
+    "total": 56,
+    "failed": 0,
+    "seconds": 190
+  },
+  "checks": [
+    {
+      "section": "setup",
+      "check": "3 authority nodes in 3 zones elect one ready leader",
+      "ok": true,
+      "observed": "leader node 1"
+    },
+    {
+      "section": "setup",
+      "check": "both gateways (zones a and b), each pointed at all 3 nodes, become healthy",
+      "ok": true,
+      "observed": "[200, 200]"
+    },
+    {
+      "section": "setup",
+      "check": "an agent is served by both gateways",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "propagation",
+      "check": "20 revocations acknowledged by a majority across zones and enforced on BOTH gateways",
+      "ok": true,
+      "observed": "ack p50 139.3 ms p95 143.3; enforced after ack p50 A 5.8 / B 7.6 ms, max 11 ms"
+    },
+    {
+      "section": "propagation",
+      "check": "bystander agents are still served on both gateways",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "leader_sigkill",
+      "check": "round 1: leader node 1 SIGKILLed; new leader acknowledges a revocation, both gateways enforce it",
+      "ok": true,
+      "observed": "kill->ack 1280 ms, enforced A 7 / B 7 ms after ack"
+    },
+    {
+      "section": "leader_sigkill",
+      "check": "round 1: node 1 restarts from its disk and catches up",
+      "ok": true,
+      "observed": "[23, 23, 23]"
+    },
+    {
+      "section": "leader_sigkill",
+      "check": "round 2: leader node 3 SIGKILLed; new leader acknowledges a revocation, both gateways enforce it",
+      "ok": true,
+      "observed": "kill->ack 1546 ms, enforced A 5 / B 8 ms after ack"
+    },
+    {
+      "section": "leader_sigkill",
+      "check": "round 2: node 3 restarts from its disk and catches up",
+      "ok": true,
+      "observed": "[25, 25, 25]"
+    },
+    {
+      "section": "leader_sigkill",
+      "check": "round 3: leader node 1 SIGKILLed; new leader acknowledges a revocation, both gateways enforce it",
+      "ok": true,
+      "observed": "kill->ack 1910 ms, enforced A 4 / B 6 ms after ack"
+    },
+    {
+      "section": "leader_sigkill",
+      "check": "round 3: node 1 restarts from its disk and catches up",
+      "ok": true,
+      "observed": "[27, 27, 27]"
+    },
+    {
+      "section": "leader_sigkill",
+      "check": "neither gateway was ever unhealthy during the failovers",
+      "ok": true,
+      "observed": "0 unhealthy samples"
+    },
+    {
+      "section": "machine_crash",
+      "check": "leader VM aineb-ra2 crashes (kernel reboot without sync); the others take over and a revocation is enforced on both gateways",
+      "ok": true,
+      "observed": "crash->ack 6265 ms, enforced A 5 / B 6 ms after ack"
+    },
+    {
+      "section": "machine_crash",
+      "check": "neither gateway became unhealthy",
+      "ok": true,
+      "observed": "{0: [], 1: []}"
+    },
+    {
+      "section": "machine_crash",
+      "check": "aineb-ra2 boots again",
+      "ok": true,
+      "observed": "21 s"
+    },
+    {
+      "section": "machine_crash",
+      "check": "the crashed node restarts from what it had fsynced and catches up; no acknowledged revocation was lost",
+      "ok": true,
+      "observed": "commit before crash 27, after rejoin 29"
+    },
+    {
+      "section": "machine_crash",
+      "check": "every revocation from before the crash is still enforced",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "partition_leader",
+      "check": "leader node 3 cut off from both peers (iptables): a revocation sent to it is NOT acknowledged",
+      "ok": true,
+      "observed": "(503, {'error': 'not_acknowledged'})"
+    },
+    {
+      "section": "partition_leader",
+      "check": "the majority side elects a new ready leader",
+      "ok": true,
+      "observed": "node 1 after 1965 ms"
+    },
+    {
+      "section": "partition_leader",
+      "check": "the new leader's revocation is enforced on both gateways (which can still reach the deposed leader)",
+      "ok": true,
+      "observed": "enforced A 5 / B 7 ms after ack"
+    },
+    {
+      "section": "partition_leader",
+      "check": "gateways stayed healthy: they follow the higher term and ignore the deposed leader",
+      "ok": true,
+      "observed": "{0: [], 1: []}"
+    },
+    {
+      "section": "partition_leader",
+      "check": "partition healed: the old leader steps down, keeps none of its unacknowledged entry and converges",
+      "ok": true,
+      "observed": "[('leader', 31), ('follower', 31), ('follower', 31)]"
+    },
+    {
+      "section": "partition_gateway",
+      "check": "before: the victim is served on gateway B",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "partition_gateway",
+      "check": "gateway B cut off from every authority node fences itself (fail closed) within stale_ms (3000 ms) plus a margin",
+      "ok": true,
+      "observed": "3451 ms"
+    },
+    {
+      "section": "partition_gateway",
+      "check": "while fenced it refuses requests (503); gateway A keeps serving",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "partition_gateway",
+      "check": "a revocation made during the partition is enforced on gateway A",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "partition_gateway",
+      "check": "partition healed: gateway B reopens by itself",
+      "ok": true,
+      "observed": "3610 ms"
+    },
+    {
+      "section": "partition_gateway",
+      "check": "and immediately enforces the revocation it missed (catch-up before serving)",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "no_quorum",
+      "check": "2 of 3 authority nodes down: a revocation is NOT acknowledged",
+      "ok": true,
+      "observed": "(503, {'error': 'not_acknowledged'})"
+    },
+    {
+      "section": "no_quorum",
+      "check": "both gateways fence (fail closed)",
+      "ok": true,
+      "observed": "5416 ms after the kills"
+    },
+    {
+      "section": "no_quorum",
+      "check": "and refuse requests while fenced",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "no_quorum",
+      "check": "quorum back: both gateways reopen by themselves",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "no_quorum",
+      "check": "earlier revocations still enforced on both gateways, other agents served",
+      "ok": true,
+      "observed": "['propagation-victim-0-67a19e', 'partition_gateway-63cdfc']"
+    },
+    {
+      "section": "clock_skew",
+      "check": "gateway B clock +1 s from the authority: stays healthy",
+      "ok": true,
+      "observed": "fenced=False"
+    },
+    {
+      "section": "clock_skew",
+      "check": "gateway B clock -1 s from the authority: stays healthy",
+      "ok": true,
+      "observed": "fenced=False"
+    },
+    {
+      "section": "clock_skew",
+      "check": "gateway B clock +5 s from the authority: fences (heartbeats look stale; NTP is a requirement)",
+      "ok": true,
+      "observed": "fenced=True"
+    },
+    {
+      "section": "clock_skew",
+      "check": "clock restored by chrony: gateway B healthy again",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "clock_skew",
+      "check": "leader clock skew of 2 s (either way): observed",
+      "ok": true,
+      "observed": "{'leader -2 s': 'gateways stayed healthy', 'leader +2 s': 'gateways stayed healthy'}"
+    },
+    {
+      "section": "netem",
+      "check": "kernel netem on all 3 authority VMs (50 ms +/- 10 ms delay and 5% loss): every revocation acknowledged and enforced on both gateways",
+      "ok": true,
+      "observed": "ack p50 763.1 ms p95 2629.9 ms; enforced A 19 / B 9 ms"
+    },
+    {
+      "section": "netem",
+      "check": "(50 ms +/- 10 ms delay and 5% loss) gateways stayed healthy",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "netem",
+      "check": "kernel netem on all 3 authority VMs (20 ms delay with 25% of packets reordered): every revocation acknowledged and enforced on both gateways",
+      "ok": true,
+      "observed": "ack p50 306.2 ms p95 329.6 ms; enforced A 6 / B 10 ms"
+    },
+    {
+      "section": "netem",
+      "check": "(20 ms delay with 25% of packets reordered) gateways stayed healthy",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "restart_all",
+      "check": "all 3 nodes killed and restarted: a leader is elected, the log and epoch continue",
+      "ok": true,
+      "observed": "commit 56 -> 57"
+    },
+    {
+      "section": "restart_all",
+      "check": "gateways reopen and earlier revocations are still enforced on both",
+      "ok": true,
+      "observed": "['propagation-victim-0-67a19e', 'partition_leader-f694ed', 'netem-last-5040c3']"
+    },
+    {
+      "section": "threshold_frost",
+      "check": "threshold mode: 3 nodes holding FROST shares (no node has the key) elect a ready leader",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "threshold_frost",
+      "check": "gateways keep the same ra_pubkey and accept the group's 2-of-3 heartbeats",
+      "ok": true,
+      "observed": "[200, 200]"
+    },
+    {
+      "section": "threshold_frost_propagation",
+      "check": "15 revocations acknowledged by a majority across zones and enforced on BOTH gateways",
+      "ok": true,
+      "observed": "ack p50 136.7 ms p95 145.6; enforced after ack p50 A 5.2 / B 6.4 ms, max 8 ms"
+    },
+    {
+      "section": "threshold_frost_propagation",
+      "check": "bystander agents are still served on both gateways",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "threshold_frost_leader_sigkill",
+      "check": "round 1: leader node 1 SIGKILLed; new leader acknowledges a revocation, both gateways enforce it",
+      "ok": true,
+      "observed": "kill->ack 1675 ms, enforced A 10 / B 14 ms after ack"
+    },
+    {
+      "section": "threshold_frost_leader_sigkill",
+      "check": "round 1: node 1 restarts from its disk and catches up",
+      "ok": true,
+      "observed": "[18, 18, 18]"
+    },
+    {
+      "section": "threshold_frost_leader_sigkill",
+      "check": "round 2: leader node 3 SIGKILLed; new leader acknowledges a revocation, both gateways enforce it",
+      "ok": true,
+      "observed": "kill->ack 1619 ms, enforced A 5 / B 9 ms after ack"
+    },
+    {
+      "section": "threshold_frost_leader_sigkill",
+      "check": "round 2: node 3 restarts from its disk and catches up",
+      "ok": true,
+      "observed": "[20, 20, 20]"
+    },
+    {
+      "section": "threshold_frost_leader_sigkill",
+      "check": "neither gateway was ever unhealthy during the failovers",
+      "ok": true,
+      "observed": "0 unhealthy samples"
+    },
+    {
+      "section": "threshold_frost",
+      "check": "cross-zone threshold signing latency (leader + one cosigner per signature)",
+      "ok": true,
+      "observed": "{'signatures': 9, 'sign_p50_us': 3577, 'sign_p99_us': 5017, 'sign_max_us': 5017, 'cosign_ok': 4, 'cosign_refused': 1, 'sign_fail': 1}"
+    },
+    {
+      "section": "threshold_frost",
+      "check": "with 1 of 3 shares alive no heartbeat can be signed: both gateways fence",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "threshold_frost",
+      "check": "shares back: gateways reopen",
+      "ok": true,
+      "observed": ""
+    }
+  ]
+}

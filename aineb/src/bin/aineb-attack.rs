@@ -1,5 +1,7 @@
 //! aineb-attack — live synthetic attacker for a running gateway (staging first).
 //!   aineb-attack <config.json> [--rounds N] [--interval SECS] [--alert-file FILE] [--on-alert CMD] [--report FILE]
+//!   aineb-attack <config.json> --serve ADDR --token-file F [--viewer-token-file F] [--interval SECS] [--history FILE] [--allow-remote]
+//!   (phase 20) a service with an admin API for the console: GET /v1/health, /v1/runs, /v1/runs/{id}; POST /v1/run.
 //! --rounds 0 runs forever. Each round prints one JSON line. Any alert (an attack that was allowed, or a failed control
 //! request) is appended to --alert-file and passed to --on-alert (run under `sh -c` with AINEB_ALERT set).
 //! Exit code: 0 no alert in any round, 1 at least one alert, 2 usage/config error.
@@ -32,6 +34,23 @@ fn main() {
             eprintln!("aineb-attack: agentic section: {e}");
             std::process::exit(2)
         }));
+    // phase 20: service mode for the console (admin API; scheduled and on-demand rounds)
+    if let Some(listen) = opt("--serve") {
+        let rd = |k: &str| opt(k).map(|f| std::fs::read_to_string(&f).unwrap_or_else(|e| panic!("{f}: {e}")).trim().to_string());
+        let token = rd("--token-file").unwrap_or_else(|| {
+            eprintln!("aineb-attack: --serve needs --token-file");
+            std::process::exit(2)
+        });
+        let sc = aineb_token::attackd::ServeCfg { listen, token, viewer: rd("--viewer-token-file"), allow_remote: a.iter().any(|x| x == "--allow-remote"), interval: opt("--interval").and_then(|v| v.parse().ok()).unwrap_or(0), history: opt("--history") };
+        let h = aineb_token::attackd::AttackService::start(cfg, agentic, sc).unwrap_or_else(|e| {
+            eprintln!("aineb-attack: {e}");
+            std::process::exit(2)
+        });
+        println!("aineb-attack serving on {}", h.addr);
+        loop {
+            std::thread::park();
+        }
+    }
     let mut at = Attacker::new(cfg).unwrap_or_else(|e| {
         eprintln!("aineb-attack: {e}");
         std::process::exit(2)

@@ -1,0 +1,15 @@
+ Container aineb-trial-tools-run-170fcc6d8e97 Creating 
+ Container aineb-trial-tools-run-170fcc6d8e97 Created 
+Agent spiffe://trial.local/agent/ledger-1796963678 works for trial:priya. Its pass lasts just under 5 minutes.
+
+ok   1. An ordinary request, properly signed              200 Hostname: 9257013614e4
+ok   2. A copied pass, signed with someone else's key     401 {"error":"unauthorized","code":"BadPop"}
+ok   3. A destination that is not on the list             404 {"error":"no_route"}
+ok   4. Reading a web page (outside content)              200 Hostname: 9257013614e4
+ok   5. ...then trying to pay: must wait for Priya        403 {"error":"approval_required","reason":"approval required","action_hash":"1b848b0
+   (Priya approves on her phone: her key signs exactly this payment)
+ok   6. ...after Priya approves, the same payment goes    200 Hostname: 9257013614e4
+   (an administrator cancels the agent)
+ok   7. The cancelled agent tries again                   401 {"error":"unauthorized","code":"RevokedAgent"}
+
+7 passed, 0 failed. Every decision above is in the gateway's signed audit log.

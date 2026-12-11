@@ -1,0 +1,1707 @@
+{
+  "total": 243,
+  "failed": 0,
+  "checks": [
+    {
+      "role": "admin",
+      "page": "overview",
+      "what": "filter \"1h\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "overview",
+      "what": "filter \"6h\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "overview",
+      "what": "filter \"24h\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "overview",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "overview",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "live",
+      "what": "filter \"Everything130\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "live",
+      "what": "filter \"Refused16\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "live",
+      "what": "filter \"Held4\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "live",
+      "what": "filter \"Watch-only0\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "live",
+      "what": "filter \"Admin actions0\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "live",
+      "what": "search narrows to nothing for a nonsense term",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "live",
+      "what": "export CSV downloads a file",
+      "ok": true,
+      "seen": "aineb-decisions-2026-12-10-20-57-06.csv 18727 B"
+    },
+    {
+      "role": "admin",
+      "page": "live",
+      "what": "export JSON downloads a file",
+      "ok": true,
+      "seen": "aineb-decisions-2026-12-10-20-57-07.json 49056 B"
+    },
+    {
+      "role": "admin",
+      "page": "live",
+      "what": "a row opens its detail panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "live",
+      "what": "Esc closes the panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "live",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "live",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "traffic",
+      "what": "filter \"15 min\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "traffic",
+      "what": "filter \"1 hour\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "traffic",
+      "what": "filter \"Agents (6)\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "traffic",
+      "what": "filter \"People (6)\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "traffic",
+      "what": "filter \"Routes (5)\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "traffic",
+      "what": "select with 5 options works",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "traffic",
+      "what": "search narrows to nothing for a nonsense term",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "traffic",
+      "what": "export CSV downloads a file",
+      "ok": true,
+      "seen": "aineb-traffic-routes-2026-12-10-20-57-11.csv 152 B"
+    },
+    {
+      "role": "admin",
+      "page": "traffic",
+      "what": "export JSON downloads a file",
+      "ok": true,
+      "seen": "aineb-traffic-routes-2026-12-10-20-57-11.json 573 B"
+    },
+    {
+      "role": "admin",
+      "page": "traffic",
+      "what": "refresh button",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "traffic",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "traffic",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "agents",
+      "what": "tab \"Fleet5\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "agents",
+      "what": "tab \"Blocked0\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "agents",
+      "what": "tab \"Restricted sessions2\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "agents",
+      "what": "filter \"All5\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "agents",
+      "what": "filter \"Active5\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "agents",
+      "what": "filter \"Idle0\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "agents",
+      "what": "filter \"Restricted2\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "agents",
+      "what": "filter \"Cards\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "agents",
+      "what": "filter \"Table\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "agents",
+      "what": "select with 4 options works",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "agents",
+      "what": "search narrows to nothing for a nonsense term",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "agents",
+      "what": "export CSV downloads a file",
+      "ok": true,
+      "seen": "aineb-agents-2026-12-10-20-57-16.csv 888 B"
+    },
+    {
+      "role": "admin",
+      "page": "agents",
+      "what": "export JSON downloads a file",
+      "ok": true,
+      "seen": "aineb-agents-2026-12-10-20-57-16.json 1937 B"
+    },
+    {
+      "role": "admin",
+      "page": "agents",
+      "what": "a row opens its detail panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "agents",
+      "what": "Esc closes the panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "agents",
+      "what": "refresh button",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "agents",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "agents",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "people",
+      "what": "select with 4 options works",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "people",
+      "what": "search narrows to nothing for a nonsense term",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "people",
+      "what": "export CSV downloads a file",
+      "ok": true,
+      "seen": "aineb-people-2026-12-10-20-57-19.csv 424 B"
+    },
+    {
+      "role": "admin",
+      "page": "people",
+      "what": "export JSON downloads a file",
+      "ok": true,
+      "seen": "aineb-people-2026-12-10-20-57-19.json 871 B"
+    },
+    {
+      "role": "admin",
+      "page": "people",
+      "what": "a row opens its detail panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "people",
+      "what": "Esc closes the panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "people",
+      "what": "refresh button",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "people",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "people",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "hosts",
+      "what": "filter \"All4\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "hosts",
+      "what": "filter \"Not confined3\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "hosts",
+      "what": "filter \"Around the gateway1\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "hosts",
+      "what": "filter \"Confined1\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "hosts",
+      "what": "search narrows to nothing for a nonsense term",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "hosts",
+      "what": "export CSV downloads a file",
+      "ok": true,
+      "seen": "aineb-host-dev-laptop-7-2026-12-10-20-57-23.csv 1094 B"
+    },
+    {
+      "role": "admin",
+      "page": "hosts",
+      "what": "export JSON downloads a file",
+      "ok": true,
+      "seen": "aineb-host-dev-laptop-7-2026-12-10-20-57-23.json 1883 B"
+    },
+    {
+      "role": "admin",
+      "page": "hosts",
+      "what": "refresh button",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "hosts",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "hosts",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "map",
+      "what": "filter \"15 min\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "map",
+      "what": "filter \"1 hour\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "map",
+      "what": "filter \"Everything in the feed\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "map",
+      "what": "filter \"All requests\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "map",
+      "what": "filter \"Refused or held only\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "map",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "map",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "approvals",
+      "what": "tab \"Waiting4\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "approvals",
+      "what": "tab \"Decided0\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "approvals",
+      "what": "a row opens its detail panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "approvals",
+      "what": "Esc closes the panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "approvals",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "approvals",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "grants",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "grants",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "releases",
+      "what": "export CSV downloads a file",
+      "ok": true,
+      "seen": "aineb-releases-gw-trial-2026-12-10-20-57-32.csv 153 B"
+    },
+    {
+      "role": "admin",
+      "page": "releases",
+      "what": "export JSON downloads a file",
+      "ok": true,
+      "seen": "aineb-releases-gw-trial-2026-12-10-20-57-32.json 260 B"
+    },
+    {
+      "role": "admin",
+      "page": "releases",
+      "what": "a row opens its detail panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "releases",
+      "what": "Esc closes the panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "releases",
+      "what": "refresh button",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "releases",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "releases",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "attacks",
+      "what": "export says when there is nothing to export",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "attacks",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "attacks",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "audit",
+      "what": "filter \"Everything10\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "audit",
+      "what": "filter \"Blocks and cancellations0\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "audit",
+      "what": "filter \"Approvals0\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "audit",
+      "what": "filter \"Configuration and releases0\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "audit",
+      "what": "filter \"Grants and providers0\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "audit",
+      "what": "filter \"Sign-ins10\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "audit",
+      "what": "filter \"Refused or failed0\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "audit",
+      "what": "search narrows to nothing for a nonsense term",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "audit",
+      "what": "export CSV downloads a file",
+      "ok": true,
+      "seen": "aineb-audit-2026-12-10-20-57-38.csv 775 B"
+    },
+    {
+      "role": "admin",
+      "page": "audit",
+      "what": "export JSON downloads a file",
+      "ok": true,
+      "seen": "aineb-audit-2026-12-10-20-57-38.json 1898 B"
+    },
+    {
+      "role": "admin",
+      "page": "audit",
+      "what": "a row opens its detail panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "audit",
+      "what": "Esc closes the panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "audit",
+      "what": "refresh button",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "audit",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "audit",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "health",
+      "what": "refresh button",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "health",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "health",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "setup",
+      "what": "select with 6 options works",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "setup",
+      "what": "refresh button",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "setup",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "setup",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "shell",
+      "what": "Ctrl+K search jumps to a page",
+      "ok": true,
+      "seen": "http://127.0.0.1:8080/#/traffic"
+    },
+    {
+      "role": "admin",
+      "page": "shell",
+      "what": "? shows the keyboard shortcuts",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "shell",
+      "what": "g then a goes to Agents",
+      "ok": true,
+      "seen": "http://127.0.0.1:8080/#/agents"
+    },
+    {
+      "role": "admin",
+      "page": "shell",
+      "what": "the bell opens notifications",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "shell",
+      "what": "mark all as read clears the count",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "shell",
+      "what": "theme switch to dark",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "shell",
+      "what": "the menu collapses and expands",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "shell",
+      "what": "account menu lists shortcuts and sign out",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "admin",
+      "page": "shell",
+      "what": "sign out returns to sign-in",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "overview",
+      "what": "filter \"1h\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "overview",
+      "what": "filter \"6h\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "overview",
+      "what": "filter \"24h\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "overview",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "overview",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "live",
+      "what": "filter \"Everything130\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "live",
+      "what": "filter \"Refused16\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "live",
+      "what": "filter \"Held4\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "live",
+      "what": "filter \"Watch-only0\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "live",
+      "what": "filter \"Admin actions0\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "live",
+      "what": "search narrows to nothing for a nonsense term",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "live",
+      "what": "export CSV downloads a file",
+      "ok": true,
+      "seen": "aineb-decisions-2026-12-10-20-57-52.csv 18727 B"
+    },
+    {
+      "role": "viewer",
+      "page": "live",
+      "what": "export JSON downloads a file",
+      "ok": true,
+      "seen": "aineb-decisions-2026-12-10-20-57-52.json 49056 B"
+    },
+    {
+      "role": "viewer",
+      "page": "live",
+      "what": "a row opens its detail panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "live",
+      "what": "Esc closes the panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "live",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "live",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "traffic",
+      "what": "filter \"15 min\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "traffic",
+      "what": "filter \"1 hour\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "traffic",
+      "what": "filter \"Agents (6)\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "traffic",
+      "what": "filter \"People (6)\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "traffic",
+      "what": "filter \"Routes (5)\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "traffic",
+      "what": "select with 5 options works",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "traffic",
+      "what": "search narrows to nothing for a nonsense term",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "traffic",
+      "what": "export CSV downloads a file",
+      "ok": true,
+      "seen": "aineb-traffic-routes-2026-12-10-20-57-56.csv 152 B"
+    },
+    {
+      "role": "viewer",
+      "page": "traffic",
+      "what": "export JSON downloads a file",
+      "ok": true,
+      "seen": "aineb-traffic-routes-2026-12-10-20-57-57.json 573 B"
+    },
+    {
+      "role": "viewer",
+      "page": "traffic",
+      "what": "refresh button",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "traffic",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "traffic",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "agents",
+      "what": "tab \"Fleet5\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "agents",
+      "what": "tab \"Blocked0\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "agents",
+      "what": "tab \"Restricted sessions2\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "agents",
+      "what": "filter \"All5\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "agents",
+      "what": "filter \"Active5\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "agents",
+      "what": "filter \"Idle0\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "agents",
+      "what": "filter \"Restricted2\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "agents",
+      "what": "filter \"Cards\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "agents",
+      "what": "filter \"Table\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "agents",
+      "what": "select with 4 options works",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "agents",
+      "what": "search narrows to nothing for a nonsense term",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "agents",
+      "what": "export CSV downloads a file",
+      "ok": true,
+      "seen": "aineb-agents-2026-12-10-20-58-01.csv 888 B"
+    },
+    {
+      "role": "viewer",
+      "page": "agents",
+      "what": "export JSON downloads a file",
+      "ok": true,
+      "seen": "aineb-agents-2026-12-10-20-58-01.json 1937 B"
+    },
+    {
+      "role": "viewer",
+      "page": "agents",
+      "what": "a row opens its detail panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "agents",
+      "what": "Esc closes the panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "agents",
+      "what": "refresh button",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "agents",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "agents",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "people",
+      "what": "select with 4 options works",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "people",
+      "what": "search narrows to nothing for a nonsense term",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "people",
+      "what": "export CSV downloads a file",
+      "ok": true,
+      "seen": "aineb-people-2026-12-10-20-58-04.csv 424 B"
+    },
+    {
+      "role": "viewer",
+      "page": "people",
+      "what": "export JSON downloads a file",
+      "ok": true,
+      "seen": "aineb-people-2026-12-10-20-58-05.json 871 B"
+    },
+    {
+      "role": "viewer",
+      "page": "people",
+      "what": "a row opens its detail panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "people",
+      "what": "Esc closes the panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "people",
+      "what": "refresh button",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "people",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "people",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "hosts",
+      "what": "filter \"All4\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "hosts",
+      "what": "filter \"Not confined3\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "hosts",
+      "what": "filter \"Around the gateway1\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "hosts",
+      "what": "filter \"Confined1\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "hosts",
+      "what": "search narrows to nothing for a nonsense term",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "hosts",
+      "what": "export CSV downloads a file",
+      "ok": true,
+      "seen": "aineb-host-dev-laptop-7-2026-12-10-20-58-08.csv 1094 B"
+    },
+    {
+      "role": "viewer",
+      "page": "hosts",
+      "what": "export JSON downloads a file",
+      "ok": true,
+      "seen": "aineb-host-dev-laptop-7-2026-12-10-20-58-09.json 1883 B"
+    },
+    {
+      "role": "viewer",
+      "page": "hosts",
+      "what": "refresh button",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "hosts",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "hosts",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "map",
+      "what": "filter \"15 min\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "map",
+      "what": "filter \"1 hour\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "map",
+      "what": "filter \"Everything in the feed\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "map",
+      "what": "filter \"All requests\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "map",
+      "what": "filter \"Refused or held only\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "map",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "map",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "approvals",
+      "what": "tab \"Waiting4\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "approvals",
+      "what": "tab \"Decided0\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "approvals",
+      "what": "a row opens its detail panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "approvals",
+      "what": "Esc closes the panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "approvals",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "approvals",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "grants",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "grants",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "releases",
+      "what": "export CSV downloads a file",
+      "ok": true,
+      "seen": "aineb-releases-gw-trial-2026-12-10-20-58-17.csv 153 B"
+    },
+    {
+      "role": "viewer",
+      "page": "releases",
+      "what": "export JSON downloads a file",
+      "ok": true,
+      "seen": "aineb-releases-gw-trial-2026-12-10-20-58-18.json 260 B"
+    },
+    {
+      "role": "viewer",
+      "page": "releases",
+      "what": "a row opens its detail panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "releases",
+      "what": "Esc closes the panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "releases",
+      "what": "refresh button",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "releases",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "releases",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "attacks",
+      "what": "export says when there is nothing to export",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "attacks",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "attacks",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "audit",
+      "what": "filter \"Everything12\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "audit",
+      "what": "filter \"Blocks and cancellations0\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "audit",
+      "what": "filter \"Approvals0\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "audit",
+      "what": "filter \"Configuration and releases0\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "audit",
+      "what": "filter \"Grants and providers0\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "audit",
+      "what": "filter \"Sign-ins12\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "audit",
+      "what": "filter \"Refused or failed0\" selects",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "audit",
+      "what": "search narrows to nothing for a nonsense term",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "audit",
+      "what": "export CSV downloads a file",
+      "ok": true,
+      "seen": "aineb-audit-2026-12-10-20-58-23.csv 920 B"
+    },
+    {
+      "role": "viewer",
+      "page": "audit",
+      "what": "export JSON downloads a file",
+      "ok": true,
+      "seen": "aineb-audit-2026-12-10-20-58-23.json 2275 B"
+    },
+    {
+      "role": "viewer",
+      "page": "audit",
+      "what": "a row opens its detail panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "audit",
+      "what": "Esc closes the panel",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "audit",
+      "what": "refresh button",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "audit",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "audit",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "health",
+      "what": "refresh button",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "health",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "health",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "setup",
+      "what": "refresh button",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "setup",
+      "what": "no script errors",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "setup",
+      "what": "no failed API calls",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "shell",
+      "what": "Ctrl+K search jumps to a page",
+      "ok": true,
+      "seen": "http://127.0.0.1:8080/#/traffic"
+    },
+    {
+      "role": "viewer",
+      "page": "shell",
+      "what": "? shows the keyboard shortcuts",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "shell",
+      "what": "g then a goes to Agents",
+      "ok": true,
+      "seen": "http://127.0.0.1:8080/#/agents"
+    },
+    {
+      "role": "viewer",
+      "page": "shell",
+      "what": "the bell opens notifications",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "shell",
+      "what": "mark all as read clears the count",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "shell",
+      "what": "theme switch to dark",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "shell",
+      "what": "the menu collapses and expands",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "shell",
+      "what": "account menu lists shortcuts and sign out",
+      "ok": true,
+      "seen": ""
+    },
+    {
+      "role": "viewer",
+      "page": "shell",
+      "what": "sign out returns to sign-in",
+      "ok": true,
+      "seen": ""
+    }
+  ]
+}

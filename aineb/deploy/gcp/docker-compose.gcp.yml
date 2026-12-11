@@ -13,5 +13,11 @@ services:
       CONSOLE_HOSTS: '[{"name":"aineb-laptop","url":"http://${AINEB_LAPTOP_IP:-10.20.0.20}:9470","token_file":"/secrets/host_aineb-laptop.txt"}]'
   grafana:
     ports: !override ["3000:3000"]
+    environment:
+      # Grafana refuses requests whose Origin host differs from the Host it receives ("origin not allowed"). Through
+      # Cloud Shell Web Preview the browser's origin is 3000-<WEB_HOST> while Grafana sees localhost:3000. Trust the
+      # proxy's X-Forwarded-Host, and any exact hosts in GRAFANA_TRUSTED_ORIGINS (.env, space separated, no scheme).
+      GF_SECURITY_CSRF_ADDITIONAL_HEADERS: X-Forwarded-Host
+      GF_SECURITY_CSRF_TRUSTED_ORIGINS: ${GRAFANA_TRUSTED_ORIGINS:-}
   prometheus:
     ports: !override ["127.0.0.1:9090:9090"]

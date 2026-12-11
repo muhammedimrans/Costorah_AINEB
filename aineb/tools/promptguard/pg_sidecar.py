@@ -48,7 +48,7 @@ class Scorer:
         wins, owner = [], []
         for i, t in enumerate(texts):
             for w in self.windows(t):
-                wins.append(self.tok.build_inputs_with_special_tokens(w)); owner.append(i)
+                wins.append([self.tok.cls_token_id] + w + [self.tok.sep_token_id]); owner.append(i)   # [CLS] window [SEP]
         best = [0.0] * len(texts)
         with self.lock, torch.no_grad():
             for b in range(0, len(wins), batch):

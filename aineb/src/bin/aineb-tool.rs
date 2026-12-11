@@ -16,6 +16,9 @@
 //!                   closed-loop load: N threads, each with its own pass (one line of FILE per thread, so per-agent rate
 //!                   limits apply per thread), a fresh signature and a new connection per request. Prints a JSON summary:
 //!                   requests/s, latency percentiles (ms), status codes, connection errors.
+//!   exchange --idsvc http://HOST:PORT --iss NAME --sk F --subject-token-file F --actor-token-file F
+//!                   RFC 8693 token exchange at aineb-idsvc: a person's token (subject) + the agent workload's JWT-SVID
+//!                   (actor) + proof of possession of the agent key --sk. Prints the issued pass (or the refusal).
 //!   enroll --sk F --challenge HEX  -> "<public key hex> <signature hex>": proves to the setup wizard that this approver
 //!                   holds the key (Ed25519 over "aineb-approver-enroll-v1\0" || challenge). The key never leaves.
 use aineb_token::canary::hex;
@@ -282,6 +285,31 @@ fn main() {
                 "ok_rps": ((ok as f64 / el) * 10.0).round() / 10.0, "p50_ms": p(0.5), "p90_ms": p(0.9), "p99_ms": p(0.99), "max_ms": p(1.0),
                 "codes": codes.lock().unwrap().iter().map(|(k, v)| (k.to_string(), *v)).collect::<HashMap<_, _>>(), "errors": *errs.lock().unwrap(),
             }));
+        }
+        "exchange" => {
+            let f = flags(&a[2..]);
+            let g = |k: &str| f.get(k).unwrap_or_else(|| panic!("missing --{k}")).clone();
+            let sk = SigningKey::from_bytes(&unhex::<32>(&std::fs::read_to_string(g("sk")).unwrap()));
+            let rd = |k: &str| std::fs::read_to_string(g(k)).unwrap_or_else(|e| panic!("--{k}: {e}")).trim().to_string();
+            let form = aineb_token::idsvc::build_exchange_form(&g("iss"), &rd("subject-token-file"), &rd("actor-token-file"), &sk, now(), rnd::<16>());
+            let url = g("idsvc");
+            let rest = url.strip_prefix("http://").expect("http:// only (aineb-idsvc on a private network)");
+            let hostport = rest.trim_end_matches('/');
+            use std::io::Write;
+            let mut st = std::net::TcpStream::connect(hostport).expect("connect");
+            let req = format!("POST /token HTTP/1.1\r\nHost: {hostport}\r\nConnection: close\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\n\r\n{form}", form.len());
+            st.write_all(req.as_bytes()).unwrap();
+            let mut out = String::new();
+            st.read_to_string(&mut out).ok();
+            let (head, body) = out.split_once("\r\n\r\n").unwrap_or((&out, ""));
+            let status = head.split_whitespace().nth(1).unwrap_or("0");
+            match serde_json::from_str::<serde_json::Value>(body).ok().and_then(|v| v["access_token"].as_str().map(String::from)) {
+                Some(t) if status == "200" => println!("{t}"),
+                _ => {
+                    eprintln!("refused: HTTP {status} {body}");
+                    std::process::exit(1);
+                }
+            }
         }
         "enroll" => {
             use ed25519_dalek::Signer;

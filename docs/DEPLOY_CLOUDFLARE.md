@@ -29,9 +29,12 @@ Then Custom domains → add `costorah.com` (and `www` if wanted).
 
 - Without `VITE_CONSOLE_URL` the log-in card says sign-in isn't open yet, so the site can go live before the console.
 - `public/_headers` sets security headers on Cloudflare Pages (GitHub Pages ignores it).
-- Routing is by hash (`/#how-it-works`), so no rewrite rules are needed.
-- The GitHub Pages workflow (`.github/workflows/deploy.yml`) keeps working; turn it off once Pages is live if you
-  want a single copy.
+- Pages are real paths (`/how-it-works`, `/follow-a-request`, `/deploy`, `/docs`). The build has no `404.html`, so
+  Cloudflare Pages serves `index.html` for every path and the site picks the page; no rewrite rules are needed.
+- One codebase, two sites. Without `VITE_SITE` the build is the public product site (`src/site/`). The GitHub Pages
+  workflow builds with `VITE_SITE=internal`: the explainer and research tools (`src/InternalApp.tsx`) for the team.
+  Each bundle contains only its own site, and the public site never links to the internal one. GitHub Pages is
+  still reachable by anyone with its address; turn it off in the repository settings if it should not be.
 
 ## 2. Console through a Cloudflare Tunnel (owners only)
 

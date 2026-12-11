@@ -51,7 +51,9 @@ RUN=$(k -n kube-system get pods -l app.kubernetes.io/name=tetragon -o jsonpath='
 ok setup "Tetragon installed with Helm ($TV), one agent per node" $(echo "$RUN" | grep -q Running && echo 1 || echo 0) "$RUN"
 python3 -c "import json; json.dump({'nodes': '''$NODES''', 'tetragon': '''$TV''', 'kubectl': '$KV', 'helm': '$HV'}, open('$W/env.json','w'))"
 
-# ---- workloads
+# ---- workloads (a fresh namespace each run)
+k delete tracingpolicy aineb-agent-confinement --ignore-not-found >/dev/null 2>&1
+k delete ns aineb-lab --ignore-not-found --wait=true --timeout=120s >/dev/null 2>&1
 k create ns aineb-lab >/dev/null 2>&1
 cat > apps.yaml <<'Y'
 apiVersion: apps/v1
@@ -100,7 +102,7 @@ SVC_PUB=$($T keygen svc.sk); AG_PUB=$($T keygen agent.sk); $T init-secrets secre
 python3 -c "import json; json.dump({'gw_id':'gw-k8s','iss':'idp','aud':'gw-k8s','tenant':'acme','listen':'0.0.0.0:9443','admin_listen':'127.0.0.1:9444',
  'upstream':'$SVC_IP:80','service_keys':[{'kid':1,'pubkey':'$SVC_PUB'}],'approvers':[],'allow_no_revocation':True,
  'routes':[{'prefix':'/','effect':'read'}],'audit_dir':'/gw/audit','secrets_dir':'/gw/secrets','checkpoint_every':50}, open('gateway.json','w'))"
-$T mint --sk svc.sk --kid 1 --iss idp --aud gw-k8s --tenant acme --agent spiffe://acme/agent/research-bot --human alice@acme --cnf $AG_PUB --ttl 3000 > pass.txt
+$T mint --sk svc.sk --kid 1 --iss idp --aud gw-k8s --tenant acme --agent spiffe://acme/agent/research-bot --human alice@acme --cnf $AG_PUB --ttl 280 > pass.txt   # passes live at most 300 s
 k -n aineb-lab exec gateway -- mkdir -p /gw/secrets
 k -n aineb-lab cp $O/bin-new/aineb-gateway gateway:/gw/aineb-gateway; k -n aineb-lab cp gateway.json gateway:/gw/gateway.json
 for f in secrets/*; do k -n aineb-lab cp $f gateway:/gw/secrets/$(basename $f); done
@@ -144,7 +146,8 @@ spec:
       matchActions: [{action: Sigkill}]
 P
 t0=$(date +%s.%N); k apply -f policy.yaml >/dev/null
-for i in $(seq 1 60); do echo "$(tcp agent 1.1.1.1 443)" | grep -q connected || break; sleep 1; done
+# in force when BOTH kprobes act: Tetragon loads them one after the other (the first run tested the token too early)
+for i in $(seq 1 60); do echo "$(tcp agent 1.1.1.1 443)" | grep -q connected || { echo "$(sat agent)" | grep -q "rc=137" && break; }; sleep 1; done
 t1=$(date +%s.%N)
 ok policy "TracingPolicy applied (scoped to pods labelled app=ai-agent); in force after" 1 "$(python3 -c "print(round($t1-$t0,1))") s"
 

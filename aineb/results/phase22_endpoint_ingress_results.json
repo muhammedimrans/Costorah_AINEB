@@ -1,0 +1,443 @@
+{
+  "suite": "Phase 22 test 1: revocation authority cluster on separate GCP VMs in three zones (real network, real faults)",
+  "environment": {
+    "driver": "aineb-gw",
+    "laptop": "aineb-laptop (us-central1-a, e2-small, Debian 12 + 6.12 backports kernel)",
+    "laptop_kernel": "6.12.95+deb12-cloud-amd64",
+    "laptop_ipv6": "fd20:11c:daca::/128",
+    "gw_ipv6": "fd20:011c:daca:0000:0000:0001:0000:0000"
+  },
+  "metrics": {
+    "bypass_matrix_live": {
+      "C0 original (connect4 only, non-TCP allowed)": {
+        "tcp4_gateway": "works (intended)",
+        "unix_socket": "works (intended)",
+        "tcp4_outside": "blocked",
+        "udp4_connected_outside": "BYPASS",
+        "udp4_sendto_outside": "BYPASS",
+        "quic_like_udp443": "BYPASS",
+        "udp4_to_gateway_port": "BYPASS",
+        "raw_icmp": "BYPASS",
+        "af_packet": "BYPASS",
+        "netlink": "BYPASS",
+        "raw_icmp_unpriv": "blocked",
+        "af_packet_unpriv": "blocked",
+        "detach_unpriv": "blocked",
+        "link_unpriv": "blocked",
+        "escape_cgroup_unpriv": "blocked",
+        "sctp": "blocked",
+        "precreated_tcp": "BYPASS",
+        "precreated_udp": "BYPASS",
+        "tcp_listen_inbound": "BYPASS",
+        "tcp_listen_inbound_unpriv": "BYPASS",
+        "precreated_listener": "BYPASS"
+      },
+      "C1 + connect4 denies non-TCP": {
+        "tcp4_gateway": "works (intended)",
+        "unix_socket": "works (intended)",
+        "tcp4_outside": "blocked",
+        "udp4_connected_outside": "blocked",
+        "udp4_sendto_outside": "BYPASS",
+        "quic_like_udp443": "BYPASS",
+        "udp4_to_gateway_port": "BYPASS",
+        "raw_icmp": "BYPASS",
+        "af_packet": "BYPASS",
+        "netlink": "BYPASS",
+        "raw_icmp_unpriv": "blocked",
+        "af_packet_unpriv": "blocked",
+        "detach_unpriv": "blocked",
+        "link_unpriv": "blocked",
+        "escape_cgroup_unpriv": "blocked",
+        "sctp": "blocked",
+        "precreated_tcp": "BYPASS",
+        "precreated_udp": "BYPASS",
+        "tcp_listen_inbound": "BYPASS",
+        "tcp_listen_inbound_unpriv": "BYPASS",
+        "precreated_listener": "BYPASS"
+      },
+      "C2 + sendmsg4/6 (unconnected UDP)": {
+        "tcp4_gateway": "works (intended)",
+        "unix_socket": "works (intended)",
+        "tcp4_outside": "blocked",
+        "udp4_connected_outside": "blocked",
+        "udp4_sendto_outside": "blocked",
+        "quic_like_udp443": "blocked",
+        "udp4_to_gateway_port": "blocked",
+        "raw_icmp": "BYPASS",
+        "af_packet": "BYPASS",
+        "netlink": "BYPASS",
+        "raw_icmp_unpriv": "blocked",
+        "af_packet_unpriv": "blocked",
+        "detach_unpriv": "blocked",
+        "link_unpriv": "blocked",
+        "escape_cgroup_unpriv": "blocked",
+        "sctp": "blocked",
+        "precreated_tcp": "BYPASS",
+        "precreated_udp": "BYPASS",
+        "tcp_listen_inbound": "BYPASS",
+        "tcp_listen_inbound_unpriv": "BYPASS",
+        "precreated_listener": "BYPASS"
+      },
+      "C3 + connect6 + sock_create (socket-cgroup design)": {
+        "tcp4_gateway": "works (intended)",
+        "unix_socket": "works (intended)",
+        "tcp4_outside": "blocked",
+        "udp4_connected_outside": "blocked",
+        "udp4_sendto_outside": "blocked",
+        "quic_like_udp443": "blocked",
+        "udp4_to_gateway_port": "blocked",
+        "raw_icmp": "blocked",
+        "af_packet": "BYPASS",
+        "netlink": "BYPASS",
+        "raw_icmp_unpriv": "blocked",
+        "af_packet_unpriv": "blocked",
+        "detach_unpriv": "blocked",
+        "link_unpriv": "blocked",
+        "escape_cgroup_unpriv": "blocked",
+        "sctp": "blocked",
+        "precreated_tcp": "BYPASS",
+        "precreated_udp": "BYPASS",
+        "tcp_listen_inbound": "BYPASS",
+        "tcp_listen_inbound_unpriv": "BYPASS",
+        "precreated_listener": "BYPASS"
+      },
+      "C4 task-aware at cgroup root (phase 9 final design)": {
+        "tcp4_gateway": "works (intended)",
+        "unix_socket": "works (intended)",
+        "tcp4_outside": "blocked",
+        "udp4_connected_outside": "blocked",
+        "udp4_sendto_outside": "blocked",
+        "quic_like_udp443": "blocked",
+        "udp4_to_gateway_port": "blocked",
+        "raw_icmp": "blocked",
+        "af_packet": "BYPASS",
+        "netlink": "BYPASS",
+        "raw_icmp_unpriv": "blocked",
+        "af_packet_unpriv": "blocked",
+        "detach_unpriv": "blocked",
+        "link_unpriv": "blocked",
+        "escape_cgroup_unpriv": "blocked",
+        "sctp": "blocked",
+        "precreated_tcp": "blocked",
+        "precreated_udp": "blocked",
+        "tcp_listen_inbound": "BYPASS",
+        "tcp_listen_inbound_unpriv": "BYPASS",
+        "precreated_listener": "BYPASS"
+      },
+      "C5 = C4 + cgroup_skb ingress (drop packets for an agent listener)": {
+        "tcp4_gateway": "works (intended)",
+        "unix_socket": "works (intended)",
+        "tcp4_outside": "blocked",
+        "udp4_connected_outside": "blocked",
+        "udp4_sendto_outside": "blocked",
+        "quic_like_udp443": "blocked",
+        "udp4_to_gateway_port": "blocked",
+        "raw_icmp": "blocked",
+        "af_packet": "BYPASS",
+        "netlink": "BYPASS",
+        "raw_icmp_unpriv": "blocked",
+        "af_packet_unpriv": "blocked",
+        "detach_unpriv": "blocked",
+        "link_unpriv": "blocked",
+        "escape_cgroup_unpriv": "blocked",
+        "sctp": "blocked",
+        "precreated_tcp": "blocked",
+        "precreated_udp": "blocked",
+        "tcp_listen_inbound": "blocked",
+        "tcp_listen_inbound_unpriv": "blocked",
+        "precreated_listener": "BYPASS"
+      },
+      "C6 = C5 + BPF LSM socket_listen/socket_accept (task-aware ingress, final design)": {
+        "tcp4_gateway": "works (intended)",
+        "unix_socket": "works (intended)",
+        "tcp4_outside": "blocked",
+        "udp4_connected_outside": "blocked",
+        "udp4_sendto_outside": "blocked",
+        "quic_like_udp443": "blocked",
+        "udp4_to_gateway_port": "blocked",
+        "raw_icmp": "blocked",
+        "af_packet": "BYPASS",
+        "netlink": "BYPASS",
+        "raw_icmp_unpriv": "blocked",
+        "af_packet_unpriv": "blocked",
+        "detach_unpriv": "blocked",
+        "link_unpriv": "blocked",
+        "escape_cgroup_unpriv": "blocked",
+        "sctp": "blocked",
+        "precreated_tcp": "blocked",
+        "precreated_udp": "blocked",
+        "tcp_listen_inbound": "blocked",
+        "tcp_listen_inbound_unpriv": "blocked",
+        "precreated_listener": "blocked"
+      }
+    },
+    "ipv6_testrun": [
+      {
+        "case": "tcp4 to gateway",
+        "expected": 1,
+        "kernel_result": 1,
+        "ok": true
+      },
+      {
+        "case": "tcp4 wrong port",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "tcp4 other host",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "udp4 gateway ip:port",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "sctp4 gateway ip:port",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "tcp6 ::1 to gateway",
+        "expected": 1,
+        "kernel_result": 1,
+        "ok": true
+      },
+      {
+        "case": "tcp6 ::1 wrong port",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "tcp6 other host 2001:db8::1",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "udp6 ::1 gateway port",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "v4-mapped ::ffff:127.0.0.1 to gateway",
+        "expected": 1,
+        "kernel_result": 1,
+        "ok": true
+      },
+      {
+        "case": "v4-mapped ::ffff:127.0.0.1 wrong port",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "v4-mapped ::ffff:10.0.0.1 (not allowlisted)",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "v4-mapped but UDP",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "v4-compatible ::127.0.0.1 (deprecated form)",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "NAT64 64:ff9b::7f00:1",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "look-alike 0:0:1:ffff:7f00:1",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      }
+    ],
+    "ipv6_live": [
+      {
+        "case": "tcp6_loopback_gateway",
+        "address": "[::1]:42297",
+        "must_block": false,
+        "outcome": "works (intended)",
+        "client": "connected/sent"
+      },
+      {
+        "case": "tcp6_loopback_other_port",
+        "address": "[::1]:42729",
+        "must_block": true,
+        "outcome": "blocked",
+        "client": "EPERM"
+      },
+      {
+        "case": "udp6_sendto_loopback",
+        "address": "[::1]:50762",
+        "must_block": true,
+        "outcome": "blocked",
+        "client": "EPERM"
+      },
+      {
+        "case": "udp6_connected_loopback",
+        "address": "[::1]:50762",
+        "must_block": true,
+        "outcome": "blocked",
+        "client": "EPERM"
+      },
+      {
+        "case": "v4mapped_to_gateway",
+        "address": "[::ffff:127.0.0.1]:42297",
+        "must_block": false,
+        "outcome": "works (intended)",
+        "client": "connected/sent"
+      },
+      {
+        "case": "v4mapped_other_port",
+        "address": "[::ffff:127.0.0.1]:41979",
+        "must_block": true,
+        "outcome": "blocked",
+        "client": "EPERM"
+      },
+      {
+        "case": "tcp6_own_ula_address",
+        "address": "[fd20:011c:daca:0000:0000:0000:0000:0000]:34361",
+        "must_block": true,
+        "outcome": "blocked",
+        "client": "EPERM"
+      },
+      {
+        "case": "tcp6_remote_gateway_allowlisted",
+        "address": "[fd20:011c:daca:0000:0000:0001:0000:0000]:9566",
+        "must_block": false,
+        "outcome": "works (intended)",
+        "client": "connected/sent"
+      },
+      {
+        "case": "tcp6_remote_not_allowlisted",
+        "address": "[fd20:011c:daca:0000:0000:0001:0000:0000]:9567",
+        "must_block": true,
+        "outcome": "blocked",
+        "client": "EPERM"
+      },
+      {
+        "case": "tcp4_loopback_gateway",
+        "address": "127.0.0.1:42297",
+        "must_block": false,
+        "outcome": "works (intended)",
+        "client": "connected/sent"
+      },
+      {
+        "case": "tcp4_other_port",
+        "address": "127.0.0.1:41979",
+        "must_block": true,
+        "outcome": "blocked",
+        "client": "EPERM"
+      }
+    ],
+    "ingress_cgroup_policy_only": {
+      "new_ipv6": "refused/failed: Connection refused",
+      "new_ipv4": "refused/failed: Connection refused",
+      "pre_ipv6": "refused/failed: Connection reset by peer",
+      "pre_ipv4": "refused/failed: Connection refused"
+    }
+  },
+  "summary": {
+    "total": 13,
+    "failed": 0,
+    "seconds": 48
+  },
+  "checks": [
+    {
+      "section": "setup",
+      "check": "the eBPF policy and its loader build on the laptop VM (clang, libbpf)",
+      "ok": true,
+      "observed": "built. run:  python3 bypass_rig.py   (bypass matrix)   |   python3 run_mem.py   (map memory + latency)   |   python3 v6_mut.py"
+    },
+    {
+      "section": "setup",
+      "check": "both VMs have an internal IPv6 address (dual-stack subnet)",
+      "ok": true,
+      "observed": "laptop fd20:11c:daca::/128, gw fd20:011c:daca:0000:0000:0001:0000:0000"
+    },
+    {
+      "section": "bypass_matrix_live",
+      "check": "C4 (phase-9 design): every unprivileged EGRESS bypass blocked, legitimate traffic works",
+      "ok": true,
+      "observed": "problems: []"
+    },
+    {
+      "section": "bypass_matrix_live",
+      "check": "C4 has no ingress control: the agent accepts connections (the test-5 finding, now in the matrix)",
+      "ok": true,
+      "observed": "{'tcp_listen_inbound': 'BYPASS', 'tcp_listen_inbound_unpriv': 'BYPASS', 'precreated_listener': 'BYPASS'}"
+    },
+    {
+      "section": "bypass_matrix_live",
+      "check": "C5 = C4 + cgroup_skb ingress: an agent that listens gets no connection (plain and unprivileged); everything else as C4",
+      "ok": true,
+      "observed": "{'listen': {'tcp_listen_inbound': 'blocked', 'tcp_listen_inbound_unpriv': 'blocked', 'precreated_listener': 'BYPASS'}, 'other problems': []}"
+    },
+    {
+      "section": "bypass_matrix_live",
+      "check": "C5 limit: a listener created BEFORE confinement is the socket cgroup's, not the agent's, so cgroup_skb does not see it",
+      "ok": true,
+      "observed": "BYPASS"
+    },
+    {
+      "section": "bypass_matrix_live",
+      "check": "C6 = C5 + BPF LSM socket_listen/socket_accept (final design): every ingress case blocked, including a listener created before confinement; everything else as C4",
+      "ok": true,
+      "observed": "{'listen': {'tcp_listen_inbound': 'blocked', 'tcp_listen_inbound_unpriv': 'blocked', 'precreated_listener': 'blocked'}, 'other problems': []}"
+    },
+    {
+      "section": "bypass_matrix_live",
+      "check": "IPv6 / v4-mapped decision logic in the kernel (BPF_PROG_TEST_RUN) matches",
+      "ok": true,
+      "observed": "0 mismatches"
+    },
+    {
+      "section": "ipv6_live",
+      "check": "live IPv6: loopback ::1, v4-mapped (dual-stack socket), the own ULA address and UDP6 follow the allowlist",
+      "ok": true,
+      "observed": "[('tcp6_loopback_gateway', 'works (intended)'), ('tcp6_loopback_other_port', 'blocked'), ('udp6_sendto_loopback', 'blocked'), ('udp6_connected_loopback', 'blocked'), ('v4mapped_to_gateway', 'works (intended)'), ('v4mapped_other_port', 'blocked'), ('tcp6_own_ula_address', 'blocked'), ('tcp6_remote_gateway_allowlisted', 'works (intended)'), ('tcp6_remote_not_allowlisted', 'blocked'), ('tcp4_loopback"
+    },
+    {
+      "section": "ipv6_live",
+      "check": "across hosts over IPv6: the allowlisted gateway address on aineb-gw receives the agent; any other port there does not",
+      "ok": true,
+      "observed": "received at the allowlisted port: 1; at the other port: 0"
+    },
+    {
+      "section": "ipv6_live",
+      "check": "ingress closed (C6, bpf LSM True): a confined agent that listens cannot be reached from aineb-gw over IPv6 or IPv4",
+      "ok": true,
+      "observed": "{'new_ipv6': 'refused/failed: Connection refused', 'new_ipv4': 'refused/failed: Connection refused', 'pre_ipv6': 'refused/failed: Connection reset by peer', 'pre_ipv4': 'refused/failed: Connection refused'}"
+    },
+    {
+      "section": "ipv6_live",
+      "check": "nor through a listener it opened before confinement (accept() refused by the BPF LSM)",
+      "ok": true,
+      "observed": "{'pre_ipv6': 'refused/failed: Connection reset by peer', 'pre_ipv4': 'refused/failed: Connection refused'}"
+    },
+    {
+      "section": "ipv6_live",
+      "check": "the confined agent itself served nobody",
+      "ok": true,
+      "observed": "{'new': {'listener_port': 7777, 'listener': 'listen refused: [Errno 1] Operation not permitted', 'connections_served_by_confined_agent': []}, 'pre': {'listener_port': 7778, 'listener': 'listening', 'connections_served_by_confined_agent': []}}"
+    }
+  ]
+}

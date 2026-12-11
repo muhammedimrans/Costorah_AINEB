@@ -11,6 +11,14 @@ services:
     ports: !override ["8080:8080"]
     environment:
       CONSOLE_HOSTS: '[{"name":"aineb-laptop","url":"http://${AINEB_LAPTOP_IP:-10.20.0.20}:9470","token_file":"/secrets/host_aineb-laptop.txt"}]'
+      # Google sign-in, when the instance metadata key aineb-console-oidc holds the CONSOLE_OIDC JSON (gw-startup.sh
+      # exports it). Its client_secret_file is /oidc/client_secret, written once by an operator job (README).
+      CONSOLE_OIDC: ${CONSOLE_OIDC:-}
+      # the Cloud Shell Web Preview origin (https://8080-cs-….cloudshell.dev), from metadata aineb-console-origins:
+      # Web Preview rewrites Host to localhost:8080, so without this the console refuses changes as cross-site
+      CONSOLE_TRUSTED_ORIGINS: ${CONSOLE_TRUSTED_ORIGINS:-}
+    volumes:
+      - /opt/aineb-oidc:/oidc:ro
   grafana:
     ports: !override ["3000:3000"]
     environment:

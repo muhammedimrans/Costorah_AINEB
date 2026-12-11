@@ -173,6 +173,12 @@ test('configuration: https is required for the provider and the callback', () =>
   assert.throws(() => oidcFromEnv(JSON.stringify({ issuer: 'http://idp', client_id: 'c', redirect_uri: 'https://x/cb' })));
   assert.throws(() => oidcFromEnv(JSON.stringify({ issuer: 'https://idp', client_id: 'c', redirect_uri: 'http://x/cb' })));
   assert.ok(oidcFromEnv(JSON.stringify({ issuer: 'https://idp', client_id: 'c', redirect_uri: 'https://x/cb' })));
+  // a loopback redirect (console through a tunnel) may be http; any other host may not, nor a look-alike
+  for (const r of ['http://localhost:8080/api/sso/callback', 'http://127.0.0.1:8080/api/sso/callback', 'http://[::1]:8080/api/sso/callback'])
+    assert.ok(oidcFromEnv(JSON.stringify({ issuer: 'https://idp', client_id: 'c', redirect_uri: r })), r);
+  for (const r of ['http://localhost.evil.example/cb', 'http://localhost@evil.example/cb', 'http://10.0.0.1:8080/cb'])
+    assert.throws(() => oidcFromEnv(JSON.stringify({ issuer: 'https://idp', client_id: 'c', redirect_uri: r })), r);
+  assert.throws(() => oidcFromEnv(JSON.stringify({ issuer: 'http://localhost:9000', client_id: 'c', redirect_uri: 'http://localhost:8080/cb' })));
 });
 
 test('Google: verified e-mail addresses and Workspace domains (hd) map to roles; unverified ones never do', () => {

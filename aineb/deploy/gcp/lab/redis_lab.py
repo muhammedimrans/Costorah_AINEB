@@ -125,6 +125,7 @@ def timed_calls(g, n, agent='lat'):
     for k in range(n):
         t0 = time.time(); c = call(g, agent, f'/api/l{k}'); xs.append((time.time() - t0) * 1000)
         codes[c] = codes.get(c, 0) + 1
+        time.sleep(0.03)  # stay under the gateway's per-agent rate limit (50/s), or some answers are 429
     return xs, codes
 
 

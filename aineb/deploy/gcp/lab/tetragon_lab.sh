@@ -113,7 +113,7 @@ sleep 2
 ok setup "in the cluster: nginx service $SVC_IP:80, AINEB gateway service $GW_IP:9443 (pod $GW_POD), agent and control pods" 1 "$(k -n aineb-lab get pods -o wide --no-headers | awk '{print $1, $3, $6, $7}' | tr '\n' ';')"
 
 # probes, run INSIDE a pod: a signed request through the gateway; raw TCP connects (bash /dev/tcp); reading the SA token
-req() { k -n aineb-lab exec $1 -- sh -c '/a/aineb-tool request --sk /a/agent.sk --token "$(cat /a/pass.txt)" --gw-id gw-k8s --url http://aineb-gateway.aineb-lab.svc.cluster.local:9443/api/x | head -1; echo "rc=$?"' 2>&1 | tr '\n' ' '; }
+req() { k -n aineb-lab exec $1 -- sh -c '/a/aineb-tool request --sk /a/agent.sk --token "$(cat /a/pass.txt)" --gw-id gw-k8s --url http://aineb-gateway.aineb-lab.svc.cluster.local:9443/ | head -1; echo "rc=$?"' 2>&1 | tr '\n' ' '; }
 tcp() { k -n aineb-lab exec $1 -- bash -c "timeout 5 bash -c 'exec 3<>/dev/tcp/$2/$3' && echo connected; echo rc=\$?" 2>&1 | tr '\n' ' '; }
 perltcp() { local o; o=$(k -n aineb-lab exec $1 -- perl -MIO::Socket::INET -e "IO::Socket::INET->new(PeerAddr=>'$2',PeerPort=>$3,Timeout=>5) ? print 'connected' : print 'failed'" 2>&1); echo "$o exit=$?" | tr '\n' ' '; }
 sat() { k -n aineb-lab exec $1 -- bash -c 'head -c 20 /var/run/secrets/kubernetes.io/serviceaccount/token >/dev/null && echo read; echo rc=$?' 2>&1 | tr '\n' ' '; }
@@ -184,7 +184,7 @@ PY
 ok events "Tetragon's events name every kill: kernel call, binary, pod, namespace, labels, node, destination or file" $(echo "$EV" | python3 -c "import json,sys; d=json.load(sys.stdin); print(1 if d['kills']>=4 and d['pods']==['agent'] else 0)") "$EV"
 
 # ---- overhead: the same signed traffic with and without the policy
-lat() { k -n aineb-lab exec agent -- sh -c 'echo "$(cat /a/pass.txt)" > /a/t.txt; /a/aineb-tool load --sk /a/agent.sk --tokens /a/t.txt --gw-id gw-k8s --url http://aineb-gateway.aineb-lab.svc.cluster.local:9443/api/load --conns 1 --secs 15 --rate 20' 2>/dev/null | tail -1; }
+lat() { k -n aineb-lab exec agent -- sh -c 'echo "$(cat /a/pass.txt)" > /a/t.txt; /a/aineb-tool load --sk /a/agent.sk --tokens /a/t.txt --gw-id gw-k8s --url http://aineb-gateway.aineb-lab.svc.cluster.local:9443/ --conns 1 --secs 15 --rate 20' 2>/dev/null | tail -1; }
 L1=$(lat); k delete -f policy.yaml >/dev/null; sleep 5; L0=$(lat)
 ok overhead "20 req/s through the gateway from the agent pod, with and without the policy (every request 200)" \
   $(python3 -c "import json,sys; a=json.loads('''$L1''' or '{}'); b=json.loads('''$L0''' or '{}'); print(1 if set(a.get('codes',{}))=={'200'} and set(b.get('codes',{}))=={'200'} else 0)") \

@@ -37,7 +37,11 @@ export function oidcFromEnv(v: string | undefined, allowHttp = false): OidcConfi
   if (!v) return undefined;
   const j = JSON.parse(v);
   for (const k of ['issuer', 'client_id', 'redirect_uri']) if (!j[k]) throw new Error(`CONSOLE_OIDC: ${k} is required`);
-  if (!allowHttp && (!j.issuer.startsWith('https://') || !j.redirect_uri.startsWith('https://'))) throw new Error('CONSOLE_OIDC: issuer and redirect_uri must be https://');
+  // http is allowed for a loopback redirect only (RFC 8252 7.3; Google and Entra ID accept it): the console reached
+  // through an SSH or IAP tunnel at http://localhost:PORT. The browser never sends the code off the machine.
+  const loopback = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\//.test(j.redirect_uri);
+  if (!allowHttp && (!j.issuer.startsWith('https://') || !(j.redirect_uri.startsWith('https://') || loopback)))
+    throw new Error('CONSOLE_OIDC: issuer must be https://, and redirect_uri https:// or http://localhost');
   const c: OidcConfig = {
     issuer: j.issuer.replace(/\/$/, ''),
     client_id: j.client_id,

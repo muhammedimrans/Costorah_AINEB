@@ -1,0 +1,11 @@
+c89424f lab: evidence includes every driver log and the Mumbai node
+== test 5 (endpoint)
+07:02:49 12 checks, 6 failed; results in /opt/aineb-lab/results/phase22_endpoint_results.json
+== test 6 (TLS)
+07:04:29 18 checks, 2 failed; results in /opt/aineb-lab/results/phase22_tls_results.json
+== test 4 (load)
+07:10:18 13 checks, 5 failed; results in /opt/aineb-lab/results/phase22_load_results.json
+== evidence
+8.0K	/opt/aineb-lab/evidence/laptop
+16K	/opt/aineb-lab/evidence/meta
+40K	/opt/aineb-lab/evidence/trial

@@ -1,0 +1,50 @@
+07:02:56 environment {"vms": {"aineb-ra1": {"ip": "10.20.0.31", "zone": "us-central1-a", "machine": "e2-small"}, "aineb-ra2": {"ip": "10.20.0.32", "zone": "us-central1-b", "machine": "e2-small"}, "aineb-ra3": {"ip": "10.20.0.33", "zone": "us-central1-c", "machine": "e2-small"}}, "gateways": {"gwA": {"ip": "10.20.0.10", "zone": "us-central1-a"}, "gwB": {"ip": "10.20.0.11", "zone": "us-central1-b"}}, "driver": "aineb-gw (us-central1-a, e2-standard-2)", "stale_ms": 3000, "binaries": "release build, from the aineb image built on aineb-gw", "kernel": {"aineb-ra1": "6.1.0-57-cloud-amd64", "aineb-ra2": "6.1.0-57-cloud-amd64", "aineb-ra3": "6.1.0-57-cloud-amd64"}, "rtt_ms_from_driver": {"aineb-ra1": 0.471, "aineb-ra2": 1.096, "aineb-ra3": 1.122}, "rtt_ms_between_nodes": {"ra1-ra2": 1.029, "ra1-ra3": 1.083, "ra2-ra3": 1.391}}
+07:03:41 cluster after 0.0 s: [('leader', 1, True), ('follower', 1, False), ('follower', 1, False)]
+07:03:41 ok   [setup] 3 authority nodes in 3 zones elect one ready leader   [leader node 1]
+07:03:43 ok   [setup] both gateways (zones a and b), each pointed at all 3 nodes, become healthy   [[200, 200]]
+07:03:43 ok   [setup] an agent is served by both gateways
+07:03:43 ---- tls
+07:03:43 ok   [setup] client VM runs OpenSSL 3.5 or later (ML-KEM support)   [OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)]
+07:03:53 ok   [setup] gateway B serves TLS 1.3 with mutual TLS (hybrid_preferred)
+Exception in thread Thread-5 (one):
+Traceback (most recent call last):
+  File "/usr/lib/python3.11/threading.py", line 1038, in _bootstrap_inner
+    self.run()
+  File "/usr/lib/python3.11/threading.py", line 975, in run
+    self._target(*self._args, **self._kwargs)
+  File "/opt/aineb/aineb/deploy/gcp/lab/redis_lab.py", line 70, in one
+    u = socket.create_connection(self.target, timeout=5); u.sendall(req)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/socket.py", line 851, in create_connection
+    raise exceptions[0]
+  File "/usr/lib/python3.11/socket.py", line 836, in create_connection
+    sock.connect(sa)
+ConnectionRefusedError: [Errno 111] Connection refused
+07:03:59 FAIL [hybrid_preferred] OpenSSL 3.5 offering only X25519MLKEM768: the hybrid is negotiated and the signed request is served   [group X25519MLKEM768, HTTP 401]
+07:03:59 ok   [hybrid_preferred] OpenSSL's usual offer (hybrid first, X25519 as well): the hybrid is chosen   [group X25519MLKEM768, HTTP 401]
+07:04:00 ok   [hybrid_preferred] a classical-only client still works (X25519)   [group X25519, HTTP 401]
+07:04:00 ok   [hybrid_preferred] the gateway's own counters agree with the client (2 hybrid, 1 classical)   [hybrid +2, classical +1]
+07:04:00 ok   [mutual_tls] no client certificate: refused (no HTTP response)   [ok) | --- | 404744ABA57F0000:error:0A00045C:SSL routines:ssl3_read_bytes:tlsv13 alert certificate required:../ssl/record/rec_layer_s3.c:918:SSL alert number 116]
+07:04:00 ok   [mutual_tls] a client certificate from another CA: refused   [rn code: 0 (ok) | --- | 4027690F8F7F0000:error:0A000418:SSL routines:ssl3_read_bytes:tlsv1 alert unknown ca:../ssl/record/rec_layer_s3.c:918:SSL alert number 48]
+07:04:04 ok   [hybrid_required] gateway B restarted with kx = hybrid_required
+Exception in thread Thread-6 (one):
+Traceback (most recent call last):
+  File "/usr/lib/python3.11/threading.py", line 1038, in _bootstrap_inner
+    self.run()
+  File "/usr/lib/python3.11/threading.py", line 975, in run
+    self._target(*self._args, **self._kwargs)
+  File "/opt/aineb/aineb/deploy/gcp/lab/redis_lab.py", line 70, in one
+    u = socket.create_connection(self.target, timeout=5); u.sendall(req)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/socket.py", line 851, in create_connection
+    raise exceptions[0]
+  File "/usr/lib/python3.11/socket.py", line 836, in create_connection
+    sock.connect(sa)
+ConnectionRefusedError: [Errno 111] Connection refused
+07:04:10 FAIL [hybrid_required] the hybrid client is served   [group X25519MLKEM768, HTTP 401]
+07:04:10 ok   [hybrid_required] a classical-only client is refused, and the refusal is counted   [ | Compression: NONE | Expansion: NONE | No ALPN negotiated | Early data was not sent | Verify return code: 0 (ok) | --- | failures +1]
+07:04:14 ok   [classical_only] gateway B restarted with kx = classical_only
+07:04:14 ok   [classical_only] a client that offers ONLY the hybrid gets no handshake (the gateway really does not offer it)   [rbids renegotiation. | Compression: NONE | Expansion: NONE | No ALPN negotiated | Early data was not sent | Verify return code: 0 (ok) | ---]
+07:04:14 ok   [classical_only] a client offering both falls back to X25519   [group X25519]
+07:04:29 ok   [cost] full mutual-TLS handshake across zones a -> b, hybrid vs classical (openssl s_client, process start included)   [hybrid p50 19 ms, classical p50 18 ms]
+07:04:29 18 checks, 2 failed; results in /opt/aineb-lab/results/phase22_tls_results.json

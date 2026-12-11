@@ -1,0 +1,12 @@
+sum by (decision) (increase(aineb_decisions_total[1h]))
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"decision":"allow"},"value":[1796975781.066,"40.1673640167364"]},{"metric":{"decision":"deny"},"value":[1796975781.066,"20.0836820083682"]},{"metric":{"decision":"unauthenticated"},"value":[1796975781.066,"309.2887029288703"]},{"metric":{"decision":"approval_required"},"value":[1796975781.066,"3.0191617486338798"]}]}}
+
+sum(increase(aineb_traffic_requests_total[1h]))
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1796975781.083,"373.55648535564853"]}]}}
+
+sum by (agent) (increase(aineb_agent_requests_total[1h]))
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"agent":"(no valid pass)"},"value":[1796975781.096,"309.2887029288703"]},{"metric":{"agent":"canary-attacker"},"value":[1796975781.096,"36.15062761506276"]},{"metric":{"agent":"spiffe://trial.local/agent/ledger-1796973022"},"value":[1796975781.096,"0"]},{"metric":{"agent":"spiffe://trial.local/agent/laptop-evidence-1796973026"},"value":[1796975781.096,"0"]},{"metric":{"agent":"spiffe://trial.local/agent/laptop-evidence-1796974607"},"value":[1796975781.096,"0"]},{"metric":{"agent":"spiffe://trial.local/agent/ledger-1796974603"},"value":[1796975781.096,"0"]},{"metric":{"agent":"spiffe://trial.local/agent/laptop-evidence-1796975432"},"value":[1796975781.096,"0"]},{"metric":{"agent":"spiffe://trial.local/agent/ledger-1796975428"},"value":[1796975781.096,"0"]},{"metric":{"agent":"spiffe://trial.local/agent/ledger-1796975526"},"value":[1796975781.096,"0"]},{"metric":{"agent":"spiffe://trial.local/agent/laptop-evidence-1796975529"},"value":[1796975781.096,"0"]}]}}
+
+up
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"up","deployment":"trial","instance":"172.30.77.13:8444","job":"aineb-gateway"},"value":[1796975781.109,"1"]}]}}
+

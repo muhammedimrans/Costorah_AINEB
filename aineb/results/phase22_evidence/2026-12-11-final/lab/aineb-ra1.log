@@ -1,0 +1,3 @@
+aineb-ra cluster node 1: gateways on 10.20.0.31:7000, peers on 10.20.0.31:7100, admin on 10.20.0.31:7001, public key 001220f15a96f41b5e62ea5cdb34739c4f75c145f7b54a2c7dcc5bad6b31251c (threshold 2-of-n, FROST)
+aineb-ra cluster node 1: gateways on 10.20.0.31:7000, peers on 10.20.0.31:7100, admin on 10.20.0.31:7001, public key 001220f15a96f41b5e62ea5cdb34739c4f75c145f7b54a2c7dcc5bad6b31251c (threshold 2-of-n, FROST)
+aineb-ra cluster node 1: gateways on 10.20.0.31:7000, peers on 10.20.0.31:7100, admin on 10.20.0.31:7001, public key 001220f15a96f41b5e62ea5cdb34739c4f75c145f7b54a2c7dcc5bad6b31251c (threshold 2-of-n, FROST)

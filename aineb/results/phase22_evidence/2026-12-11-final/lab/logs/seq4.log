@@ -1,0 +1,17 @@
+1acbbe8 hostd: re-resolve the watch list at every scan; lab fixes from the first GCP runs of tests 3-6
+4484a39dbb14bb09993a63e69d610f66b027fc82fd32bd6608032dc48e3b8d75  /opt/aineb-lab/bin-new/aineb-gateway
+cde1058b29353afe7f0a808f5ae669aaaf18f2a2ef4f5f51ba5444e4909a3197  /opt/aineb-lab/bin-new/aineb-hostd
+8ede635a19264a52fee4f7accc9dc8ace75b137abc08f7e510b544e0d7c0892a  /opt/aineb-lab/bin-new/aineb-ra
+b87698c4963019bb43120df42983d703a5a4f1efacfd9caa28f81e1e94b4a29a  /opt/aineb-lab/bin-new/aineb-tool
+== test 3 (WAN)
+07:28:59 26 checks, 1 failed; results in /opt/aineb-lab/results/phase22_multivm_wan_results.json
+== test 5 (endpoint)
+07:30:57 12 checks, 4 failed; results in /opt/aineb-lab/results/phase22_endpoint_results.json
+== test 6 (TLS)
+07:32:33 18 checks, 0 failed; results in /opt/aineb-lab/results/phase22_tls_results.json
+== test 4 (load)
+07:36:40 13 checks, 1 failed; results in /opt/aineb-lab/results/phase22_load_results.json
+== evidence
+8.0K	/opt/aineb-lab/evidence/laptop
+16K	/opt/aineb-lab/evidence/meta
+40K	/opt/aineb-lab/evidence/trial

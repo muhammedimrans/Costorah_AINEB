@@ -1,0 +1,10 @@
+attack	Up 2 hours	ghcr.io/muhammedimrans/aineb:latest
+canary	Up 2 hours	ghcr.io/muhammedimrans/aineb:latest
+console	Up 2 hours	ghcr.io/muhammedimrans/aineb-console:latest
+gateway	Up 2 hours (healthy)	ghcr.io/muhammedimrans/aineb:latest
+grafana	Up 2 hours	grafana/grafana-oss:12.1.0
+prometheus	Up 2 hours	prom/prometheus:v3.5.0
+ra	Up 2 hours	ghcr.io/muhammedimrans/aineb:latest
+redis	Up 2 hours	redis:7.4-alpine
+upstream	Up 2 hours	traefik/whoami:v1.10
+waf	Up 2 hours	ghcr.io/muhammedimrans/aineb-waf:latest

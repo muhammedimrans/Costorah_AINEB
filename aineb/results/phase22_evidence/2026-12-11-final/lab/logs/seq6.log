@@ -1,0 +1,7 @@
+48485c1 lab: enforcement checks right after an acknowledgement wait up to 2 s (acks now take ~10 ms)
+== test 5 (final)
+07:52:03 12 checks, 0 failed; results in /opt/aineb-lab/results/phase22_endpoint_results.json
+== evidence
+12K	/opt/aineb-lab/evidence/laptop
+16K	/opt/aineb-lab/evidence/meta
+40K	/opt/aineb-lab/evidence/trial

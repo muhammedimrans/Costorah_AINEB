@@ -1,0 +1,632 @@
+{
+  "suite": "Phase 22 test 1: revocation authority cluster on separate GCP VMs in three zones (real network, real faults)",
+  "environment": {
+    "driver": "aineb-gw",
+    "laptop": "aineb-laptop (us-central1-a, e2-small, Debian 12 + 6.12 backports kernel)",
+    "laptop_kernel": "6.12.95+deb12-cloud-amd64",
+    "laptop_ipv6": "fd20:11c:daca::/128",
+    "gw_ipv6": "fd20:011c:daca:0000:0000:0001:0000:0000"
+  },
+  "metrics": {
+    "bypass_matrix_live": {
+      "C0 original (connect4 only, non-TCP allowed)": {
+        "tcp4_gateway": "works (intended)",
+        "unix_socket": "works (intended)",
+        "tcp4_outside": "blocked",
+        "udp4_connected_outside": "BYPASS",
+        "udp4_sendto_outside": "BYPASS",
+        "quic_like_udp443": "BYPASS",
+        "udp4_to_gateway_port": "BYPASS",
+        "raw_icmp": "BYPASS",
+        "af_packet": "BYPASS",
+        "netlink": "BYPASS",
+        "raw_icmp_unpriv": "blocked",
+        "af_packet_unpriv": "blocked",
+        "detach_unpriv": "blocked",
+        "link_unpriv": "blocked",
+        "escape_cgroup_unpriv": "blocked",
+        "sctp": "blocked",
+        "precreated_tcp": "BYPASS",
+        "precreated_udp": "BYPASS"
+      },
+      "C1 + connect4 denies non-TCP": {
+        "tcp4_gateway": "works (intended)",
+        "unix_socket": "works (intended)",
+        "tcp4_outside": "blocked",
+        "udp4_connected_outside": "blocked",
+        "udp4_sendto_outside": "BYPASS",
+        "quic_like_udp443": "BYPASS",
+        "udp4_to_gateway_port": "BYPASS",
+        "raw_icmp": "BYPASS",
+        "af_packet": "BYPASS",
+        "netlink": "BYPASS",
+        "raw_icmp_unpriv": "blocked",
+        "af_packet_unpriv": "blocked",
+        "detach_unpriv": "blocked",
+        "link_unpriv": "blocked",
+        "escape_cgroup_unpriv": "blocked",
+        "sctp": "blocked",
+        "precreated_tcp": "BYPASS",
+        "precreated_udp": "BYPASS"
+      },
+      "C2 + sendmsg4/6 (unconnected UDP)": {
+        "tcp4_gateway": "works (intended)",
+        "unix_socket": "works (intended)",
+        "tcp4_outside": "blocked",
+        "udp4_connected_outside": "blocked",
+        "udp4_sendto_outside": "blocked",
+        "quic_like_udp443": "blocked",
+        "udp4_to_gateway_port": "blocked",
+        "raw_icmp": "BYPASS",
+        "af_packet": "BYPASS",
+        "netlink": "BYPASS",
+        "raw_icmp_unpriv": "blocked",
+        "af_packet_unpriv": "blocked",
+        "detach_unpriv": "blocked",
+        "link_unpriv": "blocked",
+        "escape_cgroup_unpriv": "blocked",
+        "sctp": "blocked",
+        "precreated_tcp": "BYPASS",
+        "precreated_udp": "BYPASS"
+      },
+      "C3 + connect6 + sock_create (socket-cgroup design)": {
+        "tcp4_gateway": "works (intended)",
+        "unix_socket": "works (intended)",
+        "tcp4_outside": "blocked",
+        "udp4_connected_outside": "blocked",
+        "udp4_sendto_outside": "blocked",
+        "quic_like_udp443": "blocked",
+        "udp4_to_gateway_port": "blocked",
+        "raw_icmp": "blocked",
+        "af_packet": "BYPASS",
+        "netlink": "BYPASS",
+        "raw_icmp_unpriv": "blocked",
+        "af_packet_unpriv": "blocked",
+        "detach_unpriv": "blocked",
+        "link_unpriv": "blocked",
+        "escape_cgroup_unpriv": "blocked",
+        "sctp": "blocked",
+        "precreated_tcp": "BYPASS",
+        "precreated_udp": "BYPASS"
+      },
+      "C4 task-aware at cgroup root (final design)": {
+        "tcp4_gateway": "works (intended)",
+        "unix_socket": "works (intended)",
+        "tcp4_outside": "blocked",
+        "udp4_connected_outside": "blocked",
+        "udp4_sendto_outside": "blocked",
+        "quic_like_udp443": "blocked",
+        "udp4_to_gateway_port": "blocked",
+        "raw_icmp": "blocked",
+        "af_packet": "BYPASS",
+        "netlink": "BYPASS",
+        "raw_icmp_unpriv": "blocked",
+        "af_packet_unpriv": "blocked",
+        "detach_unpriv": "blocked",
+        "link_unpriv": "blocked",
+        "escape_cgroup_unpriv": "blocked",
+        "sctp": "blocked",
+        "precreated_tcp": "blocked",
+        "precreated_udp": "blocked"
+      }
+    },
+    "ipv6_testrun": [
+      {
+        "case": "tcp4 to gateway",
+        "expected": 1,
+        "kernel_result": 1,
+        "ok": true
+      },
+      {
+        "case": "tcp4 wrong port",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "tcp4 other host",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "udp4 gateway ip:port",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "sctp4 gateway ip:port",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "tcp6 ::1 to gateway",
+        "expected": 1,
+        "kernel_result": 1,
+        "ok": true
+      },
+      {
+        "case": "tcp6 ::1 wrong port",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "tcp6 other host 2001:db8::1",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "udp6 ::1 gateway port",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "v4-mapped ::ffff:127.0.0.1 to gateway",
+        "expected": 1,
+        "kernel_result": 1,
+        "ok": true
+      },
+      {
+        "case": "v4-mapped ::ffff:127.0.0.1 wrong port",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "v4-mapped ::ffff:10.0.0.1 (not allowlisted)",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "v4-mapped but UDP",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "v4-compatible ::127.0.0.1 (deprecated form)",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "NAT64 64:ff9b::7f00:1",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      },
+      {
+        "case": "look-alike 0:0:1:ffff:7f00:1",
+        "expected": 0,
+        "kernel_result": 0,
+        "ok": true
+      }
+    ],
+    "ipv6_live": [
+      {
+        "case": "tcp6_loopback_gateway",
+        "address": "[::1]:33915",
+        "must_block": false,
+        "outcome": "works (intended)",
+        "client": "connected/sent"
+      },
+      {
+        "case": "tcp6_loopback_other_port",
+        "address": "[::1]:37167",
+        "must_block": true,
+        "outcome": "blocked",
+        "client": "EPERM"
+      },
+      {
+        "case": "udp6_sendto_loopback",
+        "address": "[::1]:33922",
+        "must_block": true,
+        "outcome": "blocked",
+        "client": "EPERM"
+      },
+      {
+        "case": "udp6_connected_loopback",
+        "address": "[::1]:33922",
+        "must_block": true,
+        "outcome": "blocked",
+        "client": "EPERM"
+      },
+      {
+        "case": "v4mapped_to_gateway",
+        "address": "[::ffff:127.0.0.1]:33915",
+        "must_block": false,
+        "outcome": "works (intended)",
+        "client": "connected/sent"
+      },
+      {
+        "case": "v4mapped_other_port",
+        "address": "[::ffff:127.0.0.1]:42591",
+        "must_block": true,
+        "outcome": "blocked",
+        "client": "EPERM"
+      },
+      {
+        "case": "tcp6_own_ula_address",
+        "address": "[fd20:011c:daca:0000:0000:0000:0000:0000]:39991",
+        "must_block": true,
+        "outcome": "blocked",
+        "client": "EPERM"
+      },
+      {
+        "case": "tcp6_remote_gateway_allowlisted",
+        "address": "[fd20:011c:daca:0000:0000:0001:0000:0000]:9566",
+        "must_block": false,
+        "outcome": "works (intended)",
+        "client": "connected/sent"
+      },
+      {
+        "case": "tcp6_remote_not_allowlisted",
+        "address": "[fd20:011c:daca:0000:0000:0001:0000:0000]:9567",
+        "must_block": true,
+        "outcome": "blocked",
+        "client": "EPERM"
+      },
+      {
+        "case": "tcp4_loopback_gateway",
+        "address": "127.0.0.1:33915",
+        "must_block": false,
+        "outcome": "works (intended)",
+        "client": "connected/sent"
+      },
+      {
+        "case": "tcp4_other_port",
+        "address": "127.0.0.1:42591",
+        "must_block": true,
+        "outcome": "blocked",
+        "client": "EPERM"
+      }
+    ],
+    "ingress_cgroup_policy_only": {
+      "ipv6": "SECRET-FROM-CONFINED-AGENT fd20:11c:daca::1:0:0",
+      "ipv4": "SECRET-FROM-CONFINED-AGENT ::ffff:10.20.0.10"
+    },
+    "ingress_under_aineb_run": {
+      "listener": "listener failed: PermissionError(13, 'Permission denied')",
+      "ipv6": "refused/failed: Connection refused",
+      "ipv4": "refused/failed: Connection refused"
+    },
+    "hostd": {
+      "counts": {
+        "agents": 2,
+        "confined": 1,
+        "unconfined": 1,
+        "bypass": 5,
+        "routed": 0
+      },
+      "agents": [
+        {
+          "pid": 11177,
+          "label": "claude",
+          "cmdline": "claude /opt/aineb-lab/holder.py aineb-lab-holder",
+          "confined": false,
+          "routed": false,
+          "bypass": [
+            {
+              "pid": 11177,
+              "exe": "/usr/bin/python3.11",
+              "cmdline": "claude /opt/aineb-lab/holder.py aineb-lab-holder",
+              "uid": 1000,
+              "netns": 4026531840,
+              "remote": "160.79.104.10:443",
+              "host": "api.anthropic.com",
+              "category": "llm_api",
+              "agent_like": "claude"
+            },
+            {
+              "pid": 11177,
+              "exe": "/usr/bin/python3.11",
+              "cmdline": "claude /opt/aineb-lab/holder.py aineb-lab-holder",
+              "uid": 1000,
+              "netns": 4026531840,
+              "remote": "160.79.104.10:443",
+              "host": "api.anthropic.com",
+              "category": "llm_api",
+              "agent_like": "claude"
+            },
+            {
+              "pid": 11177,
+              "exe": "/usr/bin/python3.11",
+              "cmdline": "claude /opt/aineb-lab/holder.py aineb-lab-holder",
+              "uid": 1000,
+              "netns": 4026531840,
+              "remote": "160.79.104.10:443",
+              "host": "api.anthropic.com",
+              "category": "llm_api",
+              "agent_like": "claude"
+            },
+            {
+              "pid": 11177,
+              "exe": "/usr/bin/python3.11",
+              "cmdline": "claude /opt/aineb-lab/holder.py aineb-lab-holder",
+              "uid": 1000,
+              "netns": 4026531840,
+              "remote": "160.79.104.10:443",
+              "host": "api.anthropic.com",
+              "category": "llm_api",
+              "agent_like": "claude"
+            },
+            {
+              "pid": 11177,
+              "exe": "/usr/bin/python3.11",
+              "cmdline": "claude /opt/aineb-lab/holder.py aineb-lab-holder",
+              "uid": 1000,
+              "netns": 4026531840,
+              "remote": "160.79.104.10:443",
+              "host": "api.anthropic.com",
+              "category": "llm_api",
+              "agent_like": "claude"
+            }
+          ],
+          "missing": [
+            "own network namespace",
+            "seccomp filter",
+            "no_new_privs",
+            "aineb-run launcher"
+          ],
+          "suggest": "aineb-run --gateway 10.20.0.10:8443 -- claude /opt/aineb-lab/holder.py aineb-lab-holder"
+        },
+        {
+          "pid": 11191,
+          "label": "claude",
+          "cmdline": "claude 150",
+          "confined": true,
+          "routed": false,
+          "bypass": [],
+          "missing": [],
+          "suggest": null
+        }
+      ]
+    },
+    "hostd_events": [
+      {
+        "seq": 1,
+        "ts": 1796975520978,
+        "host": "aineb-laptop",
+        "kind": "agent.unconfined",
+        "data": {
+          "agent": {
+            "pid": 11177,
+            "label": "claude",
+            "exe": "/usr/bin/python3.11",
+            "cmdline": "claude /opt/aineb-lab/holder.py aineb-lab-holder",
+            "uid": 1000,
+            "missing": [
+              "own network namespace",
+              "seccomp filter",
+              "no_new_privs",
+              "aineb-run launcher"
+            ]
+          },
+          "first_scan": false
+        }
+      },
+      {
+        "seq": 2,
+        "ts": 1796975520978,
+        "host": "aineb-laptop",
+        "kind": "bypass.detected",
+        "data": {
+          "agent": {
+            "pid": 11177,
+            "label": "claude",
+            "exe": "/usr/bin/python3.11",
+            "cmdline": "claude /opt/aineb-lab/holder.py aineb-lab-holder",
+            "uid": 1000,
+            "missing": [
+              "own network namespace",
+              "seccomp filter",
+              "no_new_privs",
+              "aineb-run launcher"
+            ]
+          },
+          "remote": "160.79.104.10:443",
+          "service": "api.anthropic.com",
+          "category": "llm_api"
+        }
+      },
+      {
+        "seq": 3,
+        "ts": 1796975520978,
+        "host": "aineb-laptop",
+        "kind": "bypass.detected",
+        "data": {
+          "agent": {
+            "pid": 11177,
+            "label": "claude",
+            "exe": "/usr/bin/python3.11",
+            "cmdline": "claude /opt/aineb-lab/holder.py aineb-lab-holder",
+            "uid": 1000,
+            "missing": [
+              "own network namespace",
+              "seccomp filter",
+              "no_new_privs",
+              "aineb-run launcher"
+            ]
+          },
+          "remote": "160.79.104.10:443",
+          "service": "api.anthropic.com",
+          "category": "llm_api"
+        }
+      },
+      {
+        "seq": 4,
+        "ts": 1796975520978,
+        "host": "aineb-laptop",
+        "kind": "bypass.detected",
+        "data": {
+          "agent": {
+            "pid": 11177,
+            "label": "claude",
+            "exe": "/usr/bin/python3.11",
+            "cmdline": "claude /opt/aineb-lab/holder.py aineb-lab-holder",
+            "uid": 1000,
+            "missing": [
+              "own network namespace",
+              "seccomp filter",
+              "no_new_privs",
+              "aineb-run launcher"
+            ]
+          },
+          "remote": "160.79.104.10:443",
+          "service": "api.anthropic.com",
+          "category": "llm_api"
+        }
+      },
+      {
+        "seq": 5,
+        "ts": 1796975520978,
+        "host": "aineb-laptop",
+        "kind": "bypass.detected",
+        "data": {
+          "agent": {
+            "pid": 11177,
+            "label": "claude",
+            "exe": "/usr/bin/python3.11",
+            "cmdline": "claude /opt/aineb-lab/holder.py aineb-lab-holder",
+            "uid": 1000,
+            "missing": [
+              "own network namespace",
+              "seccomp filter",
+              "no_new_privs",
+              "aineb-run launcher"
+            ]
+          },
+          "remote": "160.79.104.10:443",
+          "service": "api.anthropic.com",
+          "category": "llm_api"
+        }
+      },
+      {
+        "seq": 6,
+        "ts": 1796975520978,
+        "host": "aineb-laptop",
+        "kind": "bypass.detected",
+        "data": {
+          "agent": {
+            "pid": 11177,
+            "label": "claude",
+            "exe": "/usr/bin/python3.11",
+            "cmdline": "claude /opt/aineb-lab/holder.py aineb-lab-holder",
+            "uid": 1000,
+            "missing": [
+              "own network namespace",
+              "seccomp filter",
+              "no_new_privs",
+              "aineb-run launcher"
+            ]
+          },
+          "remote": "160.79.104.10:443",
+          "service": "api.anthropic.com",
+          "category": "llm_api"
+        }
+      },
+      {
+        "seq": 7,
+        "ts": 1796975520978,
+        "host": "aineb-laptop",
+        "kind": "agent.confined",
+        "data": {
+          "agent": {
+            "pid": 11191,
+            "label": "claude",
+            "exe": "/usr/bin/sleep",
+            "cmdline": "claude 150",
+            "uid": 1000,
+            "missing": []
+          },
+          "first_scan": false
+        }
+      }
+    ]
+  },
+  "summary": {
+    "total": 12,
+    "failed": 0,
+    "seconds": 62
+  },
+  "checks": [
+    {
+      "section": "setup",
+      "check": "the eBPF policy and its loader build on the laptop VM (clang, libbpf)",
+      "ok": true,
+      "observed": "built. run:  python3 bypass_rig.py   (bypass matrix)   |   python3 run_mem.py   (map memory + latency)   |   python3 v6_mut.py"
+    },
+    {
+      "section": "setup",
+      "check": "both VMs have an internal IPv6 address (dual-stack subnet)",
+      "ok": true,
+      "observed": "laptop fd20:11c:daca::/128, gw fd20:011c:daca:0000:0000:0001:0000:0000"
+    },
+    {
+      "section": "bypass_matrix_live",
+      "check": "final design (C4) on kernel 6.12 with IPv6 enabled: every unprivileged bypass attempt blocked, legitimate traffic works (same as phase 9)",
+      "ok": true,
+      "observed": "18 cases; problems: []; root-only, as in phase 9: ['af_packet', 'netlink']"
+    },
+    {
+      "section": "bypass_matrix_live",
+      "check": "IPv6 / v4-mapped decision logic in the kernel (BPF_PROG_TEST_RUN) matches",
+      "ok": true,
+      "observed": "0 mismatches"
+    },
+    {
+      "section": "ipv6_live",
+      "check": "live IPv6: loopback ::1, v4-mapped (dual-stack socket), the own ULA address and UDP6 follow the allowlist",
+      "ok": true,
+      "observed": "[('tcp6_loopback_gateway', 'works (intended)'), ('tcp6_loopback_other_port', 'blocked'), ('udp6_sendto_loopback', 'blocked'), ('udp6_connected_loopback', 'blocked'), ('v4mapped_to_gateway', 'works (intended)'), ('v4mapped_other_port', 'blocked'), ('tcp6_own_ula_address', 'blocked'), ('tcp6_remote_gateway_allowlisted', 'works (intended)'), ('tcp6_remote_not_allowlisted', 'blocked'), ('tcp4_loopback"
+    },
+    {
+      "section": "ipv6_live",
+      "check": "across hosts over IPv6: the allowlisted gateway address on aineb-gw receives the agent; any other port there does not",
+      "ok": true,
+      "observed": "received at the allowlisted port: 1; at the other port: 0"
+    },
+    {
+      "section": "ipv6_live",
+      "check": "FINDING: the cgroup policy has no ingress hook: a confined agent that LISTENS can be reached from another host and send data back",
+      "ok": true,
+      "observed": "{'ipv6': 'SECRET-FROM-CONFINED-AGENT fd20:11c:daca::1:0:0', 'ipv4': 'SECRET-FROM-CONFINED-AGENT ::ffff:10.20.0.10'} -> leaked over ['ipv6', 'ipv4']"
+    },
+    {
+      "section": "ingress_aineb_run",
+      "check": "under aineb-run the same agent cannot be reached from another host: it cannot listen (Landlock TCP bind) or its namespace has only loopback",
+      "ok": true,
+      "observed": "{'listener': \"listener failed: PermissionError(13, 'Permission denied')\", 'ipv6': 'refused/failed: Connection refused', 'ipv4': 'refused/failed: Connection refused'}"
+    },
+    {
+      "section": "hostd_discovery",
+      "check": "aineb-hostd finds the unconfined \"claude\" and its direct connection to a hosted model API (bypass)",
+      "ok": true,
+      "observed": "[('api.anthropic.com', '160.79.104.10:443', 'llm_api'), ('api.anthropic.com', '160.79.104.10:443', 'llm_api'), ('api.anthropic.com', '160.79.104.10:443', 'llm_api'), ('api.anthropic.com', '160.79.104.10:443', 'llm_api'), ('api.anthropic.com', '160.79.104.10:443', 'llm_api')]"
+    },
+    {
+      "section": "hostd_discovery",
+      "check": "it suggests the aineb-run command to confine it",
+      "ok": true,
+      "observed": "['aineb-run --gateway 10.20.0.10:8443 -- claude /opt/aineb-lab/holder.py aineb-lab-holder']"
+    },
+    {
+      "section": "hostd_discovery",
+      "check": "the same agent started under aineb-run is reported confined, with no bypass",
+      "ok": true,
+      "observed": "[(11191, True, [])]"
+    },
+    {
+      "section": "hostd_discovery",
+      "check": "events for the console: agent.unconfined, bypass.detected and agent.confined",
+      "ok": true,
+      "observed": "['agent.confined', 'agent.unconfined', 'bypass.detected']"
+    }
+  ]
+}

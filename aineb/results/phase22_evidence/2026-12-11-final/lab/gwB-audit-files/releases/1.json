@@ -1,0 +1,88 @@
+{
+  "gw_id": "gw-lab",
+  "iss": "idp",
+  "aud": "gw-lab",
+  "tenant": "acme",
+  "listen": "10.20.0.11:9443",
+  "admin_listen": "10.20.0.11:9444",
+  "upstream": "10.20.0.10:9080",
+  "service_keys": [
+    {
+      "kid": 1,
+      "pubkey": "abd351a7d29555a115a5649f0119f070228d2baa2e5c494ce217331e8e94d397"
+    }
+  ],
+  "approvers": [],
+  "revocation": {
+    "ra_addr": "",
+    "ra_addrs": [
+      "10.20.0.31:7000",
+      "10.20.0.32:7000",
+      "10.20.0.33:7000"
+    ],
+    "ra_pubkey": "001220f15a96f41b5e62ea5cdb34739c4f75c145f7b54a2c7dcc5bad6b31251c",
+    "stale_ms": 3000
+  },
+  "allow_no_revocation": false,
+  "routes": [
+    {
+      "prefix": "/api",
+      "methods": [],
+      "effect": "read",
+      "response_untrusted": false,
+      "response_sensitive": false,
+      "plant_canary": false,
+      "waf": null
+    }
+  ],
+  "limits": {
+    "max_body": 1048576,
+    "max_header_bytes": 16384,
+    "max_conns": 512,
+    "max_requests_per_conn": 100,
+    "header_timeout_ms": 10000,
+    "idle_timeout_ms": 15000,
+    "upstream_connect_ms": 1000,
+    "upstream_read_ms": 5000,
+    "max_upstream_response": 4194304,
+    "per_agent_rps": 50
+  },
+  "audit_dir": "/opt/aineb-lab/gwB/audit",
+  "checkpoint_every": 50,
+  "verbose_errors": false,
+  "secrets_dir": "/opt/aineb-lab/gwB/secrets",
+  "nonce_store": {
+    "kind": "memory",
+    "addr": "",
+    "password": null,
+    "prefix": "aineb:nonce:",
+    "blackout_secs": 11,
+    "timeout_ms": 200
+  },
+  "tls": null,
+  "replica_id": "",
+  "allow_remote_admin": true,
+  "waf": null,
+  "route_policies": [],
+  "dlp": null,
+  "txn": null,
+  "mcp": null,
+  "pdp": null,
+  "delegation": null,
+  "wimse": null,
+  "tlog": null,
+  "receipts": false,
+  "platform": null,
+  "classifier": null,
+  "management": {
+    "state_dir": "",
+    "config_apply": true,
+    "approval_ttl_secs": 900,
+    "max_pending": 1000,
+    "event_buffer": 4096,
+    "max_streams": 8,
+    "release_pubkey": null,
+    "keep_releases": 30
+  },
+  "watch_only": false
+}

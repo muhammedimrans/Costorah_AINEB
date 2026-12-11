@@ -1,0 +1,13 @@
+8e8ad60 lab: the unconfined test agent keeps a live connection to the model API (idle ones are closed within seconds)
+852f9ba149659d108ad3fb24f3f8f138e235a1302743cbc3869ae170e95ccf00  /opt/aineb-lab/bin-new/aineb-gateway
+7b42a9b7614dac90d58fcb95ccf168176ada483c8ff06662771b543bff991745  /opt/aineb-lab/bin-new/aineb-hostd
+364de1b74b1839ab62ebdc081555e98b6fa63064519117aeb763442fb54fdfc0  /opt/aineb-lab/bin-new/aineb-ra
+7fca8abb54c7793b1ec583ab8688bc03e8e62925b8c9b67be42d0b84311bdfaa  /opt/aineb-lab/bin-new/aineb-tool
+== test 1 (final build)
+07:43:07 56 checks, 1 failed; results in /opt/aineb-lab/results/phase22_multivm_ra_results_fixed.json
+== test 3 (final build)
+07:50:25 26 checks, 0 failed; results in /opt/aineb-lab/results/phase22_multivm_wan_results.json
+== evidence
+8.0K	/opt/aineb-lab/evidence/laptop
+16K	/opt/aineb-lab/evidence/meta
+40K	/opt/aineb-lab/evidence/trial

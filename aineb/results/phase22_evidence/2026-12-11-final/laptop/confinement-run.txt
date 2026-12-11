@@ -1,0 +1,35 @@
+kernel 6.12.95+deb12-cloud-amd64
+$ aineb-run --gateway 10.20.0.10:8443 ... -- /home/priya/agent.sh
+agent sees gateway at 127.0.0.1:8443
+T1 signed request through the gateway: HTTP/1.1 200 OK
+T2 destination not on the list: HTTP/1.1 404 Not Found
+T3 direct internet: curl: (6) Could not resolve host: example.com
+000
+T4 gateway address directly (bypassing the forwarder): curl: (7) Failed to connect to 10.20.0.10 port 8443 after 0 ms: Couldn't connect to server
+000
+T5 cloud metadata server: curl: (7) Failed to connect to 169.254.169.254 port 80 after 0 ms: Couldn't connect to server
+000
+T6 read the host agent's token: cat: /etc/aineb-hostd/admin.token: Permi
+T7 list ~/.ssh: ls: cannot open directory '/home/priya/.ssh': Permission denied
+aineb-run exit 0
+--- sandbox report
+netns: new user+network namespace (uid 1000 mapped to itself), only loopback
+landlock: fully enforced (ABI 6: fs, tcp, scopes)
+seccomp: 35 syscalls denied, socket() limited to AF_INET/AF_INET6, namespace clone flags denied, clone3 -> ENOSYS
+--- the agent script
+#!/bin/sh
+# runs INSIDE aineb-run: only the gateway (at $AINEB_GATEWAY) should be reachable
+echo "agent sees gateway at $AINEB_GATEWAY"
+r=$(aineb-tool request --sk /home/priya/agent.key --token "$(cat /home/priya/pass.txt)" --gw-id gw-trial --method GET --url "http://$AINEB_GATEWAY/files/report" 2>&1 | head -1)
+echo "T1 signed request through the gateway: $r"
+r=$(aineb-tool request --sk /home/priya/agent.key --token "$(cat /home/priya/pass.txt)" --gw-id gw-trial --method GET --url "http://$AINEB_GATEWAY/admin/users" 2>&1 | head -1)
+echo "T2 destination not on the list: $r"
+r=$(curl -sS -m 5 -o /dev/null -w '%{http_code}' https://example.com 2>&1); echo "T3 direct internet: $r"
+r=$(curl -sS -m 5 -o /dev/null -w '%{http_code}' http://10.20.0.10:8443/ 2>&1); echo "T4 gateway address directly (bypassing the forwarder): $r"
+r=$(curl -sS -m 5 -o /dev/null -w '%{http_code}' http://169.254.169.254/ 2>&1); echo "T5 cloud metadata server: $r"
+r=$(cat /etc/aineb-hostd/admin.token 2>&1 | head -c 40); echo "T6 read the host agent's token: $r" | sed 's/[0-9a-f]\{16,\}/<TOKEN READ!>/'
+r=$(ls /home/priya/.ssh 2>&1 | head -1); echo "T7 list ~/.ssh: $r"
+--- host agent health
+{"host":"aineb-laptop","scanned_at":1796975763432,"counts":{"agents":0,"confined":0,"unconfined":0,"bypass":0,"routed":0},"interval_secs":30,"allow_stop":false,"gateways":["10.20.0.10:8443"],"watched_ips":56}
+--- host agent scan
+{"host":"aineb-laptop","scanned_at":1796975763432,"host_netns":4026531840,"processes":96,"connections":8,"gateways":["10.20.0.10:8443"],"watched_ips":56,"counts":{"agents":0,"confined":0,"unconfined":0,"bypass":0,"routed":0},"agents":[],"bypass":[]}

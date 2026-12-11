@@ -1,0 +1,5 @@
+c7317e50061b15b8910534f5e500e27a3fb6ee7f27b59603b693b5679ac3f194  /opt/aineb-lab/bin/aineb-ra
+a49a8e5bfb6e3b4bd15c29f4eaef6e285e59ec510dcb771078866e6a28179ece  /opt/aineb-lab/bin-new/aineb-ra
+== A: rolling upgrade old -> new
+06:31:41 11 checks, 0 failed; results in /opt/aineb-lab/results/phase22_rolling_upgrade_results.json
+== B: test 1 again, all nodes on the new aineb-ra

@@ -1,0 +1,14 @@
+06:07:14 environment {"vms": {"aineb-ra1": {"ip": "10.20.0.31", "zone": "us-central1-a", "machine": "e2-small"}, "aineb-ra2": {"ip": "10.20.0.32", "zone": "us-central1-b", "machine": "e2-small"}, "aineb-ra4": {"ip": "10.21.0.31", "zone": "asia-south1-a (Mumbai)", "machine": "e2-small"}}, "gateways": {"gwA": {"ip": "10.20.0.10", "zone": "us-central1-a"}, "gwM": {"ip": "10.21.0.11", "zone": "asia-south1-a (Mumbai)"}}, "driver": "aineb-gw (us-central1-a, e2-standard-2)", "stale_ms": 3000, "binaries": "release build, from the aineb image built on aineb-gw", "kernel": {"aineb-ra1": "6.1.0-57-cloud-amd64", "aineb-ra2": "6.1.0-57-cloud-amd64", "aineb-ra4": "6.1.0-57-cloud-amd64"}, "rtt_ms_from_driver": {"aineb-ra1": 0.58, "aineb-ra2": 1.288, "aineb-ra4": 271.188}, "rtt_ms_between_nodes": {"ra1-ra2": 1.122, "ra1-ra3": 269.06, "ra2-ra3": 278.7}}
+06:09:31 rtt us->mumbai 271.389
+06:09:31 ---- setup
+06:09:38 cluster after 1.1 s: [('leader', 2, True), ('follower', 2, False), ('candidate', 1, False)]
+06:09:38 ok   [setup] 3 authority nodes in 3 zones elect one ready leader   [leader node 1]
+06:09:45 ok   [setup] both gateways (zones a and b), each pointed at all 3 nodes, become healthy   [[200, 200]]
+06:09:46 ok   [setup] an agent is served by both gateways
+06:09:46 ---- wan_propagation
+06:10:05 ok   [wan_propagation] 15 revocations acknowledged by a majority across zones and enforced on BOTH gateways   [ack p50 696.1 ms p95 834.5; enforced after ack p50 gwA 4.6 / gwM 548.5 ms, max 562 ms]
+06:10:06 ok   [wan_propagation] bystander agents are still served on both gateways
+06:10:06 ok   [wan_propagation] the Mumbai gateway enforces within one WAN round trip of the acknowledgement (measured from us-central1: includes a request round trip)   [{'revoke_ack_ms': {'n': 15, 'p50': 696.1, 'p95': 834.5, 'max': 837.2, 'min': 665.4}, 'ack_to_enforced_ms_gwA': {'n': 15, 'p50': 4.6, 'p95': 6.8, 'max': 6.9, 'min': 3.8}, 'ack_to_enforced_ms_gwM': {'n': 15, 'p50': 548.5, 'p95': 561.7, 'max': 562.4, 'min': 532.8}}]
+06:10:06 ---- us_node_down
+06:16:11 FAIL [us_node_down] one us-central1 node down: every revocation now needs the Mumbai node to commit, and still commits and is enforced on both gateways   [ack p50 768.2 ms with the US majority -> None ms (p95 None) across the WAN]
+06:16:11 FAIL [us_node_down] gateways stayed healthy

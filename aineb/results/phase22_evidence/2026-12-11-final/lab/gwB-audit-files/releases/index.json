@@ -1,0 +1,16 @@
+{
+  "releases": [
+    {
+      "seq": 1,
+      "version": "6c0e9da15a53f5a095739bfc",
+      "previous": null,
+      "ts": 1796975753,
+      "actor": "config file",
+      "source": "startup",
+      "note": "",
+      "signed_version": null,
+      "changes": null
+    }
+  ],
+  "max_signed": 0
+}

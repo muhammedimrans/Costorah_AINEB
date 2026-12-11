@@ -1,0 +1,60 @@
+06:31:48 environment {"vms": {"aineb-ra1": {"ip": "10.20.0.31", "zone": "us-central1-a", "machine": "e2-small"}, "aineb-ra2": {"ip": "10.20.0.32", "zone": "us-central1-b", "machine": "e2-small"}, "aineb-ra3": {"ip": "10.20.0.33", "zone": "us-central1-c", "machine": "e2-small"}}, "gateways": {"gwA": {"ip": "10.20.0.10", "zone": "us-central1-a"}, "gwB": {"ip": "10.20.0.11", "zone": "us-central1-b"}}, "driver": "aineb-gw (us-central1-a, e2-standard-2)", "stale_ms": 3000, "binaries": "release build, from the aineb image built on aineb-gw", "kernel": {"aineb-ra1": "6.1.0-57-cloud-amd64", "aineb-ra2": "6.1.0-57-cloud-amd64", "aineb-ra3": "6.1.0-57-cloud-amd64"}, "rtt_ms_from_driver": {"aineb-ra1": 0.517, "aineb-ra2": 1.205, "aineb-ra3": 1.069}, "rtt_ms_between_nodes": {"ra1-ra2": 1.174, "ra1-ra3": 1.196, "ra2-ra3": 1.437}}
+06:32:08 ---- setup
+06:32:11 cluster after 0.0 s: [('leader', 1, True), ('follower', 1, False), ('follower', 1, False)]
+06:32:11 ok   [setup] 3 authority nodes in 3 zones elect one ready leader   [leader node 1]
+06:32:13 ok   [setup] both gateways (zones a and b), each pointed at all 3 nodes, become healthy   [[200, 200]]
+06:32:13 ok   [setup] an agent is served by both gateways
+06:32:13 ---- propagation
+06:32:13 ok   [propagation] 20 revocations acknowledged by a majority across zones and enforced on BOTH gateways   [ack p50 10.4 ms p95 13.7; enforced after ack p50 gwA 7.9 / gwB 6.8 ms, max 12 ms]
+06:32:13 ok   [propagation] bystander agents are still served on both gateways
+06:32:13 ---- sigkill
+06:32:15 ok   [leader_sigkill] round 1: leader node 1 SIGKILLed; new leader acknowledges a revocation, both gateways enforce it   [kill->ack 1560 ms, enforced A 6 / B 6 ms after ack]
+06:32:16 ok   [leader_sigkill] round 1: node 1 restarts from its disk and catches up   [[23, 23, 23]]
+06:32:17 ok   [leader_sigkill] round 2: leader node 2 SIGKILLed; new leader acknowledges a revocation, both gateways enforce it   [kill->ack 1288 ms, enforced A 5 / B 6 ms after ack]
+06:32:18 ok   [leader_sigkill] round 2: node 2 restarts from its disk and catches up   [[25, 25, 25]]
+06:32:20 ok   [leader_sigkill] round 3: leader node 3 SIGKILLed; new leader acknowledges a revocation, both gateways enforce it   [kill->ack 1310 ms, enforced A 5 / B 5 ms after ack]
+06:32:21 ok   [leader_sigkill] round 3: node 3 restarts from its disk and catches up   [[27, 27, 27]]
+06:32:21 ok   [leader_sigkill] neither gateway was ever unhealthy during the failovers   [0 unhealthy samples]
+06:32:21 ---- crash
+06:32:27 ok   [machine_crash] leader VM aineb-ra2 crashes (kernel reboot without sync); the others take over and a revocation is enforced on both gateways   [crash->ack 6025 ms, enforced A 7 / B 9 ms after ack]
+06:32:27 ok   [machine_crash] neither gateway became unhealthy   [{0: [], 1: []}]
+06:32:45 ok   [machine_crash] aineb-ra2 boots again   [25 s]
+06:32:46 ok   [machine_crash] the crashed node restarts from what it had fsynced and catches up; no acknowledged revocation was lost   [commit before crash 27, after rejoin 29]
+06:32:46 ok   [machine_crash] every revocation from before the crash is still enforced
+06:32:46 ---- partition_leader
+06:32:48 ok   [partition_leader] leader node 1 cut off from both peers (iptables): a revocation sent to it is NOT acknowledged   [(503, {'error': 'not_acknowledged'})]
+06:32:48 ok   [partition_leader] the majority side elects a new ready leader   [node 2 after 2044 ms]
+06:32:58 FAIL [partition_leader] the new leader's revocation is enforced on both gateways (which can still reach the deposed leader)   [enforced A None / B None ms after ack]
+06:32:58 FAIL [partition_leader] gateways stayed healthy: they follow the higher term and ignore the deposed leader   [{0: [(70.6, 503), (70.71, 503), (70.82, 503), (70.92, 503), (71.03, 503), (71.13, 503), (71.24, 503), (71.34, 503), (71.45, 503), (71.55, 503), (71.66, 503), (71.77, 503), (71.87, 503), (71.98, 503), (72.09, 503), (72.19, 503), (72.3, 503), (72.4, 503), (72.51, 503), (72.62, 503), (72.72, 503), (72.83, 503), (72.93, 503), (73.04, 503), (73.15, 503), (73.25, 503), (73.36, 503), (73.46, 503), (73.57, 503), (73.67, 503), (73.78, 503), (73.88, 503), (73.99, 503), (74.1, 503), (74.2, 503), (74.31, 503), (74.41, 503), (74.52, 503), (74.63, 503), (74.73, 503), (74.84, 503), (74.94, 503), (75.05, 503), (75.15, 503), (75.26, 503), (75.37, 503), (75.48, 503), (75.59, 503), (75.69, 503), (75.8, 503), (75.91, 503), (76.02, 503), (76.12, 503), (76.23, 503), (76.33, 503), (76.44, 503), (76.55, 503), (76.65, 503), (76.76, 503), (76.86, 503), (76.97, 503), (77.08, 503), (77.18, 503), (77.29, 503), (77.4, 503), (77.5, 503), (77.61, 503)], 1: [(70.61, 503), (70.71, 503), (70.82, 503), (70.92, 503), (71.03, 503), (71.14, 503), (71.24, 503), (71.35, 503), (71.45, 503), (71.56, 503), (71.67, 503), (71.77, 503), (71.88, 503), (71.98, 503), (72.09, 503), (72.2, 503), (72.3, 503), (72.41, 503), (72.52, 503), (72.62, 503), (72.72, 503), (72.83, 503), (72.94, 503), (73.04, 503), (73.15, 503), (73.25, 503), (73.36, 503), (73.46, 503), (73.57, 503), (73.67, 503), (73.78, 503), (73.88, 503), (73.99, 503), (74.1, 503), (74.21, 503), (74.31, 503), (74.42, 503), (74.52, 503), (74.63, 503), (74.73, 503), (74.84, 503), (74.95, 503), (75.05, 503), (75.16, 503), (75.27, 503), (75.37, 503), (75.48, 503), (75.59, 503), (75.7, 503), (75.81, 503), (75.91, 503), (76.02, 503), (76.12, 503), (76.23, 503), (76.34, 503), (76.44, 503), (76.55, 503), (76.66, 503), (76.76, 503), (76.87, 503), (76.97, 503), (77.08, 503), (77.18, 503), (77.29, 503), (77.4, 503), (77.51, 503), (77.61, 503)]}]
+06:32:59 ok   [partition_leader] partition healed: the old leader steps down, keeps none of its unacknowledged entry and converges   [[('follower', 32), ('leader', 32), ('follower', 32)]]
+06:32:59 ---- partition_gateway
+06:32:59 FAIL [partition_gateway] before: the victim is served on gateway B
+06:33:00 ok   [partition_gateway] gateway B cut off from every authority node fences itself (fail closed) within stale_ms (3000 ms) plus a margin   [388 ms]
+06:33:00 FAIL [partition_gateway] while fenced it refuses requests (503); gateway A keeps serving
+06:33:00 FAIL [partition_gateway] a revocation made during the partition is enforced on gateway A
+06:33:20 FAIL [partition_gateway] partition healed: gateway B reopens by itself   [20415 ms]
+06:33:20 FAIL [partition_gateway] and immediately enforces the revocation it missed (catch-up before serving)
+06:33:20 ---- no_quorum
+06:33:23 ok   [no_quorum] 2 of 3 authority nodes down: a revocation is NOT acknowledged   [(503, {'error': 'not_acknowledged'})]
+06:33:23 ok   [no_quorum] both gateways fence (fail closed)   [2443 ms after the kills]
+06:33:23 ok   [no_quorum] and refuse requests while fenced
+06:34:05 FAIL [no_quorum] quorum back: both gateways reopen by themselves
+06:34:05 FAIL [no_quorum] earlier revocations still enforced on both gateways, other agents served   [['propagation-victim-0-cc562c', 'partition_gateway-3c40df']]
+06:34:05 ---- clock
+06:34:05 FAIL [clock_skew] gateway B clock +1 s from the authority: stays healthy   [fenced=True]
+06:34:27 FAIL [clock_skew] gateway B clock -1 s from the authority: stays healthy   [fenced=True]
+06:34:49 ok   [clock_skew] gateway B clock +5 s from the authority: fences (heartbeats look stale; NTP is a requirement)   [fenced=True]
+06:35:11 FAIL [clock_skew] clock restored by chrony: gateway B healthy again
+06:35:55 ok   [clock_skew] leader clock skew of 2 s (either way): observed   [{'leader -2 s': 'a gateway fenced', 'leader +2 s': 'a gateway fenced'}]
+06:35:55 ---- netem
+06:36:15 FAIL [netem] kernel netem on all 3 authority VMs (50 ms +/- 10 ms delay and 5% loss): every revocation acknowledged and enforced on both gateways   [ack p50 301.4 ms p95 1315.6 ms; enforced A None / B None ms]
+06:36:15 FAIL [netem] (50 ms +/- 10 ms delay and 5% loss) gateways stayed healthy
+06:36:37 FAIL [netem] kernel netem on all 3 authority VMs (20 ms delay with 25% of packets reordered): every revocation acknowledged and enforced on both gateways   [ack p50 113.6 ms p95 140.8 ms; enforced A None / B None ms]
+06:36:37 FAIL [netem] (20 ms delay with 25% of packets reordered) gateways stayed healthy
+06:36:41 ---- restart_all
+06:36:45 ok   [restart_all] all 3 nodes killed and restarted: a leader is elected, the log and epoch continue   [commit 57 -> 58]
+06:37:15 FAIL [restart_all] gateways reopen and earlier revocations are still enforced on both   [['propagation-victim-0-cc562c', 'partition_leader-1d1f7b', 'netem-last-95e47d']]
+06:37:15 ---- rolling_upgrade
+06:37:15 ---- frost
+06:37:20 ok   [threshold_frost] threshold mode: 3 nodes holding FROST shares (no node has the key) elect a ready leader
+06:37:53 FAIL [threshold_frost] gateways keep the same ra_pubkey and accept the group's 2-of-3 heartbeats   [[200, 503]]

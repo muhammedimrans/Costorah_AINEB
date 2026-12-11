@@ -1,26 +1,9 @@
-import React, { useEffect, useRef } from 'react';
-import '@fontsource-variable/plus-jakarta-sans/index.css';
-
-/**
- * The public home page: what Costorah is, then the way into the console.
- * Same look as the console (warm grey page, white rounded cards, lime accent, black cards).
- *
- * Settings, read at build time (Cloudflare Pages: Settings > Environment variables):
- *   VITE_CONSOLE_URL   where the console runs, e.g. https://console.example.com (no trailing slash).
- *                      Unset: the log-in card says sign-in is not open yet.
- *   VITE_SSO_PROVIDER  google (default) or microsoft: the label on the sign-in button. The console decides
- *                      which provider it really uses (CONSOLE_OIDC) and who may enter (admin_users).
- *   VITE_CONTACT_URL   where "Book a demo" goes. Unset: an e-mail to costorah@gmail.com.
- */
-const env = (import.meta as unknown as { env: Record<string, string | undefined> }).env;
-const CONSOLE_URL = (env.VITE_CONSOLE_URL || '').replace(/\/+$/, '');
-const SSO_PROVIDER = (env.VITE_SSO_PROVIDER || 'google').toLowerCase() === 'microsoft' ? 'microsoft' : 'google';
-const REPO_URL = 'https://github.com/muhammedimrans/Costorah_AINEB';
-const CONTACT_URL = env.VITE_CONTACT_URL || 'mailto:costorah@gmail.com?subject=Costorah%20demo';
+import React from 'react';
+import { CONSOLE_URL, CONTACT_URL, SSO_PROVIDER } from '../config';
+import { Link } from '../router';
+import { focus, link, pill } from '../ui';
 
 const ACCENT = '#CFF26A';
-const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#141414]';
-const pill = 'rounded-full bg-white px-4 py-2 text-sm font-semibold';
 
 const GoogleIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
@@ -34,15 +17,6 @@ const MicrosoftIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
     <path fill="currentColor" d="M2 2h9.5v9.5H2z M12.5 2H22v9.5h-9.5z M2 12.5h9.5V22H2z M12.5 12.5H22V22h-9.5z" />
   </svg>
-);
-
-const Mark = () => (
-  <span className="flex h-[34px] w-[34px] items-center justify-center rounded-[10px] bg-[#141414]" aria-hidden="true">
-    <svg width="21" height="21" viewBox="0 0 64 64">
-      <path d="M48.85 46.14 A22 22 0 1 1 48.85 17.86" fill="none" stroke={ACCENT} strokeWidth="8" strokeLinecap="round" />
-      <circle cx="32" cy="32" r="7" fill="#FFFFFF" />
-    </svg>
-  </span>
 );
 
 const STEPS = [
@@ -61,61 +35,9 @@ const WORKS_WITH = [
   'Post-quantum TLS',
 ];
 
-export const SiteHome: React.FC<{ onOpen: (slug: string) => void }> = ({ onOpen }) => {
-  const signInRef = useRef<HTMLAnchorElement>(null);
-  const loginRef = useRef<HTMLDivElement>(null);
-
-  // The rest of the site is dark; this page is not. Match the page behind overscroll and the browser bar.
-  useEffect(() => {
-    const prev = document.body.style.backgroundColor;
-    document.body.style.backgroundColor = '#ECEBE7';
-    document.documentElement.classList.remove('dark');
-    return () => {
-      document.body.style.backgroundColor = prev;
-      document.documentElement.classList.add('dark');
-    };
-  }, []);
-
-  const goLogin = (e: React.MouseEvent) => {
-    e.preventDefault();
-    loginRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    signInRef.current?.focus({ preventScroll: true });
-  };
-  const page = (slug: string) => (e: React.MouseEvent) => {
-    e.preventDefault();
-    onOpen(slug);
-  };
-
-  return (
-    <div className="min-h-screen bg-[#ECEBE7] p-3.5 text-[16px] leading-normal text-[#141414] [font-family:'Plus_Jakarta_Sans_Variable',system-ui,sans-serif]">
-      <header className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-x-7 gap-y-3 rounded-[22px] bg-white py-3 pl-[18px] pr-3.5">
-        <span className="flex items-center gap-2.5">
-          <Mark />
-          <span className="text-xl font-bold">Costorah</span>
-        </span>
-        <nav aria-label="Main" className="hidden flex-1 flex-wrap md:flex gap-x-6 gap-y-1.5 font-medium">
-          <a href="#how-it-works" onClick={page('how-it-works')} className={`rounded hover:text-black ${focus}`}>
-            How it works
-          </a>
-          <a href="#follow-a-request" onClick={page('follow-a-request')} className={`rounded hover:text-black ${focus}`}>
-            Follow a request
-          </a>
-          <a href="#deploy" onClick={page('deploy')} className={`rounded hover:text-black ${focus}`}>
-            Deploy
-          </a>
-          <a href={REPO_URL} className={`rounded hover:text-black ${focus}`}>
-            Docs
-          </a>
-        </nav>
-        <a href="#login" onClick={goLogin} className={`ml-auto rounded-full md:ml-0 bg-[#F2F1EE] px-[18px] py-2.5 font-semibold ${focus}`}>
-          Log in
-        </a>
-        <a href={CONTACT_URL} className={`hidden rounded-full bg-[#141414] px-[18px] py-2.5 font-semibold text-white sm:inline-block ${focus}`}>
-          Book a demo
-        </a>
-      </header>
-
-      <main id="main">
+/** The home page: what Costorah is, then the way into the console. */
+export const Home: React.FC = () => (
+  <>
         <section className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-12 px-[18px] pb-16 pt-[72px]">
           <div className="min-w-0 flex-[1_1_560px]">
             <span className={`${pill} inline-flex items-center gap-2 py-1.5`}>
@@ -136,13 +58,12 @@ export const SiteHome: React.FC<{ onOpen: (slug: string) => void }> = ({ onOpen 
             </ul>
           </div>
 
-          <div id="login" ref={loginRef} className="flex min-w-0 flex-[0_1_420px] flex-col gap-3.5">
+          <div id="login" className="scroll-mt-6 flex min-w-0 flex-[0_1_420px] flex-col gap-3.5">
             <div className="flex flex-col gap-3 rounded-[28px] bg-white p-[30px] shadow-[0_30px_60px_-40px_rgba(20,20,20,0.35)]">
               <h2 className="[font-family:inherit] mb-1 text-2xl font-bold">Log in to your console</h2>
               {CONSOLE_URL ? (
                 <>
                   <a
-                    ref={signInRef}
                     href={`${CONSOLE_URL}/api/sso/start`}
                     className={`flex items-center justify-center gap-2.5 rounded-full bg-[#141414] px-[18px] py-3.5 font-semibold text-white ${focus}`}
                   >
@@ -175,9 +96,9 @@ export const SiteHome: React.FC<{ onOpen: (slug: string) => void }> = ({ onOpen 
                 <span className="block font-semibold">New to Costorah?</span>
                 <span className="text-sm text-[#B9B8B3]">Try it on your laptop in ten minutes</span>
               </span>
-              <a href="#deploy" onClick={page('deploy')} className={`rounded-full px-4 py-2.5 font-semibold text-[#141414] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white`} style={{ background: ACCENT }}>
+              <Link to="/deploy#try" className={`rounded-full px-4 py-2.5 font-semibold text-[#141414] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white`} style={{ background: ACCENT }}>
                 Run it yourself
-              </a>
+              </Link>
             </div>
           </div>
         </section>
@@ -196,6 +117,9 @@ export const SiteHome: React.FC<{ onOpen: (slug: string) => void }> = ({ onOpen 
                   </li>
                 ))}
               </ol>
+              <Link to="/how-it-works" className={`mt-5 inline-block ${link}`}>
+                How each step works
+              </Link>
             </div>
 
             <div
@@ -215,11 +139,17 @@ export const SiteHome: React.FC<{ onOpen: (slug: string) => void }> = ({ onOpen 
               <span className="flex-1" />
               <p className="text-[40px] font-bold leading-[1.05] tracking-[-1px]">0 of 594,432</p>
               <p className="mt-1.5 text-sm text-[#B9B8B3]">requests failed outside the injected faults (first four hours)</p>
+              <Link to="/docs#test-results" className="mt-4 self-start rounded font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+                See the test results
+              </Link>
             </div>
 
             <div className="rounded-[22px] bg-white p-[26px]">
               <h2 className="[font-family:inherit] text-[22px] font-bold">Stops agents that read something sneaky</h2>
               <p className="mt-2 text-[#3D3C39]">Once an agent has read an outside page, payments and deletes wait for a person's yes.</p>
+              <Link to="/follow-a-request" className={`mt-3 inline-block ${link}`}>
+                Watch it happen
+              </Link>
             </div>
             <div className="rounded-[22px] bg-white p-[26px]">
               <h2 className="[font-family:inherit] text-[22px] font-bold">No way around it</h2>
@@ -237,21 +167,5 @@ export const SiteHome: React.FC<{ onOpen: (slug: string) => void }> = ({ onOpen 
             </div>
           </div>
         </section>
-      </main>
-
-      <footer className="mx-auto flex max-w-[1280px] flex-wrap justify-between gap-x-7 gap-y-2.5 px-[18px] pb-7 pt-[18px] text-sm text-[#6B6A66]">
-        <span>© 2026 Costorah</span>
-        <span>
-          Open source on{' '}
-          <a href={REPO_URL} className={`rounded text-[#141414] underline underline-offset-2 ${focus}`}>
-            GitHub
-          </a>
-          {' '}and the{' '}
-          <a href="#research" onClick={page('research')} className={`rounded text-[#141414] underline underline-offset-2 ${focus}`}>
-            research behind it
-          </a>
-        </span>
-      </footer>
-    </div>
-  );
-};
+  </>
+);

@@ -1,0 +1,99 @@
+{
+  "suite": "Phase 22: Tetragon kernel enforcement for an AI agent pod on GKE, AINEB gateway in the cluster",
+  "environment": {
+    "nodes": "gke-aineb-tetra-default-pool-93ad64ce-kvvv Container-Optimized OS from Google 6.12.110+; gke-aineb-tetra-default-pool-93ad64ce-z29v Container-Optimized OS from Google 6.12.110+; ",
+    "tetragon": "tetragon-1.8.0 app 1.8.0",
+    "kubectl": "v1.33.4",
+    "helm": "v3.18.6"
+  },
+  "summary": {
+    "total": 14,
+    "failed": 5
+  },
+  "checks": [
+    {
+      "section": "setup",
+      "check": "cluster reachable with a short-lived token; nodes",
+      "ok": true,
+      "observed": "gke-aineb-tetra-default-pool-93ad64ce-kvvv Container-Optimized OS from Google 6.12.110+; gke-aineb-tetra-default-pool-93ad64ce-z29v Container-Optimized OS from Google 6.12.110+; "
+    },
+    {
+      "section": "setup",
+      "check": "Tetragon installed with Helm (tetragon-1.8.0 app 1.8.0), one agent per node",
+      "ok": true,
+      "observed": "gke-aineb-tetra-default-pool-93ad64ce-z29v=Running gke-aineb-tetra-default-pool-93ad64ce-kvvv=Running "
+    },
+    {
+      "section": "setup",
+      "check": "in the cluster: nginx service 34.118.239.120:80, AINEB gateway service 34.118.226.61:9443 (pod 10.216.0.7), agent and control pods",
+      "ok": true,
+      "observed": "agent Running 10.216.0.8 gke-aineb-tetra-default-pool-93ad64ce-z29v;control Running 10.216.0.9 gke-aineb-tetra-default-pool-93ad64ce-z29v;gateway Running 10.216.0.7 gke-aineb-tetra-default-pool-93ad64ce-z29v;svc-6779b688fc-j9jnl Running 10.216.0.6 gke-aineb-tetra-default-pool-93ad64ce-z29v;"
+    },
+    {
+      "section": "baseline",
+      "check": "no policy yet: the agent pod reaches the gateway (200), the internet, the service directly, and reads its SA token",
+      "ok": false,
+      "observed": "gateway: HTTP/1.1 401 Unauthorized rc=0  | 1.1.1.1:443: connected rc=0  | svc direct: connected rc=0  | token: read rc=0 "
+    },
+    {
+      "section": "policy",
+      "check": "TracingPolicy applied (scoped to pods labelled app=ai-agent); in force after",
+      "ok": true,
+      "observed": "1.8 s"
+    },
+    {
+      "section": "enforce",
+      "check": "the agent's signed request through the gateway still works (200)",
+      "ok": false,
+      "observed": "HTTP/1.1 401 Unauthorized rc=0 "
+    },
+    {
+      "section": "enforce",
+      "check": "the agent connecting to the internet (1.1.1.1:443) is killed in the kernel (SIGKILL, exit 137)",
+      "ok": true,
+      "observed": "bash: line 1:   115 Killed                  timeout 5 bash -c 'exec 3<>/dev/tcp/1.1.1.1/443' rc=137 "
+    },
+    {
+      "section": "enforce",
+      "check": "the agent going around the gateway straight to the service is killed",
+      "ok": true,
+      "observed": "bash: line 1:   123 Killed                  timeout 5 bash -c 'exec 3<>/dev/tcp/34.118.239.120/80' rc=137 "
+    },
+    {
+      "section": "enforce",
+      "check": "the same attempt from another binary (perl) is killed too: the policy is on the kernel call, not the tool",
+      "ok": true,
+      "observed": "command terminated with exit code 137 exit=137 "
+    },
+    {
+      "section": "enforce",
+      "check": "the agent reaching the cloud metadata server (169.254.169.254, node credentials) is killed",
+      "ok": true,
+      "observed": "bash: line 1:   145 Killed                  timeout 5 bash -c 'exec 3<>/dev/tcp/169.254.169.254/80' rc=137 "
+    },
+    {
+      "section": "enforce",
+      "check": "the agent opening its Kubernetes service-account token is killed",
+      "ok": false,
+      "observed": "read rc=0 "
+    },
+    {
+      "section": "scope",
+      "check": "an unlabelled pod in the same namespace is not affected (internet, token, gateway)",
+      "ok": false,
+      "observed": "internet: connected rc=0  | token: read rc=0  | gateway: HTTP/1.1 401 Unauthorized rc=0 "
+    },
+    {
+      "section": "events",
+      "check": "Tetragon's events name every kill: kernel call, binary, pod, namespace, labels, node, destination or file",
+      "ok": true,
+      "observed": "{\"kills\": 5, \"by_call\": {\"tcp_connect\": 5}, \"pods\": [\"agent\"], \"sample\": [{\"call\": \"tcp_connect\", \"binary\": \"/usr/bin/bash\", \"pod\": \"agent\", \"ns\": \"aineb-lab\", \"labels\": \"ai-agent\", \"workload\": \"agent\", \"node\": \"gke-aineb-tetra-default-pool-93ad64ce-z29v\", \"daddr\": \"1.1.1.1\", \"dport\": 443, \"file\": null}, {\"call\": \"tcp_connect\", \"binary\": \"/usr/bin/bash\", \"pod\": \"agent\", \"ns\": \"aineb-lab\", \"labels\": \"ai-agent\", \"workload\": \"agent\", \"node\": \"gke-aineb-tetra-default-pool-93ad64ce-z29v\", \"daddr\": \"1.1.1.1\", \"dport\": 443, \"file\": null}, {\"call\": \"tcp_connect\", \"binary\": \"/usr/bin/bash\", \"pod\": \"age"
+    },
+    {
+      "section": "overhead",
+      "check": "20 req/s through the gateway from the agent pod, with and without the policy (every request 200)",
+      "ok": false,
+      "observed": "with policy: 4.546 28.119 {'401': 300} | without: 4.529 28.23 {'401': 300}"
+    }
+  ]
+}

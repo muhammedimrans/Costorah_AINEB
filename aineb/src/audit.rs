@@ -40,7 +40,12 @@ pub struct SignedCheckpoint {
 }
 
 pub struct Log {
+    /// records still held in memory: all of them by default; with `set_retain_all(false)` only those not yet
+    /// written out (the gateway persists each record to audit.jsonl and then forgets it)
     recs: Vec<Record>,
+    /// records already forgotten (persisted and dropped from memory); `recs[0]` has seq `base + 1`
+    base: usize,
+    retain_all: bool,
     head: [u8; 32],
     sk: SigningKey,
     mac_key: [u8; 32],
@@ -48,7 +53,25 @@ pub struct Log {
 
 impl Log {
     pub fn new(sk: SigningKey, mac_key: [u8; 32]) -> Self {
-        Log { recs: Vec::new(), head: [0u8; 32], sk, mac_key }
+        Log { recs: Vec::new(), base: 0, retain_all: true, head: [0u8; 32], sk, mac_key }
+    }
+    /// false: `forget_through` drops persisted records, so memory stays bounded however long the process runs (the
+    /// phase-22 soak test found the gateway growing by ~240 bytes per request because every record stayed in memory)
+    pub fn set_retain_all(&mut self, on: bool) {
+        self.retain_all = on;
+    }
+    /// records with seq > n (n = how many have been persisted); empty if n is past the end
+    pub fn pending_from(&self, n: usize) -> &[Record] {
+        &self.recs[n.saturating_sub(self.base).min(self.recs.len())..]
+    }
+    /// the first n records are safely on disk: drop them from memory unless every record is to be retained
+    pub fn forget_through(&mut self, n: usize) {
+        if self.retain_all || n <= self.base {
+            return;
+        }
+        let k = (n - self.base).min(self.recs.len());
+        self.recs.drain(..k);
+        self.base += k;
     }
     pub fn detail_mac(&self, detail: &[u8]) -> [u8; 32] {
         let mut m = HmacSha256::new_from_slice(&self.mac_key).unwrap();
@@ -57,7 +80,7 @@ impl Log {
     }
     pub fn append(&mut self, ts: u64, actor: &str, action: &str, decision: &str, detail: &[u8]) -> u64 {
         let r = Record {
-            seq: self.recs.len() as u64 + 1,
+            seq: self.len() as u64 + 1,
             ts,
             actor: actor.into(),
             action: action.into(),
@@ -71,16 +94,21 @@ impl Log {
         seq
     }
     pub fn checkpoint(&self) -> SignedCheckpoint {
-        let cp = Checkpoint { size: self.recs.len() as u64, head: self.head };
+        let cp = Checkpoint { size: self.len() as u64, head: self.head };
         let body = postcard::to_allocvec(&cp).unwrap();
         let sig = self.sk.sign(&[CP_DOMAIN, &body[..]].concat()).to_bytes().to_vec();
         SignedCheckpoint { cp, sig }
     }
+    /// the records held in memory: every record unless `set_retain_all(false)` (then only the unpersisted ones)
     pub fn records(&self) -> &[Record] {
         &self.recs
     }
+    /// how many records the log has ever had (persisted and forgotten ones included)
     pub fn len(&self) -> usize {
-        self.recs.len()
+        self.base + self.recs.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 }
 
@@ -128,4 +156,39 @@ pub fn verify_log(vk: &VerifyingKey, recs: &[Record], cps: &[SignedCheckpoint]) 
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod bounded_tests {
+    use super::*;
+
+    /// Phase 22 soak finding: the gateway kept every audit record in memory (~240 bytes per request, about 21 MB an
+    /// hour at 25 req/s). With retain_all off, persisted records are dropped and the chain still continues.
+    #[test]
+    fn forgetting_persisted_records_keeps_the_chain() {
+        let sk = SigningKey::from_bytes(&[7u8; 32]);
+        let (mut a, mut b) = (Log::new(sk.clone(), [1u8; 32]), Log::new(sk.clone(), [1u8; 32]));
+        b.set_retain_all(false);
+        let mut written: Vec<Record> = Vec::new();
+        let mut persisted = 0;
+        for i in 0..1000u64 {
+            a.append(i, "agent", "action", "allow", b"x");
+            b.append(i, "agent", "action", "allow", b"x");
+            if i % 50 == 49 {
+                written.extend_from_slice(b.pending_from(persisted));
+                persisted = b.len();
+                b.forget_through(persisted);
+                assert!(b.records().is_empty());
+            }
+        }
+        assert_eq!(a.len(), 1000);
+        assert_eq!(b.len(), 1000);
+        assert_eq!(written, a.records().to_vec(), "what was written equals the full in-memory log");
+        assert_eq!(a.checkpoint().cp.head, b.checkpoint().cp.head);
+        assert_eq!(b.checkpoint().cp.size, 1000);
+        assert!(verify_log(&sk.verifying_key(), &written, &[b.checkpoint()]).is_ok());
+        // a retaining log never forgets
+        a.forget_through(1000);
+        assert_eq!(a.records().len(), 1000);
+    }
 }

@@ -1,0 +1,230 @@
+{
+  "suite": "Phase 22 test 4 rerun: gateway failover behind the GCP internal load balancer (health check, client retry, planned drain)",
+  "setup": {
+    "gateways": "aineb-gwl1 (zone a), aineb-gwl2 (zone b), e2-standard-2, release build, local nginx",
+    "loader": "aineb-load (zone a, e2-standard-4): aineb-tool load, closed loop, 32 connections, new TCP connection per request",
+    "load_balancer": "internal passthrough NLB 10.20.0.70:9443",
+    "run": "40 s; gwL2 stopped at 10 s, started 15 s later",
+    "criterion": "under 5% of requests fail"
+  },
+  "runs": [
+    {
+      "variant": "v0_original_hc_crash",
+      "mode": "crash",
+      "client_connect_retries": 0,
+      "health_check": "TCP every 2 s, timeout 2 s, 2 failures = unhealthy, 2 successes = healthy (as in test 4)",
+      "events": {
+        "stopped_at_s": 10.4,
+        "started_at_s": 26.7
+      },
+      "load": {
+        "conns": 32,
+        "secs": 40.0,
+        "responses": 108771,
+        "rps": 2718.5,
+        "ok_rps": 2718.5,
+        "p50_ms": 9.995,
+        "p90_ms": 20.104,
+        "p99_ms": 31.304,
+        "max_ms": 74.541,
+        "codes": {
+          "200": 108771
+        },
+        "errors": {
+          "connect: connection refused": 7585,
+          "read: connection reset": 15,
+          "no status": 5
+        },
+        "retried": {}
+      },
+      "failed": 7605,
+      "total": 116376,
+      "failed_pct": 6.535,
+      "ok": false
+    },
+    {
+      "variant": "v1_original_hc_crash_client_retry",
+      "mode": "crash",
+      "client_connect_retries": 10,
+      "health_check": "TCP every 2 s, timeout 2 s, 2 failures = unhealthy (as in test 4)",
+      "events": {
+        "stopped_at_s": 10.4,
+        "started_at_s": 26.7
+      },
+      "load": {
+        "conns": 32,
+        "secs": 40.0,
+        "responses": 103600,
+        "rps": 2589.5,
+        "ok_rps": 2589.5,
+        "p50_ms": 10.238,
+        "p90_ms": 20.453,
+        "p99_ms": 64.257,
+        "max_ms": 492.621,
+        "codes": {
+          "200": 103600
+        },
+        "errors": {
+          "no status": 11,
+          "connect: connection refused": 1,
+          "read: connection reset": 16
+        },
+        "retried": {
+          "connect retried: connection refused": 2294
+        }
+      },
+      "failed": 28,
+      "total": 103628,
+      "failed_pct": 0.027,
+      "ok": true
+    },
+    {
+      "variant": "v2_fast_hc_crash",
+      "mode": "crash",
+      "client_connect_retries": 0,
+      "health_check": "TCP every 1 s, timeout 1 s, 1 failure = unhealthy, 2 successes = healthy",
+      "events": {
+        "stopped_at_s": 10.4,
+        "started_at_s": 26.7
+      },
+      "load": {
+        "conns": 32,
+        "secs": 40.0,
+        "responses": 107337,
+        "rps": 2682.7,
+        "ok_rps": 2682.7,
+        "p50_ms": 10.088,
+        "p90_ms": 20.37,
+        "p99_ms": 31.718,
+        "max_ms": 69.633,
+        "codes": {
+          "200": 107337
+        },
+        "errors": {
+          "no status": 2,
+          "read: connection reset": 8,
+          "connect: connection refused": 7416
+        },
+        "retried": {}
+      },
+      "failed": 7426,
+      "total": 114763,
+      "failed_pct": 6.471,
+      "ok": false
+    },
+    {
+      "variant": "v3_fast_hc_crash_client_retry",
+      "mode": "crash",
+      "client_connect_retries": 10,
+      "health_check": "TCP every 1 s, timeout 1 s, 1 failure = unhealthy, 2 successes = healthy",
+      "events": {
+        "stopped_at_s": 10.4,
+        "started_at_s": 26.7
+      },
+      "load": {
+        "conns": 32,
+        "secs": 43.4,
+        "responses": 105463,
+        "rps": 2428.1,
+        "ok_rps": 2428.0,
+        "p50_ms": 10.241,
+        "p90_ms": 20.87,
+        "p99_ms": 54.913,
+        "max_ms": 10070.679,
+        "codes": {
+          "408": 1,
+          "200": 105462
+        },
+        "errors": {
+          "read: connection reset": 17,
+          "no status": 7
+        },
+        "retried": {
+          "connect retried: connection refused": 1434
+        }
+      },
+      "failed": 25,
+      "total": 105487,
+      "failed_pct": 0.024,
+      "ok": true
+    },
+    {
+      "variant": "v4_fast_hc_planned_drain",
+      "mode": "drain",
+      "client_connect_retries": 0,
+      "health_check": "TCP every 1 s, timeout 1 s, 1 failure = unhealthy, 2 successes = healthy",
+      "events": {
+        "health_checks_blocked_at_s": 4.5,
+        "drained_at_s": 20.2,
+        "stopped_at_s": 20.6,
+        "started_at_s": 36.9,
+        "health_checks_restored_at_s": 37.3
+      },
+      "load": {
+        "conns": 32,
+        "secs": 40.0,
+        "responses": 84310,
+        "rps": 2107.2,
+        "ok_rps": 2107.2,
+        "p50_ms": 15.077,
+        "p90_ms": 24.718,
+        "p99_ms": 37.182,
+        "max_ms": 92.446,
+        "codes": {
+          "200": 84310
+        },
+        "errors": {
+          "connect: connection refused": 3,
+          "read: connection reset": 1
+        },
+        "retried": {}
+      },
+      "failed": 4,
+      "total": 84314,
+      "failed_pct": 0.005,
+      "ok": true
+    }
+  ],
+  "refusal_window_probe": {
+    "method": "from aineb-load, one TCP connect to the VIP every 20 ms for 40 s; gwL2 killed (kill -9) at ~10 s and restarted at ~25 s; window = first to last refused connect",
+    "fast_hc": {
+      "health_check": "TCP every 1 s, timeout 1 s, 1 failure = unhealthy, 2 successes = healthy",
+      "runs": [
+        {
+          "probes": 1888,
+          "refused": 28,
+          "first_refused_s": 10.025,
+          "last_refused_s": 11.458,
+          "refused_after_restart": 0
+        },
+        {
+          "probes": 1892,
+          "refused": 26,
+          "first_refused_s": 9.878,
+          "last_refused_s": 10.96,
+          "refused_after_restart": 0
+        }
+      ]
+    },
+    "original_hc": {
+      "health_check": "TCP every 2 s, timeout 2 s, 2 failures = unhealthy, 2 successes = healthy (test 4)",
+      "runs": [
+        {
+          "probes": 1890,
+          "refused": 80,
+          "first_refused_s": 10.029,
+          "last_refused_s": 13.2,
+          "refused_after_restart": 0
+        },
+        {
+          "probes": 1888,
+          "refused": 99,
+          "first_refused_s": 10.067,
+          "last_refused_s": 14.433,
+          "refused_after_restart": 0
+        }
+      ]
+    },
+    "note": "recorded from the job output of the probe runs (12:17-12:21 UTC); the probe script is in the docs"
+  }
+}

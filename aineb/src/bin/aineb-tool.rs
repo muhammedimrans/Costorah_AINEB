@@ -14,6 +14,7 @@
 //!                   fetch a held request from the gateway's approvals inbox, show it, sign it with the approver's key and
 //!                   submit it (or deny it). The gateway checks the signature; the admin token alone cannot approve.
 //!   load --sk F --tokens FILE --gw-id ID --url http://HOST:PORT/path --conns N --secs S [--rate R] [--method GET] [--body STR]
+//!        [--retry-connect N]  (retry a refused TCP connect up to N times: nothing was sent, so it is always safe)
 //!                   closed-loop load: N threads, each with its own pass (one line of FILE per thread, so per-agent rate
 //!                   limits apply per thread), a fresh signature and a new connection per request. Prints a JSON summary:
 //!                   requests/s, latency percentiles (ms), status codes, connection errors.
@@ -236,14 +237,17 @@ fn main() {
             let lat = Arc::new(Mutex::new(Vec::<u32>::new()));
             let codes = Arc::new(Mutex::new(HashMap::<u16, u64>::new()));
             let errs = Arc::new(Mutex::new(HashMap::<String, u64>::new()));
+            let retried = Arc::new(Mutex::new(HashMap::<String, u64>::new()));
+            let retry_connect: u32 = f.get("retry-connect").map(|x| x.parse().expect("--retry-connect N")).unwrap_or(0);
             let start = std::time::Instant::now();
             let end = start + std::time::Duration::from_secs(secs);
             let mut th = Vec::new();
             for i in 0..conns {
                 let (sk, tok, hp, tg, m, b, gid) = (sk.clone(), tokens[i].clone(), hostport.clone(), target.clone(), method.clone(), body.clone(), gw_id.clone());
-                let (lat, codes, errs) = (lat.clone(), codes.clone(), errs.clone());
+                let (lat, codes, errs, retried) = (lat.clone(), codes.clone(), errs.clone(), retried.clone());
                 th.push(std::thread::spawn(move || {
                     let (mut l, mut c, mut e) = (Vec::new(), HashMap::<u16, u64>::new(), HashMap::<String, u64>::new());
+                    let mut e_retry = HashMap::<String, u64>::new();
                     let mut n = 0u64;
                     let mut next = std::time::Instant::now();
                     while std::time::Instant::now() < end {
@@ -262,7 +266,16 @@ fn main() {
                         req.push_str("\r\n"); req.push_str(&b);
                         let t0 = std::time::Instant::now();
                         let r = (|| -> Result<u16, String> {
-                            let mut st = std::net::TcpStream::connect(&hp).map_err(|e| format!("connect: {}", e.kind()))?;
+                            // --retry-connect N: a refused or failed TCP connect is retried (up to N times, 50 ms apart);
+                            // safe for any request, because nothing was sent. Resets after sending are never retried.
+                            let mut tries = 0;
+                            let mut st = loop {
+                                match std::net::TcpStream::connect(&hp) {
+                                    Ok(x) => break x,
+                                    Err(e) if tries < retry_connect => { tries += 1; *e_retry.entry(format!("connect retried: {}", e.kind())).or_default() += 1; std::thread::sleep(std::time::Duration::from_millis(50)); }
+                                    Err(e) => return Err(format!("connect: {}", e.kind())),
+                                }
+                            };
                             st.set_read_timeout(Some(std::time::Duration::from_secs(10))).ok();
                             st.write_all(req.as_bytes()).map_err(|e| format!("write: {}", e.kind()))?;
                             let mut out = Vec::new();
@@ -278,6 +291,7 @@ fn main() {
                     lat.lock().unwrap().extend(l);
                     for (k, v) in c { *codes.lock().unwrap().entry(k).or_default() += v; }
                     for (k, v) in e { *errs.lock().unwrap().entry(k).or_default() += v; }
+                    for (k, v) in e_retry { *retried.lock().unwrap().entry(k).or_default() += v; }
                 }));
             }
             for t in th { let _ = t.join(); }
@@ -289,7 +303,7 @@ fn main() {
             println!("{}", serde_json::json!({
                 "conns": conns, "secs": (el * 10.0).round() / 10.0, "responses": l.len(), "rps": ((l.len() as f64 / el) * 10.0).round() / 10.0,
                 "ok_rps": ((ok as f64 / el) * 10.0).round() / 10.0, "p50_ms": p(0.5), "p90_ms": p(0.9), "p99_ms": p(0.99), "max_ms": p(1.0),
-                "codes": codes.lock().unwrap().iter().map(|(k, v)| (k.to_string(), *v)).collect::<HashMap<_, _>>(), "errors": *errs.lock().unwrap(),
+                "codes": codes.lock().unwrap().iter().map(|(k, v)| (k.to_string(), *v)).collect::<HashMap<_, _>>(), "errors": *errs.lock().unwrap(), "retried": *retried.lock().unwrap(),
             }));
         }
         "exchange" => {

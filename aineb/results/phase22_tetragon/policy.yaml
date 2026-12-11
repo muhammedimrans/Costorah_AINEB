@@ -1,0 +1,20 @@
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata: {name: aineb-agent-confinement}
+spec:
+  podSelector: {matchLabels: {app: ai-agent}}
+  kprobes:
+  - call: tcp_connect
+    syscall: false
+    args: [{index: 0, type: sock}]
+    selectors:
+    - matchArgs:
+      - {index: 0, operator: NotDAddr, values: ["34.118.232.115/32", "10.216.0.15/32", "127.0.0.0/8"]}
+      matchActions: [{action: Sigkill}]
+  - call: fd_install
+    syscall: false
+    args: [{index: 0, type: int}, {index: 1, type: file}]
+    selectors:
+    - matchArgs:
+      - {index: 1, operator: Prefix, values: ["/run/secrets/kubernetes.io/serviceaccount", "/var/run/secrets/kubernetes.io/serviceaccount", "/var/lib/kubelet/pods"]}
+      matchActions: [{action: Sigkill}]

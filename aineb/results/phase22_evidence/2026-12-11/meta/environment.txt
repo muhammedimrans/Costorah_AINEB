@@ -1,0 +1,8 @@
+collected_at: 2026-12-11T04:34:35Z
+git: 55cca1b lab: evidence includes the signed audit files on disk (gcp-trial)
+aineb-gw: 6.1.0-57-cloud-amd64, 2 vCPU, 7950 MB, zone us-central1-a
+10.20.0.11: aineb-gw2 6.1.0-57-cloud-amd64 2 vCPU; 0.000162556 seconds slow of NTP time
+10.20.0.20: aineb-laptop 6.12.95+deb12-cloud-amd64 2 vCPU; 
+10.20.0.31: aineb-ra1 6.1.0-57-cloud-amd64 2 vCPU; 0.000559780 seconds slow of NTP time
+10.20.0.32: aineb-ra2 6.1.0-57-cloud-amd64 2 vCPU; 0.000002790 seconds slow of NTP time
+10.20.0.33: aineb-ra3 6.1.0-57-cloud-amd64 2 vCPU; 0.000159293 seconds fast of NTP time

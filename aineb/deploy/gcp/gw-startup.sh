@@ -39,6 +39,10 @@ OIDC=$(md aineb-console-oidc || true)
 [ -n "$OIDC" ] && printf 'export CONSOLE_OIDC=%q\n' "$OIDC" >> /etc/profile.d/aineb.sh
 ORIGINS=$(md aineb-console-origins || true)
 [ -n "$ORIGINS" ] && printf 'export CONSOLE_TRUSTED_ORIGINS=%q\n' "$ORIGINS" >> /etc/profile.d/aineb.sh
+PWMODE=$(md aineb-console-password-mode || true)
+[ -n "$PWMODE" ] && printf 'export CONSOLE_PASSWORD_MODE=%q\n' "$PWMODE" >> /etc/profile.d/aineb.sh
+SECURE=$(md aineb-console-secure-cookie || true)
+[ -n "$SECURE" ] && printf 'export CONSOLE_SECURE_COOKIE=%q\n' "$SECURE" >> /etc/profile.d/aineb.sh
 mkdir -p /opt/aineb-oidc
 . /etc/profile.d/aineb.sh
 cd "$COMPOSE_DIR"

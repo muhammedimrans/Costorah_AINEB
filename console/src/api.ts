@@ -29,7 +29,8 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
 export const gw = (name: string, p: string) => `/api/gw/${encodeURIComponent(name)}${p}`;
 
 export interface Me {
-  role: 'admin' | 'viewer';
+  /** 'project': signed in only to use the projects they belong to (v2) */
+  role: 'admin' | 'viewer' | 'project';
   user: string;
   via: 'password' | 'sso';
   emergency: boolean;
@@ -40,6 +41,10 @@ export interface Me {
   attack: boolean;
   hosts: string[];
   grafana: string | null;
+  /** v2: the console talks to aineb-projects */
+  projects?: boolean;
+  /** who aineb-projects sees: the verified e-mail address, or the configured actor of a password sign-in */
+  email?: string | null;
 }
 
 export interface Ev {

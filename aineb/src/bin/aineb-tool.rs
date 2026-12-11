@@ -23,6 +23,8 @@
 //!                   (actor) + proof of possession of the agent key --sk. Prints the issued pass (or the refusal).
 //!   enroll --sk F --challenge HEX  -> "<public key hex> <signature hex>": proves to the setup wizard that this approver
 //!                   holds the key (Ed25519 over "aineb-approver-enroll-v1\0" || challenge). The key never leaves.
+//!   enroll-project --sk F --project ID --name N --email E  -> "<public key hex> <proof hex>": the same, to enroll your
+//!                   approver key in a v2 project (signs projects::enroll_message(project, name, email)).
 use aineb_token::canary::hex;
 use aineb_token::client::approval_header;
 use aineb_token::taint::{sign_approval, ApprovalBody};
@@ -342,6 +344,16 @@ fn main() {
             msg.extend_from_slice(&unhex::<32>(&ch));
             println!("{} {}", hex(sk.verifying_key().as_bytes()), hex(&sk.sign(&msg).to_bytes()));
         }
+        // v2: enroll your own approver key in a project. Prints the public key and the proof that the console's People tab
+        // (or POST /v1/projects/{id}/approver-keys) asks for.
+        "enroll-project" => {
+            use ed25519_dalek::Signer;
+            let f = flags(&a[2..]);
+            let g = |k: &str| f.get(k).unwrap_or_else(|| panic!("missing --{k}")).clone();
+            let sk = SigningKey::from_bytes(&unhex::<32>(&std::fs::read_to_string(g("sk")).unwrap()));
+            let msg = aineb_token::projects::enroll_message(&g("project"), &g("name"), &g("email"));
+            println!("{} {}", hex(sk.verifying_key().as_bytes()), hex(&sk.sign(&msg).to_bytes()));
+        }
         "approve-pending" => {
             let f = flags(&a[2..]);
             let g = |k: &str| f.get(k).unwrap_or_else(|| panic!("missing --{k}")).clone();
@@ -369,7 +381,7 @@ fn main() {
             }
         }
         _ => {
-            eprintln!("usage: aineb-tool init-secrets|keygen|mint|approve|approve-pending|request ... (see source header)");
+            eprintln!("usage: aineb-tool init-secrets|keygen|mint|approve|approve-pending|enroll|enroll-project|request ... (see source header)");
             std::process::exit(2);
         }
     }

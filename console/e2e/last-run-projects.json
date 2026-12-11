@@ -1,0 +1,127 @@
+{
+  "at": "2026-12-11T19:35:59.241Z",
+  "passed": 24,
+  "total": 24,
+  "results": [
+    {
+      "name": "a person can request a project",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the company admin approves it and it becomes a project card",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "adding a route is a loosening change",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the author cannot approve a loosening change",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "a second project admin approves it into watch-only",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "watch-only change is enforced",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the route is live",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "a money route is high risk",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "a project admin cannot approve a high-risk change",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the company admin approves and enforces it",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "rolling back to release 1 tightens, applies at once, and /pay is gone",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the owner adds an approver",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "a project key is created and shown once",
+      "ok": true,
+      "detail": "aineb_pk_1916a…"
+    },
+    {
+      "name": "the gateway holds the latest signed bundle",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the project log verifies on the gateway",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the project switcher opens a project from any screen",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the held tab answers (no held requests yet)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "priya sees only their projects (not \"ops\"; asking for it directly: 404)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "sam sees only their projects (not \"ops\"; asking for it directly: 404)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "phone: overview fits 390 px",
+      "ok": true,
+      "detail": "scrollWidth 390"
+    },
+    {
+      "name": "phone: changes fits 390 px",
+      "ok": true,
+      "detail": "scrollWidth 390"
+    },
+    {
+      "name": "phone: routes fits 390 px",
+      "ok": true,
+      "detail": "scrollWidth 390"
+    },
+    {
+      "name": "phone: people fits 390 px",
+      "ok": true,
+      "detail": "scrollWidth 390"
+    },
+    {
+      "name": "no script errors in any page",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

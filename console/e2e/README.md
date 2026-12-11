@@ -59,3 +59,16 @@ E2E_DIR=... TRIAL_DIR=... AINEB_BIN=.../target/release node e2e-p20.cjs
 ```
 
 The last run is in `last-run-p20.json` (25 of 25).
+
+## v2 projects (design test 22)
+
+`projects.sh` starts a gateway with projects turned on, `aineb-projects` and two consoles on loopback, all under `$E2E_DIR`. Each console password is named as a person: `lead@acme.test` (company admin), `priya@acme.test` and `sam@acme.test` (the two project admins).
+
+```sh
+cd console && npm run build
+E2E_DIR=/tmp/p AINEB_BIN=../aineb/target/debug e2e/projects.sh
+E2E_DIR=/tmp/p node e2e/e2e-projects.cjs
+E2E_DIR=/tmp/p AINEB_BIN=x e2e/projects.sh stop
+```
+
+The browser test, as three people: request a project; the company admin approves it; add a route (loosens: its author can't approve it); the second project admin approves it into watch-only, then enforces it; a money route is high risk, so only the company admin can approve it; going back to release 1 only tightens, so it applies at once; the owner adds an approver; a project key is shown once; the gateway holds the latest signed bundle; the project's log verifies; the switcher; each person sees only their own projects (and asking for another one directly is a 404); every project tab fits a 390 px phone; no script errors. It writes `last-run-projects.json` and screenshots to `$E2E_DIR/shots`.

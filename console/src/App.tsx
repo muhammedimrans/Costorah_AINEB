@@ -1,5 +1,5 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Activity, ArrowLeftRight, Bell, Bot, ChevronDown, ChevronLeft, ChevronRight, Crosshair, HeartPulse, History, Inbox, Keyboard, KeyRound, LayoutGrid, Laptop, LogOut, Moon, Network, ScrollText, Search, Settings, ShieldCheck, Sun, Users, Wand2 } from 'lucide-react';
+import { Activity, ArrowLeftRight, Bell, Bot, ChevronDown, ChevronLeft, ChevronRight, Crosshair, FolderKanban, HeartPulse, History, Inbox, Keyboard, KeyRound, LayoutGrid, Laptop, LogOut, Moon, Network, ScrollText, Search, Settings, ShieldCheck, Sun, Users, Wand2 } from 'lucide-react';
 import { api, ApiError, Ev, gw, Me, Pending, SignedOut } from './api.ts';
 import { Avatar, Button, buttonCls, inputCls, Problem } from './ui.tsx';
 import Overview, { OverviewData } from './screens/Overview.tsx';
@@ -16,6 +16,7 @@ import Hosts from './screens/Hosts.tsx';
 import Traffic from './screens/Traffic.tsx';
 import MapScreen from './screens/Map.tsx';
 import Audit from './screens/Audit.tsx';
+import Projects, { Project } from './screens/Projects.tsx';
 
 const NAV = [
   {
@@ -33,6 +34,7 @@ const NAV = [
   {
     section: 'Control',
     items: [
+      { id: 'projects', label: 'Projects', icon: FolderKanban },
       { id: 'approvals', label: 'Approvals', icon: Inbox },
       { id: 'grants', label: 'Grants', icon: KeyRound },
       { id: 'releases', label: 'Releases', icon: History },
@@ -293,7 +295,8 @@ function Login({ onDone }: { onDone: () => void }) {
 
 // ------------------------------------------------------------------ the shell
 
-function Sidebar({ screen, collapsed, setCollapsed, badges, me, feed, overview }: { screen: ScreenId; collapsed: boolean; setCollapsed: (c: boolean) => void; badges: Partial<Record<ScreenId, number>>; me: Me; feed: Feed; overview: OverviewData | null }) {
+function Sidebar({ screen, collapsed, setCollapsed, badges, me, feed, overview, shows }: { screen: ScreenId; collapsed: boolean; setCollapsed: (c: boolean) => void; badges: Partial<Record<ScreenId, number>>; me: Me; feed: Feed; overview: OverviewData | null; shows: (s: ScreenId) => boolean }) {
+  const projectOnly = me.role === 'project';
   const list = useRef<HTMLDivElement>(null);
   const [pill, setPill] = useState<{ top: number; h: number } | null>(null);
   useLayoutEffect(() => {
@@ -327,7 +330,7 @@ function Sidebar({ screen, collapsed, setCollapsed, badges, me, feed, overview }
           <ChevronRight size={18} />
         </button>
       )}
-      {!collapsed && (
+      {!collapsed && !projectOnly && (
         <a href="#/health" className="mt-5 flex items-center gap-3 rounded-2xl bg-ink-3/80 px-3 py-2.5 hover:bg-ink-3">
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-coal text-xs font-semibold text-snow">{(me.gateways[0] || 'GW').slice(0, 2).toUpperCase()}</span>
           <span className="min-w-0 flex-1 leading-tight">
@@ -342,7 +345,7 @@ function Sidebar({ screen, collapsed, setCollapsed, badges, me, feed, overview }
       )}
       <div ref={list} className="relative mt-4 flex-1 overflow-y-auto pr-0.5">
         {pill && <span aria-hidden className="nav-pill absolute top-0 right-0 left-0 rounded-full bg-lime" style={{ transform: `translateY(${pill.top}px)`, height: pill.h }} />}
-        {NAV.map((s) => (
+        {NAV.map((s) => ({ ...s, items: s.items.filter((it) => shows(it.id)) })).filter((s) => s.items.length > 0).map((s) => (
           <div key={s.section} className="relative">
             {!collapsed ? <p className="mt-2.5 mb-0.5 px-4 text-[0.7rem] font-medium tracking-[0.14em] text-dim uppercase">{s.section}</p> : <div className="my-3 border-t border-line" />}
             <ul>
@@ -370,7 +373,7 @@ function Sidebar({ screen, collapsed, setCollapsed, badges, me, feed, overview }
           </div>
         ))}
       </div>
-      {!collapsed && (
+      {!collapsed && !projectOnly && (
         <a href="#/health" className="panel-dark mt-3 block p-4 hover:brightness-110 [@media(max-height:1000px)]:hidden">
           <span className="flex items-center justify-between text-sm text-snow/60">
             <span>Gateways</span>
@@ -389,12 +392,12 @@ function Sidebar({ screen, collapsed, setCollapsed, badges, me, feed, overview }
   );
 }
 
-function Palette({ open, onClose, go, feed }: { open: boolean; onClose: () => void; go: Go; feed: Feed }) {
+function Palette({ open, onClose, go, feed, shows }: { open: boolean; onClose: () => void; go: Go; feed: Feed; shows: (s: ScreenId) => boolean }) {
   const [q, setQ] = useState('');
   const [i, setI] = useState(0);
   const items = useMemo(() => {
     const ql = q.trim().toLowerCase();
-    const pages = SCREENS.filter((s) => !ql || s.label.toLowerCase().includes(ql)).map((s) => ({ key: `p-${s.id}`, label: s.label, hint: 'Page', run: () => go(s.id) }));
+    const pages = SCREENS.filter((s) => shows(s.id) && (!ql || s.label.toLowerCase().includes(ql))).map((s) => ({ key: `p-${s.id}`, label: s.label, hint: 'Page', run: () => go(s.id) }));
     const seen = new Map<string, { label: string; hint: string; run: () => void; key: string }>();
     if (ql)
       for (const e of feed.events) {
@@ -407,7 +410,7 @@ function Palette({ open, onClose, go, feed }: { open: boolean; onClose: () => vo
         if (seen.size > 8) break;
       }
     return [...pages, ...seen.values()].slice(0, 12);
-  }, [q, feed.events, go]);
+  }, [q, feed.events, go, shows]);
   useEffect(() => {
     if (open) {
       setQ('');
@@ -493,7 +496,7 @@ function UserMenu({ me, onSignOut, onHelp, theme, onTheme }: { me: Me; onSignOut
           <div className="px-3 py-2.5">
             <p className="font-medium break-all">{me.user}</p>
             <p className="text-sm text-quiet">
-              {me.role === 'admin' ? 'administrator' : 'read-only'}, signed in with {me.via === 'sso' ? 'your organisation account' : 'a console password'}
+              {me.role === 'admin' ? 'administrator' : me.role === 'project' ? 'projects you belong to' : 'read-only'}, signed in with {me.via === 'sso' ? 'your organisation account' : 'a console password'}
             </p>
           </div>
           <button
@@ -531,10 +534,10 @@ function UserMenu({ me, onSignOut, onHelp, theme, onTheme }: { me: Me; onSignOut
 
 const KEYS: Array<[string, ScreenId]> = [
   ['o', 'overview'], ['l', 'live'], ['t', 'traffic'], ['a', 'agents'], ['p', 'people'], ['h', 'hosts'], ['m', 'map'],
-  ['v', 'approvals'], ['g', 'grants'], ['r', 'releases'], ['k', 'attacks'], ['u', 'audit'], ['e', 'health'], ['s', 'setup'],
+  ['j', 'projects'], ['v', 'approvals'], ['g', 'grants'], ['r', 'releases'], ['k', 'attacks'], ['u', 'audit'], ['e', 'health'], ['s', 'setup'],
 ];
 
-function Shortcuts({ open, onClose }: { open: boolean; onClose: () => void }) {
+function Shortcuts({ open, onClose, shows }: { open: boolean; onClose: () => void; shows: (s: ScreenId) => boolean }) {
   useEffect(() => {
     if (!open) return;
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -557,7 +560,7 @@ function Shortcuts({ open, onClose }: { open: boolean; onClose: () => void }) {
           {row([kbd('⌘'), kbd('K')], 'Search pages, agents and people')}
           {row([kbd('?')], 'Show this list')}
           {row([kbd('Esc')], 'Close a panel or dialog')}
-          {KEYS.map(([k, id]) => row([kbd('g'), kbd(k)], `Go to ${SCREENS.find((x) => x.id === id)!.label}`))}
+          {KEYS.filter(([, id]) => shows(id)).map(([k, id]) => row([kbd('g'), kbd(k)], `Go to ${SCREENS.find((x) => x.id === id)!.label}`))}
         </ul>
         <div className="mt-5">
           <Button onClick={onClose}>Close</Button>
@@ -649,6 +652,66 @@ function Notifications({ notes, go }: { notes: Note[]; go: Go }) {
   );
 }
 
+/** v2: the projects you belong to, one click away from any screen. */
+function ProjectSwitcher({ go, current, onSignedOut }: { go: Go; current?: string; onSignedOut: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState<Project[] | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    api<{ projects: Project[] }>('GET', '/api/projects').then(
+      (r) => setList(r.projects.filter((p) => p.state === 'active' || p.state === 'archived')),
+      (e) => (e instanceof SignedOut ? onSignedOut() : setList([])),
+    );
+  }, [open, current, onSignedOut]);
+  useEffect(() => {
+    if (!open) return;
+    const f = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', f);
+    window.addEventListener('keydown', k);
+    return () => {
+      document.removeEventListener('mousedown', f);
+      window.removeEventListener('keydown', k);
+    };
+  }, [open]);
+  const cur = list?.find((p) => p.id === current);
+  const pick = (p?: string) => {
+    setOpen(false);
+    go('projects', p ? { p } : undefined);
+  };
+  return (
+    <div ref={ref} className="relative">
+      <button aria-haspopup="menu" aria-expanded={open} aria-label={cur ? `Project: ${cur.name}. Switch project` : 'Switch project'} onClick={() => setOpen(!open)} className="panel flex h-12 items-center gap-2.5 rounded-full! px-3.5 hover:-translate-y-px sm:px-4">
+        <FolderKanban size={18} aria-hidden />
+        <span className="hidden max-w-[11rem] truncate font-medium md:block">{cur ? cur.name : 'Projects'}</span>
+        <ChevronDown size={16} className="hidden text-quiet md:block" />
+      </button>
+      {open && (
+        <div role="menu" className="sheet panel absolute right-0 z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] p-2 shadow-xl">
+          <p className="px-3 pt-2 pb-1 text-sm text-quiet">Your projects</p>
+          <ul className="max-h-[50vh] overflow-y-auto">
+            {list?.length === 0 && <li className="px-3 py-3 text-sm text-quiet">You aren't part of any project yet.</li>}
+            {list?.map((p) => (
+              <li key={p.id}>
+                <button role="menuitem" onClick={() => pick(p.id)} aria-current={p.id === current ? 'true' : undefined} className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-ink-3 ${p.id === current ? 'bg-ink-3' : ''}`}>
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{p.name}</span>
+                    <span className="block truncate text-xs text-quiet">{p.state === 'archived' ? 'Archived' : p.changes_waiting ? `${p.changes_waiting} change${p.changes_waiting === 1 ? '' : 's'} waiting` : p.id}</span>
+                  </span>
+                  {p.changes_waiting > 0 && <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-orange" />}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button role="menuitem" onClick={() => pick()} className="mt-1 flex w-full items-center gap-2.5 rounded-xl border-t border-line px-3 py-2.5 text-left hover:bg-ink-3">
+            All projects and requests
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [signedOut, setSignedOut] = useState(false);
@@ -671,7 +734,7 @@ export default function App() {
   const feed = useFeed(me?.gateways);
   // pending approvals on every gateway (the badge and the alert), and the overview of every service
   useEffect(() => {
-    if (!me) return;
+    if (!me || me.role === 'project') return;
     const tick = () => {
       Promise.all(
         me.gateways.map((g) =>
@@ -706,13 +769,20 @@ export default function App() {
       if (Date.now() - gPressed < 1200) {
         const t = KEYS.find(([key]) => key === e.key);
         gPressed = 0;
-        if (t) go(t[1]);
+        if (t && showsRef.current(t[1])) go(t[1]);
       }
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [go]);
   const onSignedOut = useCallback(() => setSignedOut(true), []);
+  // a project-only sign-in sees the Projects screen alone; the screen is there only when the console talks to aineb-projects
+  const shows = useCallback((s: ScreenId) => (me?.role === 'project' ? s === 'projects' : s !== 'projects' || !!me?.projects), [me?.role, me?.projects]);
+  const showsRef = useRef(shows);
+  showsRef.current = shows;
+  useEffect(() => {
+    if (me && !shows(target)) go(me.role === 'project' ? 'projects' : 'overview');
+  }, [me, target, shows, go]);
   // small screens: keep the current page's tab in view in the scrolling menu row
   const menuRow = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -747,7 +817,7 @@ export default function App() {
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-full focus:bg-coal focus:px-4 focus:py-2 focus:text-snow">
         Skip to content
       </a>
-      <Sidebar screen={target} collapsed={collapsed} setCollapsed={setCollapsed} badges={badges} me={me} feed={feed} overview={overview} />
+      <Sidebar screen={target} collapsed={collapsed} setCollapsed={setCollapsed} badges={badges} me={me} feed={feed} overview={overview} shows={shows} />
       <div className="min-w-0 flex-1 px-4 pb-12 md:px-7">
         <header className="sticky top-0 z-30 -mx-4 flex items-center gap-2 bg-ink/85 px-4 py-3 backdrop-blur-md sm:gap-3 md:-mx-7 md:px-7">
           <button onClick={() => setPalette(true)} aria-label="Search agents, people and pages" className="panel flex h-12 w-12 flex-none items-center justify-center gap-3 rounded-full! text-left text-quiet hover:text-paper sm:w-auto sm:max-w-[560px] sm:flex-1 sm:justify-start sm:px-5">
@@ -764,22 +834,25 @@ export default function App() {
                 <span className="hidden sm:inline">{alert.text}</span>
               </button>
             )}
-            <Notifications notes={notes} go={go} />
+            {me.projects && <ProjectSwitcher go={go} current={target === 'projects' ? params.p : undefined} onSignedOut={onSignedOut} />}
+            {me.role !== 'project' && <Notifications notes={notes} go={go} />}
             {/* small screens: the theme is in the account menu, Setup in the menu row below */}
             <span className="hidden sm:contents">
               <IconButton label={theme === 'light' ? 'Dark theme' : 'Light theme'} onClick={toggleTheme}>
                 {theme === 'light' ? <Sun size={19} aria-hidden /> : <Moon size={19} aria-hidden />}
               </IconButton>
-              <IconButton label="Setup" onClick={() => go('setup')}>
-                <Settings size={19} aria-hidden />
-              </IconButton>
+              {me.role !== 'project' && (
+                <IconButton label="Setup" onClick={() => go('setup')}>
+                  <Settings size={19} aria-hidden />
+                </IconButton>
+              )}
             </span>
             <UserMenu me={me} onSignOut={signOut} onHelp={() => setHelp(true)} theme={theme} onTheme={toggleTheme} />
           </div>
         </header>
         {/* small screens: the menu as a scrolling row */}
         <nav ref={menuRow} aria-label="Console (small screens)" className="-mx-1 mb-2 flex gap-1 overflow-x-auto pb-2 [scrollbar-width:none] lg:hidden">
-          {SCREENS.map((s) => (
+          {SCREENS.filter((s) => shows(s.id)).map((s) => (
             <a key={s.id} href={`#/${s.id}`} aria-current={target === s.id ? 'page' : undefined} className={`rounded-full px-4 py-2 text-sm whitespace-nowrap ${target === s.id ? 'bg-lime text-coal' : 'text-quiet'}`}>
               {s.label}
             </a>
@@ -806,11 +879,12 @@ export default function App() {
             {screen === 'attacks' && <Attacks me={me} onSignedOut={onSignedOut} />}
             {screen === 'health' && <Health me={me} onSignedOut={onSignedOut} />}
             {screen === 'setup' && <Setup me={me} onSignedOut={onSignedOut} />}
+            {screen === 'projects' && shows('projects') && <Projects params={params} go={go} onSignedOut={onSignedOut} email={me.email || null} />}
           </div>
         </main>
       </div>
-      <Palette open={palette} onClose={() => setPalette(false)} go={go} feed={feed} />
-      <Shortcuts open={help} onClose={() => setHelp(false)} />
+      <Palette open={palette} onClose={() => setPalette(false)} go={go} feed={feed} shows={shows} />
+      <Shortcuts open={help} onClose={() => setHelp(false)} shows={shows} />
     </div>
   );
 }

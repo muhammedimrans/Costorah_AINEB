@@ -193,3 +193,18 @@ Nothing of one project goes into another's file.
 - projects service: `GET /v1/projects/{id}/audit`, for owners, project admins and company admins. It fetches the log from every gateway, verifies each one and reports `verified`. Add `?records=1` for the records themselves. Members get `403`; other projects get `404`.
 
 Test: `cargo test --test v2_project_logs` (13/13). Results: `results/v2_project_logs_results.json`.
+
+## The console (M5)
+
+The console's Projects screen talks to this service as the signed-in person (`CONSOLE_PROJECTS` in `console/README.md`). It only passes `GET`, `POST` and `DELETE` on `/v1/baseline` and `/v1/projects/...`, and it sets `x-aineb-actor` and `x-aineb-groups` itself; a browser can't.
+
+Approvers enroll their own key from the People tab. On their device:
+
+```sh
+aineb-tool keygen my-approver.key
+aineb-tool enroll-project --sk my-approver.key --project finance --name priya-phone --email priya@acme.com
+```
+
+It prints the public key and the proof to paste. The key never leaves the device.
+
+Test: `console/e2e/e2e-projects.cjs` (design test 22; 24/24). Results: `console/e2e/last-run-projects.json`.

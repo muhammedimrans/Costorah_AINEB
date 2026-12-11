@@ -8,7 +8,7 @@ set -euo pipefail
 B=/opt/aineb/aineb/tools/spire/bin; S=/opt/aineb-lab/spire; LAP=10.20.0.20
 K=(-i /root/.ssh/aineb_lab -o BatchMode=yes -o StrictHostKeyChecking=accept-new)
 [ -x $B/spire-server ] || sh /opt/aineb/aineb/tools/fetch-spire.sh
-pkill -x spire-server || true; sleep 1
+systemctl stop aineb-spire-server 2>/dev/null; systemctl reset-failed aineb-spire-server 2>/dev/null
 rm -rf $S /tmp/spire-server; mkdir -p $S/data
 cat > $S/server.conf <<'C'
 server {
@@ -27,8 +27,11 @@ plugins {
   NodeAttestor "join_token" { plugin_data {} }
 }
 C
-# not "cd X && cmd &": a backgrounded && list is a subshell that keeps the caller's stdout (pipe, SSH channel) open
-cd $S; setsid nohup $B/spire-server run -config $S/server.conf > $S/server.log 2>&1 < /dev/null &
+# its own systemd unit: a process backgrounded from this script stays in the caller's cgroup and is killed with it
+# (the server stopped as soon as the setup unit ended), and a backgrounded "cd X && cmd &" list holds the caller's
+# stdout open
+systemd-run --unit aineb-spire-server --property=Restart=on-failure --working-directory=$S \
+  bash -c "exec $B/spire-server run -config $S/server.conf >> $S/server.log 2>&1"
 for i in $(seq 1 30); do $B/spire-server healthcheck >/dev/null 2>&1 && break; sleep 1; done
 $B/spire-server healthcheck
 TOKEN=$($B/spire-server token generate -spiffeID spiffe://aineb.lab/node/laptop -ttl 600 | awk '{print $2}')

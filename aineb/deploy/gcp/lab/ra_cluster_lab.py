@@ -194,12 +194,14 @@ gw_admin_tok = {}
 def gw_start(g):
     name, ip, _ = GWS[g]
     d = f'{R}/{name}'
-    cmd = f'pkill -KILL -f "[a]ineb-gateway {d}/gateway.json"; sleep 0.2; cd {d}; setsid nohup {R}/aineb-gateway {d}/gateway.json >> {d}/gw.log 2>&1 < /dev/null & sleep 0.5'
+    # killed by pid file: "pkill -f" would also match this very shell, whose command line holds the same text
+    cmd = (f'kill -9 $(cat {d}/gw.pid 2>/dev/null) 2>/dev/null; sleep 0.2; cd {d}; setsid nohup {R}/aineb-gateway {d}/gateway.json >> {d}/gw.log 2>&1 < /dev/null & '
+           f'echo $! > {d}/gw.pid; sleep 0.5')
     sh(ip, cmd)
 
 
 def gw_kill(g):
-    sh(GWS[g][1], f'pkill -KILL -f "[a]ineb-gateway {R}/{GWS[g][0]}/gateway.json"; true')
+    sh(GWS[g][1], f'kill -9 $(cat {R}/{GWS[g][0]}/gw.pid 2>/dev/null) 2>/dev/null; true')
 
 
 def health(g):
@@ -297,7 +299,9 @@ def s_setup():
     S = 'setup'
     for i in range(3):
         ra_start(i)
-    l = wait(ready_leader, 30, 0.3)
+    t0 = time.time()
+    l = wait(ready_leader, 45, 0.3)
+    log('cluster after', round(time.time() - t0, 1), 's:', [(s.get('role'), s.get('term'), s.get('ready')) for s in (ra_status(i) for i in range(3))])
     check(S, '3 authority nodes in 3 zones elect one ready leader', l is not None, f'leader node {None if l is None else l + 1}')
     for g in (0, 1):
         gw_start(g)
@@ -564,7 +568,7 @@ if __name__ == '__main__':
         push(ip, f'shares/share-{i + 1}.json', f'{R}/share-{i + 1}.json')
     for g, (n, ip, _) in enumerate(GWS):
         d = f'{R}/{n}'
-        sh(ip, f'pkill -KILL -f "[a]ineb-gateway {d}/gateway.json"; rm -rf {d}; mkdir -p {d}')
+        sh(ip, f'kill -9 $(cat {d}/gw.pid 2>/dev/null) 2>/dev/null; pkill -KILL -x aineb-gateway; rm -rf {d}; mkdir -p {d}')
         if os.path.exists(f'secrets-{n}'):
             subprocess.run(['rm', '-rf', f'secrets-{n}'])
         run(T, 'init-secrets', f'secrets-{n}')

@@ -1,7 +1,7 @@
 {
   "suite": "Revocation propagation and kill of established connections",
   "environment": {
-    "kernel": "6.18.44-fc-v1478",
+    "kernel": "6.18.44-fc-v1523",
     "cpus": 2,
     "transport": "TCP over loopback, all gateways + RA + clients in ONE process on ONE machine",
     "note": "single-host measurement of the userspace mechanism; no real network latency, no multi-host clock skew"
@@ -72,15 +72,15 @@
       "data": {
         "stale_limit_ms": 300,
         "beat_interval_ms": 50,
-        "ms_from_partition_start_to_fence": 302.165335,
+        "ms_from_partition_start_to_fence": 300.908478,
         "all_connections_on_partitioned_gateway_closed_at_fence": true,
         "new_connections_denied_while_fenced": true,
         "healthy_gateway_killed_victim_during_partition": true,
-        "healthy_gateway_ms_to_close": 0.300553,
+        "healthy_gateway_ms_to_close": 0.230131,
         "healthy_gateway_bystander_untouched": true,
         "partitioned_gateway_knew_revocation_during_partition": false,
         "healed_and_caught_up": true,
-        "ms_from_heal_to_unfenced_and_caught_up": 97.015576,
+        "ms_from_heal_to_unfenced_and_caught_up": 96.675319,
         "after_heal_victim_denied": true,
         "after_heal_bystander_admitted": true,
         "guarantee": "a revoked principal keeps access on a cut-off gateway for at most ~stale_limit after the partition begins",
@@ -103,24 +103,24 @@
         "bystanders_still_working": 200,
         "ms_from_revoke_to_gateway_applied": {
           "n": 240,
-          "p50_ms": 1.11022,
-          "p95_ms": 2.999207,
-          "p99_ms": 3.934671,
-          "max_ms": 6.397072
+          "p50_ms": 1.319561,
+          "p95_ms": 4.009458,
+          "p99_ms": 6.704691,
+          "max_ms": 8.221844
         },
         "ms_from_revoke_to_all_kills_done_at_gateway": {
           "n": 240,
-          "p50_ms": 1.420739,
-          "p95_ms": 4.18238,
-          "p99_ms": 11.804014,
-          "max_ms": 14.133084
+          "p50_ms": 1.849117,
+          "p95_ms": 7.213268,
+          "p99_ms": 12.589026,
+          "max_ms": 13.778985
         },
         "ms_from_revoke_to_client_saw_connection_closed": {
           "n": 6000,
-          "p50_ms": 4.150957,
-          "p95_ms": 10.682705,
-          "p99_ms": 12.013701,
-          "max_ms": 14.375253
+          "p50_ms": 4.237078,
+          "p95_ms": 12.495972,
+          "p99_ms": 14.287798,
+          "max_ms": 16.654615
         },
         "classification": "DEMONSTRATED (loopback, single host)"
       }

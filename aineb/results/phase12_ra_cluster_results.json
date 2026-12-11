@@ -6,9 +6,9 @@
   "stats": {
     "failover_ms_crash_to_first_acknowledged_revocation": {
       "trials": 5,
-      "min": 305.900807,
-      "p50": 356.78585000000004,
-      "max": 381.44492099999997
+      "min": 276.002892,
+      "p50": 295.50670299999996,
+      "max": 336.891074
     },
     "election_timeout_ms": [
       250,
@@ -25,7 +25,7 @@
       "id": "K1",
       "label": "3 nodes elect exactly one ready leader",
       "ok": true,
-      "observed": "Some(0)"
+      "observed": "Some(1)"
     },
     {
       "id": "K1b",
@@ -55,7 +55,7 @@
       "id": "K2c",
       "label": "a follower refuses to take revocations (NotLeader, points at the leader)",
       "ok": true,
-      "observed": "Err(NotLeader(Some(1)))"
+      "observed": "Err(NotLeader(Some(2)))"
     },
     {
       "id": "K3",
@@ -67,7 +67,7 @@
       "id": "K4",
       "label": "5 leader crashes in a row: a new leader acknowledges revocations every time",
       "ok": true,
-      "observed": "failover ms [305, 317, 356, 366, 381]"
+      "observed": "failover ms [276, 295, 295, 317, 336]"
     },
     {
       "id": "K5",
@@ -97,7 +97,7 @@
       "id": "K7c",
       "label": "the majority side elects a new leader",
       "ok": true,
-      "observed": "Some(0)"
+      "observed": "Some(2)"
     },
     {
       "id": "K7d",
@@ -127,13 +127,13 @@
       "id": "K8",
       "label": "a candidate whose log is behind is REFUSED a vote (election restriction)",
       "ok": true,
-      "observed": "f has 14 entries, g has 19; vote Some((57, false))"
+      "observed": "f has 15 entries, g has 20; vote Some((69, false))"
     },
     {
       "id": "K8b",
       "label": "with the old leader gone, the up-to-date follower wins, never the stale one",
       "ok": true,
-      "observed": "Some(2), expected 2"
+      "observed": "Some(1), expected 1"
     },
     {
       "id": "K8c",
@@ -157,7 +157,7 @@
       "id": "K11",
       "label": "a vote cast in a term is remembered across a restart (second candidate refused, same candidate still granted)",
       "ok": true,
-      "observed": "Some((1058, true)) Some((1058, false)) Some((1058, true))"
+      "observed": "Some((1070, true)) Some((1070, false)) Some((1070, true))"
     },
     {
       "id": "K10",
@@ -169,13 +169,13 @@
       "id": "K10b",
       "label": "every log entry survived the restart unchanged (durable)",
       "ok": true,
-      "observed": "22 entries"
+      "observed": "23 entries"
     },
     {
       "id": "K10c",
       "label": "the epoch sequence CONTINUES after the restart (no reset, no gap)",
       "ok": true,
-      "observed": "Ok(24) after 22"
+      "observed": "Ok(25) after 23"
     },
     {
       "id": "K10d",
@@ -205,7 +205,7 @@
       "id": "K13b",
       "label": "without a quorum the gateways stop trusting their state and fence (fail closed)",
       "ok": true,
-      "observed": "2.510527339s"
+      "observed": "2.50727061s"
     },
     {
       "id": "K13c",
@@ -217,7 +217,7 @@
       "id": "K18",
       "label": "elections that win votes but cannot replicate (leader never 'ready') send gateways NO heartbeats",
       "ok": true,
-      "observed": "gateway term 1067 -> 1067, node terms reached 1084"
+      "observed": "gateway term 1080 -> 1080, node terms reached 1096"
     },
     {
       "id": "K18b",
@@ -241,7 +241,7 @@
       "id": "K17",
       "label": "followers reject a peer's entry signed with the wrong key, and one with a wrong epoch; their logs do not change",
       "ok": true,
-      "observed": "Some((1086, false)) Some((1086, false))"
+      "observed": "Some((1097, false)) Some((1097, false))"
     },
     {
       "id": "K15a",
@@ -253,7 +253,7 @@
       "id": "K15",
       "label": "leader crashed, revocation made through the NEW leader: the real gateway refuses the victim (401) and still serves others",
       "ok": true,
-      "observed": "9.574362ms until the victim was refused"
+      "observed": "9.927863ms until the victim was refused"
     }
   ]
 }

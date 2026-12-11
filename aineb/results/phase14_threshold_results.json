@@ -4,9 +4,9 @@
   "passed": 20,
   "sign_latency_us": {
     "n": 42,
-    "p50": 2372,
-    "p99": 4151,
-    "max": 5093
+    "p50": 2388,
+    "p99": 3740,
+    "max": 4221
   },
   "checks": [
     {
@@ -19,7 +19,7 @@
       "id": "TH2",
       "label": "distributed key generation: all three parties agree on the group key; share files round-trip",
       "pass": true,
-      "observed": "\"0276ee5e7ce4ed3106e81e190cfdf49143d5487a87f24886dbd99cb3a99acafa\""
+      "observed": "\"3d04f9be97299e4322a649163d09ad953cee67e69f9d6d87310c326604c54343\""
     },
     {
       "id": "TH3",
@@ -31,7 +31,7 @@
       "id": "TH4",
       "label": "threshold cluster elects a leader and commits its no-op (cosigned)",
       "pass": true,
-      "observed": "Some(1)"
+      "observed": "Some(2)"
     },
     {
       "id": "TH5",
@@ -49,13 +49,13 @@
       "id": "TH7",
       "label": "revocation proposed, cosigned, committed and applied by the gateway",
       "pass": true,
-      "observed": "(Ok(2), 7)"
+      "observed": "(Ok(2), 5)"
     },
     {
       "id": "TH8",
       "label": "threshold signing latency (one round trip to a follower), measured on this machine",
       "pass": true,
-      "observed": "\"n=42 p50=2372us p99=4151us max=5093us (heartbeat every 50 ms)\""
+      "observed": "\"n=42 p50=2388us p99=3740us max=4221us (heartbeat every 50 ms)\""
     },
     {
       "id": "TH9",
@@ -109,7 +109,7 @@
       "id": "TH17",
       "label": "two nodes down: no cosigner, no heartbeats; the gateway fences itself (fail closed)",
       "pass": true,
-      "observed": "2519"
+      "observed": "2494"
     },
     {
       "id": "TH18",
@@ -121,13 +121,13 @@
       "id": "TH20",
       "label": "new term: an entry rewriting an epoch committed in an earlier term is refused",
       "pass": true,
-      "observed": "(1, 6, \"entry would rewrite a committed epoch\")"
+      "observed": "(1, 7, \"entry would rewrite a committed epoch\")"
     },
     {
       "id": "TH19",
       "label": "cosign counters (given, refused, leader signing failures) per node",
       "pass": true,
-      "observed": "[(2, 2, 0), (0, 0, 11), (0, 1, 0)]"
+      "observed": "[(2, 2, 0), (0, 1, 0), (0, 0, 11)]"
     }
   ]
 }

@@ -101,11 +101,21 @@ def s_region_partition(S='region_partition'):
     us_nodes = [L.RA[0][1], L.RA[1][1]]
     v = f'{S}-{os.urandom(3).hex()}'; token(v)
     check(S, 'before: the victim is served in Mumbai', call(1, v) == 200)
-    t0 = time.time()
+    ts = time.time()
     for ip in (L.RA[MUM][1], GWM):
         L.partition(ip, us_nodes)  # Mumbai loses the us-central1 nodes (the driver path stays up)
-    f = wait(lambda: health(1) == 503, 20, 0.05)
+    t0 = time.time()  # both cuts in place (each SSH command to Mumbai takes about a second)
+    samples = []
+
+    def fenced():
+        c, j = L.http(f'http://{GWM}:9444/v1/checks', tok=L.gw_admin_tok[1], timeout=3)
+        rev = next((x for x in (j.get('checks') or []) if x.get('id') == 'revocation' or x.get('name') == 'revocation'), j)
+        samples.append((round(time.time() - t0, 1), str(rev)[:160]))
+        return health(1) == 503
+    f = wait(fenced, 25, 0.5)
     fence = (time.time() - t0) * 1000
+    L.metrics['region_partition_samples'] = samples[::2][:30]
+    L.metrics['region_partition_cut_ms'] = round((t0 - ts) * 1000)
     check(S, 'Mumbai cut off from the us-central1 majority: the Mumbai gateway fences (its local node is a minority and signs nothing)',
           f is not None and fence < L.STALE_MS + 2000, f'{fence:.0f} ms')
     xs = acks(5, f'{S}-us')

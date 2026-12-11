@@ -68,7 +68,12 @@ for g in gwA:10.20.0.10 gwB:10.20.0.11; do
   n=${g%%:*}; ip=${g##*:}; tok=$(cat $W/secrets-$n/admin_token.txt)
   curl -s -H "Authorization: Bearer $tok" http://$ip:9444/audit/export > "$E/lab/$n-audit-export.json"
   curl -s -H "Authorization: Bearer $tok" http://$ip:9444/audit/pubkey > "$E/lab/$n-audit-pubkey.json"
-  if [ $ip = 10.20.0.10 ]; then cp /opt/aineb-lab/$n/gw.log "$E/lab/$n-gateway.log"; else ssh_ $ip "cat /opt/aineb-lab/$n/gw.log" > "$E/lab/$n-gateway.log"; fi
+  # the signed audit files as written to disk (the export above only covers the running process, if any:
+  # gateway A is started inside the driver's systemd unit and ends with it)
+  mkdir -p "$E/lab/$n-audit-files"
+  if [ $ip = 10.20.0.10 ]; then cp /opt/aineb-lab/$n/gw.log "$E/lab/$n-gateway.log"; cp -r /opt/aineb-lab/$n/audit/. "$E/lab/$n-audit-files/"
+  else ssh_ $ip "cat /opt/aineb-lab/$n/gw.log" > "$E/lab/$n-gateway.log"; ssh_ $ip "tar -C /opt/aineb-lab/$n/audit -cf - ." | tar -C "$E/lab/$n-audit-files" -xf -; fi
+  [ -s "$E/lab/$n-audit-export.json" ] || rm -f "$E/lab/$n-audit-export.json" "$E/lab/$n-audit-pubkey.json"
 done
 
 # ---- redact every secret we know of, then check

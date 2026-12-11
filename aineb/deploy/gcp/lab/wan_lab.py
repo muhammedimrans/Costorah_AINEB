@@ -17,6 +17,11 @@ L.RESULTS = os.environ.get('RESULTS', '/opt/aineb-lab/results/phase22_multivm_wa
 L.RA = [('aineb-ra1', '10.20.0.31', 'us-central1-a'), ('aineb-ra2', '10.20.0.32', 'us-central1-b'), ('aineb-ra4', '10.21.0.31', 'asia-south1-a (Mumbai)')]
 L.GWS = [('gwA', L.SELF, 'us-central1-a'), ('gwM', '10.21.0.11', 'asia-south1-a (Mumbai)')]
 MUM = 2          # index of the Mumbai node
+RTT = int(os.environ.get('PEER_RTT_MS', '300'))  # 0 = the LAN timings (how test 3 first ran, and failed)
+if RTT:
+    L.RA_ARGS = f' --peer-rtt-ms {RTT}'
+    # a WAN election can take up to 12 x RTT: gateways must not fence during a normal failover
+    L.STALE_MS = max(L.STALE_MS, 12 * RTT + 2500)
 GWM = L.GWS[1][1]
 
 
@@ -106,11 +111,11 @@ def s_region_partition(S='region_partition'):
 
 
 def s_slow_heartbeats(S='heartbeats_delayed'):
-    for ms, expect in ((1000, 200), (4500, 503)):
+    for ms, expect in ((1000, 200), (L.STALE_MS + 1500, 503)):
         for _, ip, _ in L.RA:
             delay_to(ip, GWM, f'delay {ms}ms')
         try:
-            f = wait(lambda: health(1) == 503, 10, 0.1)
+            f = wait(lambda: health(1) == 503, L.STALE_MS / 1000 + 8, 0.1)
             got = 503 if f else health(1)
             extra = ''
             if expect == 200:
@@ -125,32 +130,6 @@ def s_slow_heartbeats(S='heartbeats_delayed'):
         wait(lambda: health(1) == 200, 30, 0.2)
 
 
-def s_rolling_restart(S='rolling_restart'):
-    stop = threading.Event(); bad, n = [], [0]
-
-    def traffic():
-        while not stop.is_set():
-            for g in (0, 1):
-                c = call(g, f'roll-{g}', f'/api/r{n[0]}')
-                n[0] += 1
-                if c != 200:
-                    bad.append((round(time.time() - L.t_start, 1), g, c))
-            time.sleep(0.05)
-    th = threading.Thread(target=traffic, daemon=True); th.start()
-    l = wait_leader(20)
-    order = [i for i in range(3) if i != l] + [l]  # followers first, the leader last
-    victims = []
-    for i in order:
-        ra_kill(i); time.sleep(2); ra_start(i)
-        ok = wait(converged, 60, 0.3) is not None
-        v = f'{S}-{i}-{os.urandom(3).hex()}'; token(v); e, _ = revoke_anywhere(v, 30); victims.append(v)
-        check(S, f'node {i + 1} ({L.RA[i][2]}) restarted and caught up; a revocation made right after is acknowledged', ok and e is not None)
-    stop.set(); th.join()
-    time.sleep(1)
-    check(S, 'continuous traffic on both gateways during the whole roll: no request refused', not bad, f'{n[0]} requests, refused {bad[:6]}')
-    check(S, 'every revocation made during the roll is enforced on both gateways', all(call(g, v) == 401 for g in (0, 1) for v in victims))
-
-
 if __name__ == '__main__':
     L.prepare()
     L.env['regions'] = 'us-central1 (ra1 zone a, ra2 zone b, gateway A, driver) and asia-south1-a Mumbai (ra4, gateway M); upstream service in us-central1'
@@ -158,7 +137,7 @@ if __name__ == '__main__':
     log('rtt us->mumbai', L.env['rtt_ms_us_to_mumbai'])
     try:
         for name, fn in (('setup', L.s_setup), ('wan_propagation', s_wan_propagation), ('us_node_down', s_local_majority_lost), ('leader_in_mumbai', s_leader_in_mumbai),
-                         ('region_partition', s_region_partition), ('heartbeats_delayed', s_slow_heartbeats), ('rolling_restart', s_rolling_restart)):
+                         ('region_partition', s_region_partition), ('heartbeats_delayed', s_slow_heartbeats), ('rolling_restart', lambda: L.s_rolling('rolling_restart', upgrade=False))):
             log(f'---- {name}')
             try:
                 fn()

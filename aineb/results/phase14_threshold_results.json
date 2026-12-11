@@ -4,9 +4,9 @@
   "passed": 20,
   "sign_latency_us": {
     "n": 42,
-    "p50": 3180,
-    "p99": 4723,
-    "max": 5526
+    "p50": 2372,
+    "p99": 4151,
+    "max": 5093
   },
   "checks": [
     {
@@ -19,7 +19,7 @@
       "id": "TH2",
       "label": "distributed key generation: all three parties agree on the group key; share files round-trip",
       "pass": true,
-      "observed": "\"b666e0660342cf8cb06e6fab634994f525de4d6548e26bec3bb1b7f55f355161\""
+      "observed": "\"0276ee5e7ce4ed3106e81e190cfdf49143d5487a87f24886dbd99cb3a99acafa\""
     },
     {
       "id": "TH3",
@@ -31,7 +31,7 @@
       "id": "TH4",
       "label": "threshold cluster elects a leader and commits its no-op (cosigned)",
       "pass": true,
-      "observed": "Some(2)"
+      "observed": "Some(1)"
     },
     {
       "id": "TH5",
@@ -49,13 +49,13 @@
       "id": "TH7",
       "label": "revocation proposed, cosigned, committed and applied by the gateway",
       "pass": true,
-      "observed": "(Ok(2), 13)"
+      "observed": "(Ok(2), 7)"
     },
     {
       "id": "TH8",
       "label": "threshold signing latency (one round trip to a follower), measured on this machine",
       "pass": true,
-      "observed": "\"n=42 p50=3180us p99=4723us max=5526us (heartbeat every 50 ms)\""
+      "observed": "\"n=42 p50=2372us p99=4151us max=5093us (heartbeat every 50 ms)\""
     },
     {
       "id": "TH9",
@@ -109,7 +109,7 @@
       "id": "TH17",
       "label": "two nodes down: no cosigner, no heartbeats; the gateway fences itself (fail closed)",
       "pass": true,
-      "observed": "2499"
+      "observed": "2519"
     },
     {
       "id": "TH18",
@@ -127,7 +127,7 @@
       "id": "TH19",
       "label": "cosign counters (given, refused, leader signing failures) per node",
       "pass": true,
-      "observed": "[(2, 2, 0), (0, 1, 0), (0, 0, 11)]"
+      "observed": "[(2, 2, 0), (0, 0, 11), (0, 1, 0)]"
     }
   ]
 }

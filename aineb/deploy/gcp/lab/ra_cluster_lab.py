@@ -638,6 +638,9 @@ def prepare(extra=None):
         for f in ('ra.sk', 'cluster.key', 'ra_admin.txt'):
             push(ip, f, f'{R}/{f}')
         push(ip, f'shares/share-{i + 1}.json', f'{R}/share-{i + 1}.json')
+    # every host on NTP time: an earlier run stopped mid clock-skew test leaves chrony stopped and the clock off
+    for _, ip, _ in RA + GWS:
+        unskew(ip)
     for g, (n, ip, _) in enumerate(GWS):
         d = f'{R}/{n}'
         sh(ip, f'kill -9 $(cat {d}/gw.pid 2>/dev/null) 2>/dev/null; rm -rf {d}; mkdir -p {d}')

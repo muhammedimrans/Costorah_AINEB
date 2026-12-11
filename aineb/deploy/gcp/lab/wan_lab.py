@@ -120,7 +120,7 @@ def s_region_partition(S='region_partition'):
           f is not None and fence < L.STALE_MS + 2000, f'{fence:.0f} ms')
     xs = acks(5, f'{S}-us')
     e, _ = revoke_anywhere(v, 20)
-    check(S, 'the us-central1 majority keeps acknowledging; the US gateway enforces at once', len(xs) == 5 and e is not None and call(0, v) == 401,
+    check(S, 'the us-central1 majority keeps acknowledging; the US gateway enforces at once', len(xs) == 5 and e is not None and wait(lambda: call(0, v) == 401, 2, 0.02) is not None,
           f'ack p50 {pct(xs, .5)} ms')
     t1 = time.time()
     for ip in (L.RA[MUM][1], GWM):

@@ -127,13 +127,13 @@ print('\n== IPv6 / v4-mapped logic run inside the real kernel (BPF_PROG_TEST_RUN
 for x in v6rows: print(f"   {'ok' if x['ok'] else 'MISMATCH':<9} {x['case']:<48} expected={x['expected']} got={x['kernel_result']}")
 
 json.dump({'suite': 'Network bypass closure (kernel layer) + IPv6 logic checks',
-  'environment': {'kernel': open('/proc/sys/kernel/osrelease').read().strip(), 'ipv6': 'DISABLED in this VM (ipv6.disable=1): no live IPv6 sockets could be created',
+  'environment': {'kernel': open('/proc/sys/kernel/osrelease').read().strip(), 'ipv6': ('enabled (live IPv6 cases: v6_live.py)' if os.path.exists('/proc/net/if_inet6') else 'DISABLED in this VM (ipv6.disable=1): no live IPv6 sockets could be created'),
                   'cpus': os.cpu_count(), 'policy': 'agent may connect ONLY to allowlisted TCP endpoints (the gateway); everything else denied'},
   'verifier': verifier_line, 'matrix': results, 'ipv6_logic_testrun': v6rows,
   'not_covered': ['live IPv6 / v4-mapped / UDP6 sockets (IPv6 disabled here): only the decision logic was executed in-kernel',
                   'ingress direction', 'processes that hold CAP_SYS_ADMIN/CAP_BPF could detach programs (agent must not have them)',
                   'AF_UNIX is intentionally open; restrict with filesystem permissions or seccomp',
                   'nested cgroups below the agent cgroup are covered by the level-1 ancestor check but not exercised here']},
-  open('/home/claude/aineb-token/results/phase9_bypass_results.json', 'w'), indent=2)
+  open(os.environ.get('OUT', '/home/claude/aineb-token/results/phase9_bypass_results.json'), 'w'), indent=2)
 bad = [x for x in v6rows if not x['ok']]
 print('\nIPv6 logic mismatches:', len(bad))

@@ -201,7 +201,7 @@ The first version of the test-1 driver killed processes named `aineb-gateway`. O
 - **The harness:** fixed. It now kills only its own processes, by pid file.
 - **The deployment lesson:** a gateway container that restarts on its own needs its WAF recreated too. Options are to run the WAF in the gateway's container, use a pod (Kubernetes), or watch for `waf_unavailable`.
 
-The evidence for both tests is in `results/phase22_evidence/2026-12-11/`: logs, signed audit files, results, a fresh confinement run and the trial's `try`, with secrets redacted and a SHA256SUMS manifest.
+The evidence for tests 1 and 2 on the original build is in `results/phase22_evidence/2026-12-11/`; the final runs of tests 1–6 (and the failed runs that drove each fix) are in `results/phase22_evidence/2026-12-11-final/`. The archive comes off the VM with `lab/fetch-evidence.sh` (guest attributes, checksum-verified): logs, signed audit files, results, a fresh confinement run and the trial's `try`, with secrets redacted and a SHA256SUMS manifest.
 
 ### Still not covered by test 1
 

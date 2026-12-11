@@ -56,7 +56,9 @@ gcloud compute ssh aineb-gw --tunnel-through-iap --zone us-central1-a -- \
    ```
 
 3. Write the client secret to `/opt/aineb-oidc/client_secret` on `aineb-gw`, owned by uid 10001 with mode 0400, then reboot or recreate the console. Use IAP SSH for this, not a job, so the secret never appears in metadata.
-4. Tunnel port 8080 **from the machine whose browser you sign in with**. The redirect goes to that machine's localhost, so Cloud Shell's Web Preview needs its own `https://8080-cs-….cloudshell.dev/api/sso/callback` redirect URI instead.
+4. Tunnel port 8080 **from the machine whose browser you sign in with**, because the redirect goes to that machine's localhost.
+
+   **Without gcloud on your own machine (Cloud Shell only):** run the tunnel in Cloud Shell and open **Web Preview → Change port → 8080**. Register `https://8080-cs-….cloudshell.dev/api/sso/callback` (the Web Preview host) as a redirect URI on the OAuth client, and use it as `redirect_uri`. Put the same origin, `https://8080-cs-….cloudshell.dev`, in the metadata key `aineb-console-origins`: Web Preview rewrites Host, so the console must be told that origin is its own.
 
 The password sign-in stays available next to Google.
 

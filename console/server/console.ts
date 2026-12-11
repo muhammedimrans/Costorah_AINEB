@@ -32,6 +32,9 @@ export interface ConsoleConfig {
   grafanaUrl?: string;
   staticDir?: string;
   secureCookie: boolean;
+  /** exact origins (scheme://host[:port]) of a proxy in front of the console that rewrites Host, such as Cloud
+   *  Shell's Web Preview: their pages count as this console's own (CONSOLE_TRUSTED_ORIGINS, space separated) */
+  trustedOrigins?: string[];
   sessionIdleMs: number;
   sessionMaxMs: number;
   /** sign-in with Entra ID / another OpenID Connect provider */
@@ -108,6 +111,11 @@ export function configFromEnv(env = process.env): ConsoleConfig {
     grafanaUrl: grafanaUrl(env.CONSOLE_GRAFANA_URL),
     staticDir: env.CONSOLE_STATIC_DIR || path.resolve('dist'),
     secureCookie: env.CONSOLE_SECURE_COOKIE === '1',
+    trustedOrigins: (env.CONSOLE_TRUSTED_ORIGINS || '').split(/\s+/).filter(Boolean).map((o) => {
+      const u = new URL(o);
+      if (u.origin !== o.replace(/\/$/, '') || u.protocol !== 'https:') throw new Error(`CONSOLE_TRUSTED_ORIGINS: ${o} is not an https origin`);
+      return u.origin;
+    }),
     sessionIdleMs: 30 * 60_000,
     sessionMaxMs: 12 * 3600_000,
   };
@@ -202,6 +210,7 @@ export function createConsole(cfg: ConsoleConfig) {
     if (req.headers['x-aineb-console'] !== '1') return false;
     const o = req.headers.origin;
     if (!o) return true;
+    if (cfg.trustedOrigins?.includes(o)) return true;
     try {
       return new URL(o).host === req.headers.host;
     } catch {

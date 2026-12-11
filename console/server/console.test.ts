@@ -4,7 +4,10 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
-import { ConsoleConfig, createConsole } from './console.ts';
+import { ConsoleConfig, configFromEnv, createConsole } from './console.ts';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const ADMIN_PW = 'admin-password-123';
 const VIEW_PW = 'viewer-password-456';
@@ -45,6 +48,7 @@ before(async () => {
     hosts: [{ name: 'laptop-7', url: url(host1), token: 'TOKEN-HOST-secret' }],
     staticDir: undefined,
     secureCookie: false,
+    trustedOrigins: ['https://8080-cs-1.cloudshell.dev'],
     sessionIdleMs: 60_000,
     sessionMaxMs: 120_000,
     passwordMode: 'always',
@@ -121,6 +125,10 @@ test('changes need the console header and a same-origin Origin', async () => {
   assert.equal((await req('POST', '/api/blocks', { cookie: c, body: b, header: false })).status, 403);
   assert.equal((await req('POST', '/api/blocks', { cookie: c, body: b, origin: 'https://evil.example' })).status, 403);
   assert.equal((await req('POST', '/api/blocks', { cookie: c, body: b, origin: base })).status, 200);
+  // a configured proxy origin (Cloud Shell Web Preview rewrites Host) counts as the console's own; look-alikes do not
+  assert.equal((await req('POST', '/api/blocks', { cookie: c, body: b, origin: 'https://8080-cs-1.cloudshell.dev' })).status, 200);
+  assert.equal((await req('POST', '/api/blocks', { cookie: c, body: b, origin: 'https://8080-cs-1.cloudshell.dev.evil.example' })).status, 403);
+  assert.equal((await req('POST', '/api/blocks', { cookie: c, body: b, origin: 'http://8080-cs-1.cloudshell.dev' })).status, 403);
 });
 
 test('a block goes to every gateway', async () => {
@@ -226,4 +234,14 @@ test('wrong passwords are rate limited (5 per minute per address)', async () => 
   assert.deepEqual(codes.slice(0, 5), [401, 401, 401, 401, 401]);
   assert.equal(codes[5], 429);
   assert.equal((await req('POST', '/api/login', { body: { password: ADMIN_PW } })).status, 429, 'even the right password waits');
+});
+
+test('CONSOLE_TRUSTED_ORIGINS takes exact https origins only', () => {
+  const d = mkdtempSync(join(tmpdir(), 'con-'));
+  writeFileSync(join(d, 'a'), 'a'.repeat(16)); writeFileSync(join(d, 'v'), 'v'.repeat(16)); writeFileSync(join(d, 't'), 'token');
+  const env = { CONSOLE_PASSWORD_FILE: join(d, 'a'), CONSOLE_VIEWER_PASSWORD_FILE: join(d, 'v'),
+    CONSOLE_GATEWAYS: JSON.stringify([{ name: 'gw', url: 'http://127.0.0.1:1', token_file: join(d, 't') }]) } as any;
+  assert.deepEqual(configFromEnv({ ...env, CONSOLE_TRUSTED_ORIGINS: 'https://a.example https://b.example:8443/' }).trustedOrigins, ['https://a.example', 'https://b.example:8443']);
+  for (const o of ['http://a.example', 'https://a.example/path', 'a.example'])
+    assert.throws(() => configFromEnv({ ...env, CONSOLE_TRUSTED_ORIGINS: o }), o);
 });

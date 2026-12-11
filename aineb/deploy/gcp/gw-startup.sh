@@ -24,7 +24,10 @@ log "$(docker --version); $(docker compose version)"
 if [ ! -d /opt/aineb/.git ]; then
   log "cloning $REPO ($BRANCH)"
   git clone -q --branch "$BRANCH" "$REPO" /opt/aineb || { log "clone failed"; exit 1; }
+else
+  git -C /opt/aineb pull -q --ff-only || log "git pull failed; keeping $(git -C /opt/aineb rev-parse --short HEAD)"
 fi
+log "source: $BRANCH at $(git -C /opt/aineb rev-parse --short HEAD)"
 COMPOSE_DIR=/opt/aineb/aineb/deploy/compose
 cat > /etc/profile.d/aineb.sh <<PROFILE
 # AINEB trial on GCP: run ./trial.sh from $COMPOSE_DIR; the GCP override is picked up from here
@@ -36,7 +39,8 @@ cd "$COMPOSE_DIR"
 
 if [ ! -f "$STATE/built" ]; then
   log "building images from source (takes several minutes on e2-standard-2)"
-  docker compose build init waf console && touch "$STATE/built" || { log "build failed"; exit 1; }
+  # the passwords are only needed to read the Compose file here; ./trial.sh up creates the real ones in .env
+  REDIS_PASSWORD=build GRAFANA_PASSWORD=build docker compose build init waf console && touch "$STATE/built" || { log "build failed"; exit 1; }
 fi
 log "starting the trial"
 ./trial.sh up || { log "trial.sh up failed"; docker compose ps; exit 1; }

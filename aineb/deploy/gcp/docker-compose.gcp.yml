@@ -1,0 +1,17 @@
+# GCP override for the Compose trial (aineb/deploy/gcp). Use with:
+#   export COMPOSE_FILE=docker-compose.yml:../gcp/docker-compose.gcp.yml      (from aineb/deploy/compose)
+# The trial binds every port to 127.0.0.1. On the VM, the agent port and the console/Grafana must listen on the VM's
+# network interface instead; the VPC firewall decides who reaches them (create.sh: console and Grafana only from IAP,
+# the agent port only from the subnet unless aineb-allow-gw-public is enabled). The admin API stays on loopback.
+# Needs Docker Compose 2.24.4 or later (!override).
+services:
+  gateway:
+    ports: !override ["8443:8443", "127.0.0.1:8444:8444"]
+  console:
+    ports: !override ["8080:8080"]
+    environment:
+      CONSOLE_HOSTS: '[{"name":"aineb-laptop","url":"http://${AINEB_LAPTOP_IP:-10.20.0.20}:9470","token_file":"/secrets/host_aineb-laptop.txt"}]'
+  grafana:
+    ports: !override ["3000:3000"]
+  prometheus:
+    ports: !override ["127.0.0.1:9090:9090"]

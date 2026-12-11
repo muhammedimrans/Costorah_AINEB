@@ -215,6 +215,16 @@ Final run: **12 of 12 checks pass**.
 
 Two harness fixes came out of this run. The SPIRE server is now its own systemd unit, because it had been killed together with the setup unit's cgroup. The job runner now returns output through guest attributes rather than the serial console, because serial writes could stall and block the runner.
 
+### Console sign-in with Google
+
+The trial console on `aineb-gw` signs in with the same Google OAuth client.
+- **Setup:** `CONSOLE_OIDC` comes from the `aineb-console-oidc` metadata key, and the client secret sits in `/opt/aineb-oidc` (uid 10001, mode 0400). The secret travelled to the VM encrypted to a one-time RSA-OAEP key the VM generated, so it never appeared readable in metadata or job output. `admin_users` is the verified Gmail address.
+- **Access:** through Cloud Shell. An IAP tunnel to port 8080, then Web Preview, so nothing is installed on the operator's own machine. The redirect URI is the Web Preview host.
+- **Two console changes came out of this:**
+  - An `http://` redirect is now accepted for loopback hosts only (RFC 8252 §7.3).
+  - `CONSOLE_TRUSTED_ORIGINS` lists exact https origins of a proxy that rewrites Host. Without it, Web Preview's Origin header made the console refuse its own changes as cross-site.
+- **Result (2026-12-11 10:48 UTC):** sign-in worked end to end. The console audit has `{"event":"sign_in","via":"sso","user":"0protocolnetwork@gmail.com","role":"admin"}`. With SSO on, the password sign-in became emergency-only, as designed.
+
 ## Incident: the WAF sidecar after a gateway container restart
 
 The first version of the test-1 driver killed processes named `aineb-gateway`. On `aineb-gw` that included the trial's gateway container, which Docker restarted. The WAF sidecar shares that container's network namespace, so it was left without a network. The trial then refused the WAF-inspected routes with `503 waf_unavailable`: safe, but down for those routes until the WAF container was recreated.

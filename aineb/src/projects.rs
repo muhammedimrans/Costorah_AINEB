@@ -135,6 +135,9 @@ pub struct ProjectRoute {
     pub response_untrusted: bool,
     pub waf: WafMode,
     pub rate_per_agent: u32,
+    /// connect to the upstream with TLS (default). Plain HTTP is for upstreams on a network you control.
+    #[serde(default = "yes")]
+    pub tls: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -153,7 +156,7 @@ pub fn route_risk(old: Option<&ProjectRoute>, new: Option<&ProjectRoute>, privat
         (_, Some(n)) if private_upstream || matches!(n.effect, Effect::Money | Effect::WriteIrreversible) => Risk::High,
         (None, Some(_)) => Risk::Loosens, // opening something new
         (Some(o), Some(n)) => {
-            if !same_upstream(&o.upstream, &n.upstream) || o.effect != n.effect {
+            if !same_upstream(&o.upstream, &n.upstream) || o.effect != n.effect || (o.tls && !n.tls) {
                 Risk::High
             } else if n.rule < o.rule
                 || n.waf < o.waf
@@ -209,7 +212,7 @@ pub fn with_baseline(rule: Decision, effect: Effect, read_outside_content: bool,
 
 // ------------------------------------------------------------------ the company baseline
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Baseline {
     #[serde(default = "yes")]
@@ -480,12 +483,122 @@ pub fn cidr_contains(cidr: &str, ip: IpAddr) -> bool {
     }
 }
 
+// ------------------------------------------------------------------ signed project releases (M2)
+
+/// What one project looks like on a gateway: its agent prefix, routes and approvers. Signed with the project release
+/// key, which gateways trust for project bundles only: a bundle has no field that can touch company settings, the
+/// baseline or another project, and unknown fields are refused.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectBundle {
+    /// format version, 1
+    pub v: u8,
+    pub project: String,
+    /// the project's release number; a gateway only moves forward
+    pub seq: u64,
+    pub agent_prefix: String,
+    /// false once the project is archived: every agent of it is refused
+    pub active: bool,
+    pub routes: Vec<ProjectRoute>,
+    #[serde(default)]
+    pub approvers: Vec<BundleApprover>,
+    /// requests a second across all of the project's agents, on each gateway
+    pub rate_per_project: u32,
+    pub issued_at: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct BundleApprover {
+    pub name: String,
+    /// hex Ed25519 public key
+    pub pubkey: String,
+}
+
+/// The bundle as JSON text and an Ed25519 signature (hex) over `BUNDLE_DOMAIN || text`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SignedBundle {
+    pub bundle: String,
+    pub sig: String,
+}
+
+pub const BUNDLE_DOMAIN: &[u8] = b"aineb-project-release-v1\0";
+
+pub fn sign_bundle(sk: &ed25519_dalek::SigningKey, b: &ProjectBundle) -> SignedBundle {
+    use ed25519_dalek::Signer;
+    let text = serde_json::to_string(b).expect("encode");
+    let sig = sk.sign(&[BUNDLE_DOMAIN, text.as_bytes()].concat());
+    SignedBundle { bundle: text, sig: sig.to_bytes().iter().map(|x| format!("{x:02x}")).collect() }
+}
+
+/// Check the signature, then the bundle's shape. Whether it may replace what a gateway holds is the gateway's call.
+pub fn open_bundle(vk: &ed25519_dalek::VerifyingKey, s: &SignedBundle) -> Result<ProjectBundle, String> {
+    if s.bundle.len() > 1 << 20 {
+        return Err("the bundle is larger than 1 MiB".into());
+    }
+    let sig = unhex64(&s.sig).ok_or("sig: 128 hex characters")?;
+    vk.verify_strict(&[BUNDLE_DOMAIN, s.bundle.as_bytes()].concat(), &ed25519_dalek::Signature::from_bytes(&sig)).map_err(|_| "the signature does not verify with the project release key".to_string())?;
+    let b: ProjectBundle = serde_json::from_str(&s.bundle).map_err(|e| format!("bundle: {e}"))?;
+    if b.v != 1 {
+        return Err(format!("bundle version {} is not supported", b.v));
+    }
+    if !valid_project_id(&b.project) {
+        return Err("project: not a valid project id".into());
+    }
+    valid_agent_prefix(&b.agent_prefix).map_err(|e| format!("agent_prefix: {e}"))?;
+    if b.routes.len() > 500 || !(1..=1_000_000).contains(&b.rate_per_project) {
+        return Err("at most 500 routes; rate_per_project 1 to 1000000".into());
+    }
+    for (i, r) in b.routes.iter().enumerate() {
+        valid_route(r).map_err(|e| format!("route {}: {e}", r.prefix))?;
+        if b.routes[..i].iter().any(|x| x.prefix == r.prefix) {
+            return Err(format!("route {} appears twice", r.prefix));
+        }
+    }
+    for (i, a) in b.approvers.iter().enumerate() {
+        if a.name.is_empty() || a.name.len() > 64 || !a.name.bytes().all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) {
+            return Err(format!("approver {}: 1 to 64 letters, digits, '.', '_' or '-'", a.name));
+        }
+        if b.approvers[..i].iter().any(|x| x.name == a.name) {
+            return Err(format!("approver {} appears twice", a.name));
+        }
+        let k = unhex32(&a.pubkey).ok_or_else(|| format!("approver {}: pubkey is 64 hex characters", a.name))?;
+        ed25519_dalek::VerifyingKey::from_bytes(&k).map_err(|_| format!("approver {}: not an Ed25519 public key", a.name))?;
+    }
+    Ok(b)
+}
+
+fn unhex<const N: usize>(s: &str) -> Option<[u8; N]> {
+    if s.len() != 2 * N || !s.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let mut o = [0u8; N];
+    for i in 0..N {
+        o[i] = u8::from_str_radix(&s[2 * i..2 * i + 2], 16).ok()?;
+    }
+    Some(o)
+}
+pub fn unhex32(s: &str) -> Option<[u8; 32]> {
+    unhex::<32>(s)
+}
+fn unhex64(s: &str) -> Option<[u8; 64]> {
+    unhex::<64>(s)
+}
+
+/// May `addr` (an upstream address the gateway is about to connect to) be used? Internal addresses only when the
+/// baseline lists their range. Checked on every connection, after DNS, so a name that changes what it points to
+/// cannot reach inside the network.
+pub fn connect_allowed(addr: IpAddr, base: &Baseline) -> bool {
+    !is_internal_ip(addr) || base.allow_private_upstreams.iter().any(|c| cidr_contains(c, addr))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn route(prefix: &str, effect: Effect, rule: Decision) -> ProjectRoute {
-        ProjectRoute { prefix: prefix.into(), methods: vec!["GET".into()], effect, upstream: "api.example.com:443".into(), rule, response_untrusted: false, waf: WafMode::Monitor, rate_per_agent: 50 }
+        ProjectRoute { prefix: prefix.into(), methods: vec!["GET".into()], effect, upstream: "api.example.com:443".into(), rule, response_untrusted: false, waf: WafMode::Monitor, rate_per_agent: 50, tls: true }
     }
 
     // Test 1: the permission matrix, written out independently from docs/design/v2-projects.md section 3.
@@ -543,6 +656,10 @@ mod tests {
         let mut n = o.clone();
         n.effect = Effect::WriteReversible;
         assert_eq!(route_risk(Some(&o), Some(&n), false), Risk::High);
+        let mut n = o.clone();
+        n.tls = false;
+        assert_eq!(route_risk(Some(&o), Some(&n), false), Risk::High);
+        assert_eq!(route_risk(Some(&n), Some(&o), false), Risk::Tightens);
         // same address spelled differently is the same upstream
         let mut a = o.clone();
         a.upstream = "127.0.0.1:80".into();
@@ -635,5 +752,32 @@ mod tests {
         assert_eq!(parse_ipv4_lenient("1.2.3.4"), Some(Ipv4Addr::new(1, 2, 3, 4)));
         assert_eq!(parse_ipv4_lenient("1.2.3.256"), None);
         assert_eq!(parse_ipv4_lenient("4294967296"), None);
+    }
+
+    #[test]
+    fn bundles_are_signed_and_strict() {
+        let sk = ed25519_dalek::SigningKey::from_bytes(&[7; 32]);
+        let other = ed25519_dalek::SigningKey::from_bytes(&[8; 32]);
+        let b = ProjectBundle { v: 1, project: "finance".into(), seq: 3, agent_prefix: "spiffe://acme/agent/finance/".into(), active: true, routes: vec![route("/files", Effect::Read, Decision::Allow)], approvers: vec![BundleApprover { name: "priya-phone".into(), pubkey: "11".repeat(32) }], rate_per_project: 100, issued_at: 1 };
+        let s = sign_bundle(&sk, &b);
+        assert_eq!(open_bundle(&sk.verifying_key(), &s).unwrap(), b);
+        assert!(open_bundle(&other.verifying_key(), &s).is_err(), "another key");
+        let mut t = s.clone();
+        t.bundle = t.bundle.replace("finance/", "support/");
+        assert!(open_bundle(&sk.verifying_key(), &t).is_err(), "edited after signing");
+        // a field that is not part of a project bundle is refused even when correctly signed
+        let mut v: serde_json::Value = serde_json::from_str(&s.bundle).unwrap();
+        v["baseline"] = serde_json::json!({"allow_private_upstreams": ["0.0.0.0/0"]});
+        let forged = SignedBundle { bundle: v.to_string(), sig: String::new() };
+        let resigned = {
+            use ed25519_dalek::Signer;
+            let sig = sk.sign(&[BUNDLE_DOMAIN, forged.bundle.as_bytes()].concat());
+            SignedBundle { bundle: forged.bundle, sig: sig.to_bytes().iter().map(|x| format!("{x:02x}")).collect() }
+        };
+        assert!(open_bundle(&sk.verifying_key(), &resigned).unwrap_err().contains("unknown field"));
+        let base = Baseline { allow_private_upstreams: vec!["127.0.0.0/8".into()], ..Baseline::default() };
+        assert!(connect_allowed("127.0.0.1".parse().unwrap(), &base));
+        assert!(!connect_allowed("169.254.169.254".parse().unwrap(), &base));
+        assert!(connect_allowed("93.184.216.34".parse().unwrap(), &Baseline::default()));
     }
 }

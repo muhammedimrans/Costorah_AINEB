@@ -43,6 +43,7 @@ pub mod scan;
 pub mod taint;
 pub mod projects;
 pub mod projects_svc;
+pub mod projects_gw;
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};

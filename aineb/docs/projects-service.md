@@ -74,3 +74,52 @@ The gateway-backed endpoints (events, agents, people, approvals, blocks, audit e
 ## Tests
 
 `cargo test --lib projects::` (design tests 1–5) and `cargo test --test v2_projects` (tests 16 and 18–21, plus the change flow, upstreams, keys and the log). Results: `results/v2_projects_results.json`.
+
+## On the gateway (M2)
+
+A gateway takes projects as **signed bundles**. A bundle holds one project's:
+- agent prefix and active flag;
+- routes, each with its own upstream;
+- approvers;
+- requests-per-second limit.
+
+The bundle format is `projects::ProjectBundle`. It is signed with the **project release key**, which the gateway trusts for project bundles only. A bundle has no field for anything outside its project, and unknown fields are refused.
+
+Turn it on in `gateway.json`:
+
+```json
+"projects": {
+  "release_pubkey": "<hex Ed25519 public key of the project release key>",
+  "state_dir": "/var/lib/aineb/projects",
+  "baseline": { "allow_private_upstreams": ["10.20.0.0/24"] },
+  "refuse_unassigned": false,
+  "upstream_ca_file": null
+}
+```
+
+- `POST /v1/projects/release` (admin token) with `{"bundle": "<json text>", "sig": "<hex>"}` installs a bundle. The gateway refuses:
+  - an older release number;
+  - a changed agent prefix;
+  - a prefix that overlaps another project's.
+
+  Installing the same release again changes nothing. Bundles are kept in `state_dir` and verified again on every start; one that fails stops the start.
+- `GET /v1/projects` and `GET /v1/projects/{id}` show what the gateway holds.
+- **Requests:**
+  - The agent's project comes from its signed agent ID. Only that project's routes are searched; the gateway's own routes and route policies never apply to a project's agents.
+  - A route's `rule` is applied: `deny` refuses, `needs_approval` holds the request.
+  - The baseline can only add to a rule. For example, money after outside content still needs a person.
+  - Rate limits apply per project and per agent on each route.
+- **Upstreams** are checked on every connection after DNS. Every address a name resolves to must be allowed, internal names are refused unless the baseline lists them, and TLS is on unless the route turns it off.
+- **Approvers** are named `<project>/<name>`. An approval counts only for the agent's own project, in the header and in the inbox. Agents in no project take only the gateway's own approvers (names without `/`).
+- **Blocks** gain three kinds:
+  - `project`, with the subject `finance`: every agent of the project;
+  - `project_agent`, with the subject `finance <agent id>`;
+  - `project_human`, with the subject `finance <human id>`.
+- Events carry `project` and filter with `?project=`. `GET /v1/approvals?project=` lists one project's held requests and approvers.
+- Agents in no project use the gateway's own routes as before, or are refused (`no_project`) with `refuse_unassigned: true`.
+
+Test: `cargo test --test v2_gateway_projects` covers design tests 6–13 and 15, plus restart and tampering. Results: `results/v2_gateway_projects_results.json`.
+
+**Not yet (M2b):**
+- `aineb-projects` signing and pushing bundles to the gateways when a change is enforced;
+- the console-facing project views of events and approvals, with bodies hidden from members (design test 17).

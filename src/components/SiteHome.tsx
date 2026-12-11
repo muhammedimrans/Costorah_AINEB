@@ -10,13 +10,13 @@ import '@fontsource-variable/plus-jakarta-sans/index.css';
  *                      Unset: the log-in card says sign-in is not open yet.
  *   VITE_SSO_PROVIDER  google (default) or microsoft: the label on the sign-in button. The console decides
  *                      which provider it really uses (CONSOLE_OIDC) and who may enter (admin_users).
- *   VITE_CONTACT_URL   where "Book a demo" goes, e.g. mailto:hello@example.com. Unset: the GitHub project.
+ *   VITE_CONTACT_URL   where "Book a demo" goes. Unset: an e-mail to costorah@gmail.com.
  */
 const env = (import.meta as unknown as { env: Record<string, string | undefined> }).env;
 const CONSOLE_URL = (env.VITE_CONSOLE_URL || '').replace(/\/+$/, '');
 const SSO_PROVIDER = (env.VITE_SSO_PROVIDER || 'google').toLowerCase() === 'microsoft' ? 'microsoft' : 'google';
 const REPO_URL = 'https://github.com/muhammedimrans/Costorah_AINEB';
-const CONTACT_URL = env.VITE_CONTACT_URL || REPO_URL;
+const CONTACT_URL = env.VITE_CONTACT_URL || 'mailto:costorah@gmail.com?subject=Costorah%20demo';
 
 const ACCENT = '#CFF26A';
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#141414]';

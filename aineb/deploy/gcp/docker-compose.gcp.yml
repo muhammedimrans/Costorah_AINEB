@@ -17,6 +17,10 @@ services:
       # the Cloud Shell Web Preview origin (https://8080-cs-….cloudshell.dev), from metadata aineb-console-origins:
       # Web Preview rewrites Host to localhost:8080, so without this the console refuses changes as cross-site
       CONSOLE_TRUSTED_ORIGINS: ${CONSOLE_TRUSTED_ORIGINS:-}
+      # public console (Cloudflare Tunnel, docs/DEPLOY_CLOUDFLARE.md): metadata aineb-console-password-mode=off leaves
+      # Google sign-in as the only way in; aineb-console-secure-cookie=1 marks the cookies Secure (https only)
+      CONSOLE_PASSWORD_MODE: ${CONSOLE_PASSWORD_MODE:-}
+      CONSOLE_SECURE_COOKIE: ${CONSOLE_SECURE_COOKIE:-}
     volumes:
       - /opt/aineb-oidc:/oidc:ro
   grafana:

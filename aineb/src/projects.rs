@@ -1,0 +1,639 @@
+//! v2 projects (docs/design/v2-projects.md): the rules.
+//!
+//! Who may do what in a project (the permission matrix, section 3 of the design), how risky a change to a
+//! project's routes is (section 4.3), who may apply it, and the checks on agent prefixes and upstream addresses.
+//! Everything here is pure: no I/O, no clock. The service (`projects_svc`) and, from M2, the gateway call it.
+//!
+//! The rules hold whatever the caller claims: the risk of a change is computed from the change itself, an author
+//! can never approve their own loosening or high-risk change, and "stricter" always wins when answers combine.
+
+use serde::{Deserialize, Serialize};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+// ------------------------------------------------------------------ roles and the permission matrix
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Hash, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    /// company-wide (configured on the service, never granted by a project)
+    CompanyAdmin,
+    Owner,
+    ProjectAdmin,
+    Approver,
+    Member,
+}
+pub const ROLES: [Role; 5] = [Role::CompanyAdmin, Role::Owner, Role::ProjectAdmin, Role::Approver, Role::Member];
+
+/// Everything someone can do inside a project. Requesting a project is open to anyone signed in and is not here.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Action {
+    ReviewProject,
+    RequestArchive,
+    ArchiveProject,
+    ManagePeople,
+    ManageAdmins,
+    TransferOwner,
+    ProposeChange,
+    ApplyTightening,
+    ApproveLoosening,
+    ApproveHighRisk,
+    Enforce,
+    Rollback,
+    ApproveHeldAction,
+    DenyHeldAction,
+    BlockInProject,
+    RevokeEverywhere,
+    CreateKey,
+    ViewProject,
+    SeeBodies,
+    ExportAudit,
+}
+pub const ACTIONS: [Action; 20] = [
+    Action::ReviewProject,
+    Action::RequestArchive,
+    Action::ArchiveProject,
+    Action::ManagePeople,
+    Action::ManageAdmins,
+    Action::TransferOwner,
+    Action::ProposeChange,
+    Action::ApplyTightening,
+    Action::ApproveLoosening,
+    Action::ApproveHighRisk,
+    Action::Enforce,
+    Action::Rollback,
+    Action::ApproveHeldAction,
+    Action::DenyHeldAction,
+    Action::BlockInProject,
+    Action::RevokeEverywhere,
+    Action::CreateKey,
+    Action::ViewProject,
+    Action::SeeBodies,
+    Action::ExportAudit,
+];
+
+/// The permission matrix for one role. `members_see_bodies` is the project's setting (off by default).
+/// Rules that depend on who wrote a change (the author never approves their own loosening) live in `can_apply`.
+pub fn role_allows(role: Role, action: Action, members_see_bodies: bool) -> bool {
+    use Action::*;
+    use Role::*;
+    match action {
+        ReviewProject | ArchiveProject | ApproveHighRisk | RevokeEverywhere => role == CompanyAdmin,
+        RequestArchive | ManagePeople | ManageAdmins | TransferOwner => matches!(role, CompanyAdmin | Owner),
+        ProposeChange => role == ProjectAdmin,
+        ApplyTightening | ApproveLoosening | Enforce | Rollback => matches!(role, CompanyAdmin | ProjectAdmin),
+        ApproveHeldAction => role == Approver,
+        DenyHeldAction => matches!(role, CompanyAdmin | Owner | ProjectAdmin | Approver),
+        BlockInProject | CreateKey | ExportAudit => matches!(role, CompanyAdmin | Owner | ProjectAdmin),
+        ViewProject => true,
+        SeeBodies => role != Member || members_see_bodies,
+    }
+}
+
+/// A person may do `action` if any of their roles allows it.
+pub fn allowed(roles: &[Role], action: Action, members_see_bodies: bool) -> bool {
+    roles.iter().any(|r| role_allows(*r, action, members_see_bodies))
+}
+
+// ------------------------------------------------------------------ routes, decisions and risk
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Decision {
+    Allow,
+    NeedsApproval,
+    Deny,
+} // later = stricter
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Effect {
+    Read,
+    WriteReversible,
+    WriteIrreversible,
+    Money,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum WafMode {
+    Off,
+    Monitor,
+    Enforce,
+} // later = stricter
+
+/// One API a project's agents may call. Routes belong to exactly one project and each has its own upstream.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectRoute {
+    pub prefix: String,
+    pub methods: Vec<String>,
+    pub effect: Effect,
+    /// "host:port" or "ip:port"
+    pub upstream: String,
+    pub rule: Decision,
+    #[serde(default)]
+    pub response_untrusted: bool,
+    pub waf: WafMode,
+    pub rate_per_agent: u32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Risk {
+    Tightens,
+    Loosens,
+    High,
+}
+
+/// How risky is replacing `old` with `new`? `None` on one side is an added or removed route.
+/// `private_upstream` is true when `new`'s upstream is an internal address (allowed only by the baseline).
+pub fn route_risk(old: Option<&ProjectRoute>, new: Option<&ProjectRoute>, private_upstream: bool) -> Risk {
+    match (old, new) {
+        (_, None) => Risk::Tightens, // removing a route closes it
+        (_, Some(n)) if private_upstream || matches!(n.effect, Effect::Money | Effect::WriteIrreversible) => Risk::High,
+        (None, Some(_)) => Risk::Loosens, // opening something new
+        (Some(o), Some(n)) => {
+            if !same_upstream(&o.upstream, &n.upstream) || o.effect != n.effect {
+                Risk::High
+            } else if n.rule < o.rule
+                || n.waf < o.waf
+                || n.rate_per_agent > o.rate_per_agent
+                || n.methods.iter().any(|m| !o.methods.contains(m))
+                || (o.response_untrusted && !n.response_untrusted)
+                || n.prefix != o.prefix
+            {
+                Risk::Loosens
+            } else {
+                Risk::Tightens
+            }
+        }
+    }
+}
+
+/// Turning request bodies on for members is high risk; turning them off tightens.
+pub fn bodies_risk(on: bool) -> Risk {
+    if on {
+        Risk::High
+    } else {
+        Risk::Tightens
+    }
+}
+
+/// A change request is as risky as its riskiest part.
+pub fn change_risk(parts: impl IntoIterator<Item = Risk>) -> Risk {
+    parts.into_iter().max().unwrap_or(Risk::Tightens)
+}
+
+/// Can `who` (holding `roles` in the project) apply or approve a change of `risk` written by `author`?
+pub fn can_apply(risk: Risk, author: &str, who: &str, roles: &[Role]) -> Result<(), &'static str> {
+    let own = who.eq_ignore_ascii_case(author);
+    match risk {
+        Risk::Tightens if allowed(roles, Action::ApplyTightening, false) => Ok(()),
+        Risk::Loosens if own => Err("someone other than the author must approve a change that loosens security"),
+        Risk::Loosens if allowed(roles, Action::ApproveLoosening, false) => Ok(()),
+        Risk::High if own => Err("someone other than the author must approve a high-risk change"),
+        Risk::High if allowed(roles, Action::ApproveHighRisk, false) => Ok(()),
+        Risk::High => Err("a company admin must approve a high-risk change"),
+        _ => Err("only project admins and company admins change routes"),
+    }
+}
+
+/// The project's rule, then the company baseline; the stricter one wins. (Used by the gateway from M2.)
+pub fn with_baseline(rule: Decision, effect: Effect, read_outside_content: bool, base: &Baseline) -> Decision {
+    if base.money_after_outside_content_needs_approval && matches!(effect, Effect::Money | Effect::WriteIrreversible) && read_outside_content {
+        rule.max(Decision::NeedsApproval)
+    } else {
+        rule
+    }
+}
+
+// ------------------------------------------------------------------ the company baseline
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Baseline {
+    #[serde(default = "yes")]
+    pub money_after_outside_content_needs_approval: bool,
+    #[serde(default = "d_ttl")]
+    pub max_pass_ttl_secs: u32,
+    /// CIDRs of internal addresses a project may use as an upstream (each use is still a high-risk change)
+    #[serde(default)]
+    pub allow_private_upstreams: Vec<String>,
+    /// internal host names (e.g. "ledger.internal") a project may use as an upstream (high-risk change)
+    #[serde(default)]
+    pub allow_internal_hosts: Vec<String>,
+    #[serde(default = "d_waf")]
+    pub default_waf: WafMode,
+}
+fn yes() -> bool {
+    true
+}
+fn d_ttl() -> u32 {
+    300
+}
+fn d_waf() -> WafMode {
+    WafMode::Monitor
+}
+impl Default for Baseline {
+    fn default() -> Self {
+        Baseline { money_after_outside_content_needs_approval: true, max_pass_ttl_secs: 300, allow_private_upstreams: vec![], allow_internal_hosts: vec![], default_waf: WafMode::Monitor }
+    }
+}
+
+// ------------------------------------------------------------------ project ids, agent prefixes, routes
+
+/// Project ids: 3–40 characters of [a-z0-9-], starting with a letter, no "--", not ending in "-".
+pub fn valid_project_id(id: &str) -> bool {
+    let b = id.as_bytes();
+    (3..=40).contains(&b.len())
+        && b[0].is_ascii_lowercase()
+        && *b.last().unwrap() != b'-'
+        && !id.contains("--")
+        && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
+}
+
+/// Agent prefixes are strict so that two prefixes can be compared byte by byte: `spiffe://<trust domain>/<path>/`
+/// in lowercase [a-z0-9._-], ending in "/", with no empty, "." or ".." segments and no percent-encoding.
+pub fn valid_agent_prefix(p: &str) -> Result<(), &'static str> {
+    let rest = p.strip_prefix("spiffe://").ok_or("an agent prefix starts with spiffe://")?;
+    if !p.ends_with('/') {
+        return Err("an agent prefix ends with /");
+    }
+    if p.len() > 200 {
+        return Err("an agent prefix has at most 200 characters");
+    }
+    if !rest.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"._-/".contains(&c)) {
+        return Err("an agent prefix uses only lowercase letters, digits, '.', '_', '-' and '/'");
+    }
+    let segs: Vec<&str> = rest.trim_end_matches('/').split('/').collect();
+    if segs.len() < 2 {
+        return Err("an agent prefix names a trust domain and at least one path segment");
+    }
+    if segs.iter().any(|s| s.is_empty() || *s == "." || *s == "..") {
+        return Err("an agent prefix has no empty, '.' or '..' segments");
+    }
+    Ok(())
+}
+
+/// Two prefixes overlap if either is a prefix of the other: an agent could then belong to both projects.
+pub fn prefixes_overlap(a: &str, b: &str) -> bool {
+    a.starts_with(b) || b.starts_with(a)
+}
+
+pub const METHODS: [&str; 5] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+
+pub fn valid_route(r: &ProjectRoute) -> Result<(), String> {
+    let p = &r.prefix;
+    if !p.starts_with('/') || p.len() > 200 {
+        return Err("prefix: starts with / and has at most 200 characters".into());
+    }
+    if !p.bytes().all(|c| c.is_ascii_alphanumeric() || b"/._-~".contains(&c)) {
+        return Err("prefix: letters, digits and / . _ - ~ only".into());
+    }
+    if p.split('/').any(|s| s == "." || s == "..") || p.contains("//") {
+        return Err("prefix: no '.', '..' or empty segments".into());
+    }
+    if r.methods.is_empty() || r.methods.iter().any(|m| !METHODS.contains(&m.as_str())) {
+        return Err(format!("methods: one or more of {}", METHODS.join(", ")));
+    }
+    if r.rate_per_agent == 0 || r.rate_per_agent > 10_000 {
+        return Err("rate_per_agent: 1 to 10000 requests a second".into());
+    }
+    parse_upstream(&r.upstream).map(|_| ())
+}
+
+// ------------------------------------------------------------------ upstream addresses
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Upstream {
+    Ip(IpAddr, u16),
+    Host(String, u16),
+}
+
+/// "ip:port", "[v6]:port" or "host:port". A host that is really an IP address in another spelling
+/// ("2130706433", "0x7f.1", "127.1", "0177.0.0.1") is read as that address, the way inet_aton would.
+pub fn parse_upstream(s: &str) -> Result<Upstream, String> {
+    let s = s.trim();
+    let (host, port) = if let Some(rest) = s.strip_prefix('[') {
+        let (h, p) = rest.split_once("]:").ok_or("upstream: [ipv6]:port")?;
+        (h, p)
+    } else {
+        s.rsplit_once(':').ok_or("upstream: host:port")?
+    };
+    let port: u16 = port.parse().ok().filter(|p| *p > 0).ok_or("upstream: a port from 1 to 65535")?;
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        return Ok(Upstream::Ip(ip, port));
+    }
+    if let Some(v4) = parse_ipv4_lenient(host) {
+        return Ok(Upstream::Ip(IpAddr::V4(v4), port));
+    }
+    let h = host.to_ascii_lowercase();
+    let ok = !h.is_empty()
+        && h.len() <= 253
+        && h.split('.').all(|l| !l.is_empty() && l.len() <= 63 && !l.starts_with('-') && !l.ends_with('-') && l.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-'));
+    if !ok {
+        return Err(format!("upstream: {host} is not a valid host name"));
+    }
+    Ok(Upstream::Host(h, port))
+}
+
+fn same_upstream(a: &str, b: &str) -> bool {
+    match (parse_upstream(a), parse_upstream(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => a == b,
+    }
+}
+
+/// inet_aton-style IPv4: 1 to 4 parts, each decimal, 0x-hex or 0-octal; the last part fills the remaining bytes.
+pub fn parse_ipv4_lenient(s: &str) -> Option<Ipv4Addr> {
+    let parts: Vec<&str> = s.split('.').collect();
+    if parts.is_empty() || parts.len() > 4 {
+        return None;
+    }
+    let mut nums = Vec::with_capacity(parts.len());
+    for p in &parts {
+        let v = if let Some(h) = p.strip_prefix("0x").or_else(|| p.strip_prefix("0X")) {
+            if h.is_empty() {
+                0
+            } else {
+                u64::from_str_radix(h, 16).ok()?
+            }
+        } else if p.len() > 1 && p.starts_with('0') {
+            u64::from_str_radix(&p[1..], 8).ok()?
+        } else if !p.is_empty() && p.bytes().all(|c| c.is_ascii_digit()) {
+            p.parse::<u64>().ok()?
+        } else {
+            return None;
+        };
+        nums.push(v);
+    }
+    let n = nums.len();
+    for v in &nums[..n - 1] {
+        if *v > 255 {
+            return None;
+        }
+    }
+    let last_bits = 8 * (5 - n as u32);
+    if last_bits < 64 && nums[n - 1] >= (1u64 << last_bits) {
+        return None;
+    }
+    let mut ip: u32 = 0;
+    for (i, v) in nums[..n - 1].iter().enumerate() {
+        ip |= (*v as u32) << (24 - 8 * i);
+    }
+    ip |= nums[n - 1] as u32;
+    Some(Ipv4Addr::from(ip))
+}
+
+/// Addresses a project may not send agent traffic to without the baseline's permission.
+pub fn is_internal_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => internal_v4(v4),
+        IpAddr::V6(v6) => {
+            if let Some(v4) = embedded_v4(v6) {
+                return internal_v4(v4);
+            }
+            let s = v6.segments();
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                || (s[0] & 0xfe00) == 0xfc00 // unique local fc00::/7
+                || (s[0] & 0xffc0) == 0xfe80 // link local fe80::/10
+                || (s[0] & 0xffc0) == 0xfec0 // site local (deprecated) fec0::/10
+        }
+    }
+}
+
+fn internal_v4(v4: Ipv4Addr) -> bool {
+    let o = v4.octets();
+    v4.is_private()
+        || v4.is_loopback()
+        || v4.is_link_local() // 169.254.0.0/16, cloud metadata
+        || v4.is_unspecified()
+        || v4.is_broadcast()
+        || v4.is_multicast()
+        || o[0] == 0 // 0.0.0.0/8
+        || (o[0] == 100 && (o[1] & 0xc0) == 64) // 100.64.0.0/10, carrier-grade NAT
+        || (o[0] == 198 && (o[1] & 0xfe) == 18) // 198.18.0.0/15, benchmarking
+}
+
+/// IPv4 carried inside IPv6: mapped (::ffff:a.b.c.d), compatible (::a.b.c.d) and NAT64 (64:ff9b::/96).
+fn embedded_v4(v6: Ipv6Addr) -> Option<Ipv4Addr> {
+    let s = v6.segments();
+    let tail = Ipv4Addr::new((s[6] >> 8) as u8, s[6] as u8, (s[7] >> 8) as u8, s[7] as u8);
+    let mapped = s[..5].iter().all(|x| *x == 0) && s[5] == 0xffff;
+    let compatible = s[..6].iter().all(|x| *x == 0) && !(s[6] == 0 && s[7] <= 1);
+    let nat64 = s[0] == 0x64 && s[1] == 0xff9b && s[2..6].iter().all(|x| *x == 0);
+    (mapped || compatible || nat64).then_some(tail)
+}
+
+/// Host names that only make sense inside a network: refused unless the baseline lists them.
+pub fn is_internal_host(h: &str) -> bool {
+    let h = h.trim_end_matches('.');
+    h == "localhost"
+        || !h.contains('.')
+        || [".localhost", ".local", ".internal", ".intranet", ".lan", ".home", ".corp", ".private"].iter().any(|s| h.ends_with(s))
+}
+
+/// The upstream check when a change is proposed. Ok(true): internal but allowed by the baseline (the change is
+/// then high risk). Ok(false): a public address or name. The gateway checks the resolved address again on every
+/// connection (M2), so a public name that later points inside the network is still refused.
+pub fn check_upstream(up: &str, base: &Baseline) -> Result<bool, String> {
+    match parse_upstream(up)? {
+        Upstream::Ip(ip, _) => {
+            if !is_internal_ip(ip) {
+                return Ok(false);
+            }
+            if base.allow_private_upstreams.iter().any(|c| cidr_contains(c, ip)) {
+                Ok(true)
+            } else {
+                Err(format!("upstream {ip} is an internal address; a company admin must allow its range in the baseline"))
+            }
+        }
+        Upstream::Host(h, _) => {
+            if !is_internal_host(&h) {
+                return Ok(false);
+            }
+            if base.allow_internal_hosts.iter().any(|a| a.eq_ignore_ascii_case(&h)) {
+                Ok(true)
+            } else {
+                Err(format!("upstream {h} is an internal name; a company admin must allow it in the baseline"))
+            }
+        }
+    }
+}
+
+/// "10.0.0.0/8" or "fd00::/8" contains `ip`? A malformed CIDR contains nothing.
+pub fn cidr_contains(cidr: &str, ip: IpAddr) -> bool {
+    let Some((net, bits)) = cidr.split_once('/') else { return false };
+    let Ok(bits) = bits.parse::<u32>() else { return false };
+    match (net.parse::<IpAddr>(), ip) {
+        (Ok(IpAddr::V4(n)), IpAddr::V4(a)) if bits <= 32 => {
+            let m = if bits == 0 { 0 } else { u32::MAX << (32 - bits) };
+            (u32::from(n) & m) == (u32::from(a) & m)
+        }
+        (Ok(IpAddr::V6(n)), IpAddr::V6(a)) if bits <= 128 => {
+            let m = if bits == 0 { 0 } else { u128::MAX << (128 - bits) };
+            (u128::from(n) & m) == (u128::from(a) & m)
+        }
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn route(prefix: &str, effect: Effect, rule: Decision) -> ProjectRoute {
+        ProjectRoute { prefix: prefix.into(), methods: vec!["GET".into()], effect, upstream: "api.example.com:443".into(), rule, response_untrusted: false, waf: WafMode::Monitor, rate_per_agent: 50 }
+    }
+
+    // Test 1: the permission matrix, written out independently from docs/design/v2-projects.md section 3.
+    // Columns: company admin, owner, project admin, approver, member.
+    #[test]
+    fn permission_matrix_matches_the_design() {
+        use Action::*;
+        let t = [(ReviewProject, "x...."), (RequestArchive, "xx..."), (ArchiveProject, "x...."), (ManagePeople, "xx..."), (ManageAdmins, "xx..."), (TransferOwner, "xx..."), (ProposeChange, "..x.."), (ApplyTightening, "x.x.."), (ApproveLoosening, "x.x.."), (ApproveHighRisk, "x...."), (Enforce, "x.x.."), (Rollback, "x.x.."), (ApproveHeldAction, "...x."), (DenyHeldAction, "xxxx."), (BlockInProject, "xxx.."), (RevokeEverywhere, "x...."), (CreateKey, "xxx.."), (ViewProject, "xxxxx"), (SeeBodies, "xxxx."), (ExportAudit, "xxx..")];
+        assert_eq!(t.len(), ACTIONS.len(), "every action is in the table");
+        for (a, row) in t {
+            for (i, r) in ROLES.iter().enumerate() {
+                let want = row.as_bytes()[i] == b'x';
+                assert_eq!(role_allows(*r, a, false), want, "{r:?} {a:?}");
+            }
+        }
+        // members see bodies only when the owner allows it, and that is the only thing the setting changes
+        assert!(role_allows(Role::Member, Action::SeeBodies, true));
+        for a in ACTIONS {
+            if a != Action::SeeBodies {
+                assert_eq!(role_allows(Role::Member, a, true), role_allows(Role::Member, a, false), "{a:?}");
+            }
+        }
+        // several roles: the union
+        assert!(allowed(&[Role::Owner, Role::ProjectAdmin], Action::ProposeChange, false));
+        assert!(!allowed(&[], Action::ViewProject, false));
+    }
+
+    // Test 2: every less strict field is never "tightens"; upstream and effect changes are high risk
+    #[test]
+    fn route_risk_classifies_every_field() {
+        let o = route("/files", Effect::Read, Decision::NeedsApproval);
+        let mut n = o.clone();
+        assert_eq!(route_risk(Some(&o), Some(&n), false), Risk::Tightens);
+        n.rule = Decision::Deny;
+        assert_eq!(route_risk(Some(&o), Some(&n), false), Risk::Tightens);
+        n.rule = Decision::Allow;
+        assert_eq!(route_risk(Some(&o), Some(&n), false), Risk::Loosens);
+        let mut n = o.clone();
+        n.waf = WafMode::Off;
+        assert_eq!(route_risk(Some(&o), Some(&n), false), Risk::Loosens);
+        n.waf = WafMode::Enforce;
+        assert_eq!(route_risk(Some(&o), Some(&n), false), Risk::Tightens);
+        let mut n = o.clone();
+        n.rate_per_agent = 51;
+        assert_eq!(route_risk(Some(&o), Some(&n), false), Risk::Loosens);
+        let mut n = o.clone();
+        n.methods.push("POST".into());
+        assert_eq!(route_risk(Some(&o), Some(&n), false), Risk::Loosens);
+        let mut o2 = o.clone();
+        o2.response_untrusted = true;
+        assert_eq!(route_risk(Some(&o2), Some(&o), false), Risk::Loosens);
+        let mut n = o.clone();
+        n.upstream = "other.example.com:443".into();
+        assert_eq!(route_risk(Some(&o), Some(&n), false), Risk::High);
+        let mut n = o.clone();
+        n.effect = Effect::WriteReversible;
+        assert_eq!(route_risk(Some(&o), Some(&n), false), Risk::High);
+        // same address spelled differently is the same upstream
+        let mut a = o.clone();
+        a.upstream = "127.0.0.1:80".into();
+        let mut b = o.clone();
+        b.upstream = "0x7f.1:80".into();
+        assert_eq!(route_risk(Some(&a), Some(&b), false), Risk::Tightens);
+        // added, removed, money, internal
+        assert_eq!(route_risk(None, Some(&o), false), Risk::Loosens);
+        assert_eq!(route_risk(Some(&o), None, false), Risk::Tightens);
+        assert_eq!(route_risk(None, Some(&route("/pay", Effect::Money, Decision::Deny)), false), Risk::High);
+        assert_eq!(route_risk(None, Some(&o), true), Risk::High);
+        assert_eq!(change_risk([Risk::Tightens, Risk::Loosens, Risk::Tightens]), Risk::Loosens);
+        assert_eq!(change_risk([]), Risk::Tightens);
+        assert_eq!(bodies_risk(true), Risk::High);
+    }
+
+    // Test 3: authors never approve their own loosening or high-risk change; project admins never approve high risk
+    #[test]
+    fn who_can_apply_a_change() {
+        let pa = [Role::ProjectAdmin];
+        let ca = [Role::CompanyAdmin];
+        assert!(can_apply(Risk::Tightens, "a@x", "a@x", &pa).is_ok());
+        assert!(can_apply(Risk::Loosens, "a@x", "A@X", &pa).is_err());
+        assert!(can_apply(Risk::Loosens, "a@x", "b@x", &pa).is_ok());
+        assert!(can_apply(Risk::High, "a@x", "b@x", &pa).is_err());
+        assert!(can_apply(Risk::High, "a@x", "c@x", &ca).is_ok());
+        assert!(can_apply(Risk::High, "c@x", "c@x", &ca).is_err());
+        for r in [Role::Owner, Role::Approver, Role::Member] {
+            for k in [Risk::Tightens, Risk::Loosens, Risk::High] {
+                assert!(can_apply(k, "a@x", "b@x", &[r]).is_err(), "{r:?} {k:?}");
+            }
+        }
+        // the baseline only ever makes a decision stricter
+        let b = Baseline::default();
+        assert_eq!(with_baseline(Decision::Allow, Effect::Money, true, &b), Decision::NeedsApproval);
+        assert_eq!(with_baseline(Decision::Deny, Effect::Money, true, &b), Decision::Deny);
+        assert_eq!(with_baseline(Decision::Allow, Effect::Money, false, &b), Decision::Allow);
+        assert_eq!(with_baseline(Decision::Allow, Effect::Read, true, &b), Decision::Allow);
+    }
+
+    // Test 4: agent prefixes
+    #[test]
+    fn agent_prefixes() {
+        assert!(valid_agent_prefix("spiffe://acme/agent/finance/").is_ok());
+        for bad in [
+            "spiffe://acme/agent/finance",     // no trailing /
+            "spiffe://acme/",                  // trust domain only
+            "spiffe://Acme/agent/finance/",    // uppercase
+            "spiffe://acme/agent/fin%61nce/",  // percent-encoding
+            "spiffe://acme/agent//finance/",   // empty segment
+            "spiffe://acme/agent/../finance/", // dot segment
+            "http://acme/agent/finance/",
+            "spiffe://acme/agent/finance /",
+        ] {
+            assert!(valid_agent_prefix(bad).is_err(), "{bad}");
+        }
+        assert!(prefixes_overlap("spiffe://acme/agent/finance/", "spiffe://acme/agent/finance/ap/"));
+        assert!(prefixes_overlap("spiffe://acme/agent/", "spiffe://acme/agent/finance/"));
+        assert!(!prefixes_overlap("spiffe://acme/agent/finance/", "spiffe://acme/agent/finance2/"));
+        assert!(valid_project_id("finance") && valid_project_id("team-7"));
+        for bad in ["fi", "Finance", "7up", "a--b", "end-", "has_underscore"] {
+            assert!(!valid_project_id(bad), "{bad}");
+        }
+    }
+
+    // Test 5: internal upstreams, in every spelling
+    #[test]
+    fn internal_upstreams_are_refused() {
+        let b = Baseline::default();
+        for bad in [
+            "127.0.0.1:80", "10.1.2.3:443", "172.16.0.1:443", "192.168.1.1:443", "169.254.169.254:80",
+            "100.64.0.1:80", "0.0.0.0:80", "[::1]:80", "[fd00::1]:80", "[fe80::1]:80", "[::ffff:127.0.0.1]:80",
+            "[::ffff:169.254.169.254]:80", "[64:ff9b::a9fe:a9fe]:80", "2130706433:80", "0x7f000001:80",
+            "017700000001:80", "127.1:80", "0177.0.0.1:80", "0xa9.0xfe.0xa9.0xfe:80", "localhost:80",
+            "metadata.google.internal:80", "ledger.local:80", "db:5432",
+        ] {
+            assert!(check_upstream(bad, &b).is_err(), "{bad} must be refused");
+        }
+        for good in ["api.example.com:443", "93.184.216.34:443", "[2606:4700::1111]:443"] {
+            assert_eq!(check_upstream(good, &b), Ok(false), "{good}");
+        }
+        // allowed by the baseline: accepted, and flagged as internal (so the change is high risk)
+        let b = Baseline { allow_private_upstreams: vec!["10.20.0.0/24".into()], allow_internal_hosts: vec!["ledger.internal".into()], ..Baseline::default() };
+        assert_eq!(check_upstream("10.20.0.7:8080", &b), Ok(true));
+        assert!(check_upstream("10.20.1.7:8080", &b).is_err());
+        assert_eq!(check_upstream("ledger.internal:443", &b), Ok(true));
+        assert!(parse_upstream("example.com").is_err());
+        assert!(parse_upstream("example.com:0").is_err());
+        assert!(parse_upstream("exa mple.com:80").is_err());
+        assert_eq!(parse_ipv4_lenient("1.2.3.4"), Some(Ipv4Addr::new(1, 2, 3, 4)));
+        assert_eq!(parse_ipv4_lenient("1.2.3.256"), None);
+        assert_eq!(parse_ipv4_lenient("4294967296"), None);
+    }
+}

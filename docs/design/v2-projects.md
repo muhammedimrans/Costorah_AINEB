@@ -1,6 +1,6 @@
 # Costorah v2: projects
 
-**Status:** draft, waiting for approval. Nothing is built until this is agreed.
+**Status:** approved; M1 (the projects service) is built on `v2`. The open questions in section 13 use this doc's defaults until answered.
 **Branch:** `v2`. Merges into `main` only once everything in [Tests that prove isolation](#9-tests-that-prove-isolation) passes on the Google Cloud lab.
 **Date:** 11 December 2026
 
@@ -464,8 +464,8 @@ Phones: the switcher and every new screen follow the rules from the phone fixes 
 
 | # | What | Done when |
 |---|---|---|
-| M1 | `projects` module and `aineb-projects` service: data model, store, permission matrix, risk, API (section 8) | Tests 1–5 and 16–21 pass |
-| M2 | Gateway: project table, per-route upstreams, connect-time address check, baseline, project-scoped approvers, blocks, rate limits, project release key | Tests 6–13 and 15 pass |
+| M1 | `projects` module and `aineb-projects` service: data model, store, permission matrix, risk, API (section 8) | Tests 1–5, 16 and 18–21 pass. **Done** (`aineb/docs/projects-service.md`) |
+| M2 | Gateway: project table, per-route upstreams, connect-time address check, baseline, project-scoped approvers, blocks, rate limits, project release key; project events with bodies hidden from members | Tests 6–13, 15 and 17 pass |
 | M3 | Audit per-project chains and the company chain | Test 14 passes; old logs still verify |
 | M4 | Identity service grants with a project; platform agent mapping | Passes are only issued inside a person's projects |
 | M5 | Console screens (section 10) | Test 22 passes, desktop and phone |

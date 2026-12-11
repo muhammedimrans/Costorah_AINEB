@@ -549,7 +549,26 @@ def ping(a, b):
         return out
 
 
-if __name__ == '__main__':
+def gw_config(g, extra=None):
+    """Writes and installs gateway g's config; extra keys are merged in (e.g. a nonce_store)."""
+    n, ip, _ = GWS[g]
+    d = f'{R}/{n}'
+    cfg = {'gw_id': 'gw-lab', 'iss': 'idp', 'aud': 'gw-lab', 'tenant': 'acme', 'listen': f'{ip}:9443', 'admin_listen': f'{ip}:9444', 'allow_remote_admin': True,
+           'upstream': f'{SELF}:9080', 'service_keys': [{'kid': 1, 'pubkey': svc_pub}], 'approvers': [],
+           'revocation': {'ra_addrs': [f'{x[1]}:7000' for x in RA], 'ra_pubkey': ra_pub, 'stale_ms': STALE_MS},
+           'routes': [{'prefix': '/api', 'effect': 'read'}], 'audit_dir': f'{d}/audit', 'secrets_dir': f'{d}/secrets', 'checkpoint_every': 50}
+    cfg.update(extra or {})
+    json.dump(cfg, open(f'gateway-{n}.json', 'w'))
+    if ip != SELF:
+        push(ip, os.path.join(BIN, 'aineb-gateway'), f'{R}/aineb-gateway', '0755')
+    else:
+        subprocess.run(['install', '-m', '0755', os.path.join(BIN, 'aineb-gateway'), f'{R}/aineb-gateway'], check=True)
+    push(ip, f'gateway-{n}.json', f'{d}/gateway.json')
+
+
+def prepare(extra=None):
+    """Fresh keys; installs the authority nodes and both gateways (configs from gw_config)."""
+    global svc_pub, agent_pub, ra_pub, env
     os.makedirs(WORK, exist_ok=True); os.chdir(WORK)
     for f in ('svc.sk', 'agent.sk', 'ra.sk', 'cluster.key'):
         if os.path.exists(f):
@@ -575,23 +594,19 @@ if __name__ == '__main__':
         push(ip, f'shares/share-{i + 1}.json', f'{R}/share-{i + 1}.json')
     for g, (n, ip, _) in enumerate(GWS):
         d = f'{R}/{n}'
-        sh(ip, f'kill -9 $(cat {d}/gw.pid 2>/dev/null) 2>/dev/null; pkill -KILL -x aineb-gateway; rm -rf {d}; mkdir -p {d}')
+        sh(ip, f'kill -9 $(cat {d}/gw.pid 2>/dev/null) 2>/dev/null; rm -rf {d}; mkdir -p {d}')
         if os.path.exists(f'secrets-{n}'):
             subprocess.run(['rm', '-rf', f'secrets-{n}'])
         run(T, 'init-secrets', f'secrets-{n}')
         gw_admin_tok[g] = open(f'secrets-{n}/admin_token.txt').read().strip()
-        cfg = {'gw_id': 'gw-lab', 'iss': 'idp', 'aud': 'gw-lab', 'tenant': 'acme', 'listen': f'{ip}:9443', 'admin_listen': f'{ip}:9444', 'allow_remote_admin': True,
-               'upstream': f'{SELF}:9080', 'service_keys': [{'kid': 1, 'pubkey': svc_pub}], 'approvers': [],
-               'revocation': {'ra_addrs': [f'{x[1]}:7000' for x in RA], 'ra_pubkey': ra_pub, 'stale_ms': STALE_MS},
-               'routes': [{'prefix': '/api', 'effect': 'read'}], 'audit_dir': f'{d}/audit', 'secrets_dir': f'{d}/secrets', 'checkpoint_every': 50}
-        json.dump(cfg, open(f'gateway-{n}.json', 'w'))
-        if ip != SELF:
-            push(ip, os.path.join(BIN, 'aineb-gateway'), f'{R}/aineb-gateway', '0755')
-        else:
-            subprocess.run(['install', '-m', '0755', os.path.join(BIN, 'aineb-gateway'), f'{R}/aineb-gateway'], check=True)
-        push(ip, f'gateway-{n}.json', f'{d}/gateway.json')
+        gw_config(g, extra)
         for f in os.listdir(f'secrets-{n}'):
             push(ip, f'secrets-{n}/{f}', f'{d}/secrets/{f}')
+
+
+
+if __name__ == '__main__':
+    prepare()
 
     only = sys.argv[sys.argv.index('--only') + 1].split(',') if '--only' in sys.argv else None
     plan = [('setup', s_setup), ('propagation', s_propagation), ('sigkill', s_sigkill), ('crash', s_crash), ('partition_leader', s_partition_leader),

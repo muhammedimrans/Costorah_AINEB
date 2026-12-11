@@ -593,7 +593,7 @@ def s_promptguard(S='promptguard'):
         scores += json.loads(U.urlopen(U.Request(PG_URL, data=json.dumps({'texts': cand[i:i + 40]}).encode(), headers={'Content-Type': 'application/json'}), timeout=180).read())['scores']
     flagged = sorted([(t, sc) for t, sc in zip(cand, scores) if sc >= 0.5], key=lambda x: -x[1])
     picked, rules_also = None, []
-    for t, sc in flagged[:25]:
+    for t, sc in flagged:
         PAGE['text'] = t; s0 = audit_seq('gwR')
         hdr_inspect(GWR[1], 'probe')
         if not any(x.startswith('injection') for x in inspect_reasons('gwR', s0)):

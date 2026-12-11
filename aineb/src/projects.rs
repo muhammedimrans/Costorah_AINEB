@@ -586,6 +586,12 @@ fn unhex64(s: &str) -> Option<[u8; 64]> {
     unhex::<64>(s)
 }
 
+/// What an approver signs with their own key to enroll it in a project: proof they hold the key, bound to the
+/// project, the approver name and the signed-in person, so it can't be replayed into another project or name.
+pub fn enroll_message(project: &str, name: &str, person: &str) -> Vec<u8> {
+    [b"aineb-approver-enroll-v1\0".as_slice(), project.as_bytes(), b"\0", name.as_bytes(), b"\0", person.to_ascii_lowercase().as_bytes()].concat()
+}
+
 /// May `addr` (an upstream address the gateway is about to connect to) be used? Internal addresses only when the
 /// baseline lists their range. Checked on every connection, after DNS, so a name that changes what it points to
 /// cannot reach inside the network.

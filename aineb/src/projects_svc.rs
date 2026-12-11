@@ -15,12 +15,13 @@
 
 use crate::httpx::{read_request, write_response, Limits, Request};
 use crate::projects::{self as rules, Action, Baseline, ProjectRoute, Risk, Role};
+use ed25519_dalek::SigningKey;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -44,9 +45,39 @@ pub struct SvcConfig {
     pub agent_prefix_root: Option<String>,
     #[serde(default)]
     pub baseline: Baseline,
+    // ---- M2b: signed bundles pushed to the gateways
+    /// 64 hex characters: the seed of the project release key (the gateways trust its public half for project
+    /// bundles only: `projects.release_pubkey` in gateway.json). Without it nothing is pushed.
+    #[serde(default)]
+    pub release_key_file: Option<String>,
+    /// the gateways' admin APIs, for pushing bundles and blocks and for each project's events and approvals
+    #[serde(default)]
+    pub gateways: Vec<GatewayRef>,
+    /// requests a second across one project's agents, on each gateway
+    #[serde(default = "d_rate")]
+    pub rate_per_project: u32,
+    /// how often bundles that did not reach every gateway are pushed again
+    #[serde(default = "d_push")]
+    pub push_interval_secs: u64,
 }
 fn d_admins() -> u8 {
     2
+}
+fn d_rate() -> u32 {
+    1000
+}
+fn d_push() -> u64 {
+    10
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GatewayRef {
+    pub name: String,
+    /// the gateway's admin API: http://host:port (keep it on a private network)
+    pub url: String,
+    /// the gateway's admin token
+    pub token_file: String,
 }
 
 // ------------------------------------------------------------------ state
@@ -76,6 +107,25 @@ pub struct Project {
     pub archive_requested_by: Option<String>,
     pub members_see_bodies: bool,
     pub release: u64,
+    /// M2b: the signed bundle the gateways should hold (its number, a hash of its content, when it was issued)
+    #[serde(default)]
+    pub bundle_seq: u64,
+    #[serde(default)]
+    pub bundle_sha: String,
+    #[serde(default)]
+    pub bundle_at: u64,
+}
+
+/// An approver's own key, enrolled with proof that they hold it (projects::enroll_message).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ApproverKey {
+    /// shown to gateways as "<project>/<name>"
+    pub name: String,
+    pub person: String,
+    /// the group that made them an approver, if it was a group
+    pub via_group: Option<String>,
+    pub pubkey: String,
+    pub enrolled_at: u64,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, PartialOrd, Ord)]
@@ -190,6 +240,9 @@ pub enum Ev {
     Released { project: String, release: Release },
     KeyCreated(Key),
     KeyRevoked { id: String },
+    ApproverKeyAdded { project: String, key: ApproverKey },
+    ApproverKeyRemoved { project: String, name: String },
+    BundleIssued { project: String, seq: u64, sha: String, at: u64 },
 }
 
 #[derive(Default)]
@@ -199,6 +252,7 @@ pub struct State {
     pub changes: BTreeMap<u64, Change>,
     pub releases: BTreeMap<String, Vec<Release>>,
     pub keys: BTreeMap<String, Key>,
+    pub approver_keys: BTreeMap<String, Vec<ApproverKey>>,
 }
 
 impl State {
@@ -319,7 +373,43 @@ impl State {
                     k.revoked_by = Some(actor.into());
                 }
             }
+            Ev::ApproverKeyAdded { project, key } => {
+                let v = self.approver_keys.entry(project.clone()).or_default();
+                v.retain(|k| k.name != key.name);
+                v.push(key.clone());
+            }
+            Ev::ApproverKeyRemoved { project, name } => {
+                if let Some(v) = self.approver_keys.get_mut(project) {
+                    v.retain(|k| &k.name != name);
+                }
+            }
+            Ev::BundleIssued { project, seq, sha, at } => {
+                if let Some(p) = self.projects.get_mut(project) {
+                    p.bundle_seq = *seq;
+                    p.bundle_sha = sha.clone();
+                    p.bundle_at = *at;
+                }
+            }
         }
+    }
+
+    /// Does this approver key still belong to someone with the approver role? (Checked each time a bundle is made,
+    /// so removing the role or the person takes their key off the gateways.)
+    fn key_counts(&self, project: &str, k: &ApproverKey) -> bool {
+        self.members.get(project).into_iter().flatten().any(|m| {
+            m.roles.contains(&Role::Approver)
+                && match &m.principal {
+                    Principal::Person(p) => *p == k.person,
+                    Principal::Group(gr) => k.via_group.as_deref() == Some(gr.as_str()),
+                }
+        })
+    }
+
+    /// The bundle the gateways should hold for a project, with seq and issued_at left out (for the content hash).
+    fn bundle_content(&self, p: &Project, rate: u32) -> rules::ProjectBundle {
+        let live = self.live(&p.id);
+        let approvers = self.approver_keys.get(&p.id).into_iter().flatten().filter(|k| self.key_counts(&p.id, k)).map(|k| rules::BundleApprover { name: k.name.clone(), pubkey: k.pubkey.clone() }).collect();
+        rules::ProjectBundle { v: 1, project: p.id.clone(), seq: 0, agent_prefix: p.agent_prefix.clone(), active: p.state == PState::Active, routes: live.routes, approvers, rate_per_project: rate, issued_at: 0 }
     }
 
     fn live(&self, project: &str) -> Release {
@@ -402,6 +492,20 @@ pub struct Svc {
     cfg: SvcConfig,
     console_token: String,
     inner: Mutex<Inner>,
+    // M2b
+    release_sk: Option<SigningKey>,
+    gateways: Vec<(GatewayRef, String)>,
+    push: Mutex<BTreeMap<(String, String), PushStatus>>,
+    kick: Mutex<Option<std::sync::mpsc::Sender<()>>>,
+}
+
+/// What one gateway holds of one project, as far as this service knows.
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct PushStatus {
+    pub seq: u64,
+    pub ok: bool,
+    pub error: Option<String>,
+    pub at: u64,
 }
 
 pub struct Running {
@@ -477,13 +581,48 @@ impl Svc {
         }
         std::fs::create_dir_all(&cfg.state_dir).map_err(|e| format!("state_dir: {e}"))?;
         let (log, st) = Log::open(&PathBuf::from(&cfg.state_dir).join("projects.log"))?;
-        Ok(Svc { cfg, console_token, inner: Mutex::new(Inner { log, st }) })
+        let release_sk = match &cfg.release_key_file {
+            Some(f) => {
+                let hexs = std::fs::read_to_string(f).map_err(|e| format!("release_key_file: {e}"))?;
+                Some(SigningKey::from_bytes(&rules::unhex32(hexs.trim()).ok_or("release_key_file: 64 hex characters")?))
+            }
+            None => None,
+        };
+        let mut gateways = vec![];
+        for gw in &cfg.gateways {
+            let ok = gw.url.strip_prefix("http://").is_some_and(|hp| hp.rsplit_once(':').is_some_and(|(h, p)| !h.is_empty() && p.parse::<u16>().is_ok()));
+            if !ok || gw.name.is_empty() || gateways.iter().any(|(g, _): &(GatewayRef, String)| g.name == gw.name) {
+                return Err(format!("gateways: {} needs a unique name and a url http://host:port", gw.name));
+            }
+            let tok = std::fs::read_to_string(&gw.token_file).map_err(|e| format!("gateways {}: token_file: {e}", gw.name))?.trim().to_string();
+            gateways.push((gw.clone(), tok));
+        }
+        if !gateways.is_empty() && release_sk.is_none() {
+            return Err("gateways need release_key_file (the project release key)".into());
+        }
+        Ok(Svc { cfg, console_token, inner: Mutex::new(Inner { log, st }), release_sk, gateways, push: Mutex::new(BTreeMap::new()), kick: Mutex::new(None) })
     }
 
     pub fn start(self) -> Result<Running, String> {
         let l = TcpListener::bind(&self.cfg.listen).map_err(|e| format!("listen {}: {e}", self.cfg.listen))?;
         let addr = l.local_addr().map_err(|e| e.to_string())?;
         let svc = Arc::new(self);
+        {
+            let mut g = svc.inner.lock().unwrap();
+            svc.reissue(&mut g);
+        }
+        if !svc.gateways.is_empty() {
+            let (tx, rx) = std::sync::mpsc::channel::<()>();
+            *svc.kick.lock().unwrap() = Some(tx);
+            let s3 = svc.clone();
+            std::thread::spawn(move || loop {
+                s3.push_pending();
+                match rx.recv_timeout(Duration::from_secs(s3.cfg.push_interval_secs.max(1))) {
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                    _ => while rx.try_recv().is_ok() {},
+                }
+            });
+        }
         let s2 = svc.clone();
         std::thread::spawn(move || {
             for c in l.incoming().flatten() {
@@ -600,8 +739,12 @@ impl Svc {
     }
 
     pub fn handle(&self, req: &Request) -> Out {
-        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let segs: Vec<&str> = req.path().trim_matches('/').split('/').collect();
+        // views backed by the gateways: authorize under the lock, then call the gateways without it
+        if let Some(o) = self.gateway_view(req, &segs) {
+            return o;
+        }
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         if req.method == "GET" && segs == ["healthz"] {
             return (200, json!({"status": "ok", "projects": g.st.projects.len(), "log_seq": g.log.seq}));
         }
@@ -612,8 +755,72 @@ impl Svc {
                 Err(_) => return err(400, "bad_json", "the body is not JSON"),
             }
         };
-        match self.route(&mut g, &c, req.method.as_str(), &segs, &body) {
+        let out = match self.route(&mut g, &c, req.method.as_str(), &segs, &body) {
             Ok(o) | Err(o) => o,
+        };
+        if self.reissue(&mut g) {
+            self.kick();
+        }
+        out
+    }
+
+    // ------------------------------------------------------------------ M2b: bundles for the gateways
+
+    /// Issue a new bundle number for every project whose gateway content changed. True if any did.
+    fn reissue(&self, g: &mut Inner) -> bool {
+        let mut todo = vec![];
+        for p in g.st.projects.values().filter(|p| matches!(p.state, PState::Active | PState::Archived)) {
+            let body = g.st.bundle_content(p, self.cfg.rate_per_project);
+            let sha = hex(&Sha256::digest(serde_json::to_vec(&body).unwrap()));
+            if sha != p.bundle_sha {
+                todo.push((p.id.clone(), p.bundle_seq + 1, sha));
+            }
+        }
+        let any = !todo.is_empty();
+        for (project, seq, sha) in todo {
+            let _ = Self::commit(g, "aineb-projects", Ev::BundleIssued { project, seq, sha, at: now() });
+        }
+        any
+    }
+
+    fn kick(&self) {
+        if let Some(tx) = self.kick.lock().unwrap().as_ref() {
+            let _ = tx.send(());
+        }
+    }
+
+    /// The signed bundle for a project as last issued.
+    fn signed_bundle(&self, st: &State, id: &str) -> Option<(u64, rules::SignedBundle)> {
+        let sk = self.release_sk.as_ref()?;
+        let p = st.projects.get(id)?;
+        if p.bundle_seq == 0 {
+            return None;
+        }
+        let mut b = st.bundle_content(p, self.cfg.rate_per_project);
+        b.seq = p.bundle_seq;
+        b.issued_at = p.bundle_at;
+        Some((p.bundle_seq, rules::sign_bundle(sk, &b)))
+    }
+
+    /// Push every bundle a gateway does not hold yet. Network calls run without the state lock.
+    pub fn push_pending(&self) {
+        let work: Vec<(String, u64, rules::SignedBundle)> = {
+            let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            g.st.projects.keys().filter_map(|id| self.signed_bundle(&g.st, id).map(|(seq, b)| (id.clone(), seq, b))).collect()
+        };
+        for (gw, tok) in &self.gateways {
+            for (id, seq, b) in &work {
+                let key = (id.clone(), gw.name.clone());
+                if self.push.lock().unwrap().get(&key).is_some_and(|s| s.ok && s.seq >= *seq) {
+                    continue;
+                }
+                let st = match http(&gw.url, "POST", "/v1/projects/release", tok, Some(&serde_json::to_value(b).unwrap())) {
+                    Ok((200, _)) => PushStatus { seq: *seq, ok: true, error: None, at: now() },
+                    Ok((code, v)) => PushStatus { seq: *seq, ok: false, error: Some(format!("{code} {}", v["error"].as_str().unwrap_or(""))), at: now() },
+                    Err(e) => PushStatus { seq: *seq, ok: false, error: Some(e), at: now() },
+                };
+                self.push.lock().unwrap().insert(key, st);
+            }
         }
     }
 
@@ -662,6 +869,29 @@ impl Svc {
                 Ok((200, json!({"keys": v})))
             }
             ("POST", ["v1", "projects", id, "keys"]) => self.create_key(g, c, id, b),
+            ("GET", ["v1", "projects", id, "approver-keys"]) => {
+                self.need(&g.st, c, id, Action::ViewProject)?;
+                let v: Vec<Value> = g.st.approver_keys.get(*id).into_iter().flatten().map(|k| json!({"name": k.name, "person": k.person, "pubkey": k.pubkey, "enrolled_at": k.enrolled_at, "on_gateways": g.st.key_counts(id, k)})).collect();
+                Ok((200, json!({"approver_keys": v})))
+            }
+            ("POST", ["v1", "projects", id, "approver-keys"]) => self.enroll(g, c, id, b),
+            ("DELETE", ["v1", "projects", id, "approver-keys", name]) => {
+                self.need(&g.st, c, id, Action::ViewProject)?;
+                let k = g.st.approver_keys.get(*id).and_then(|v| v.iter().find(|k| k.name == *name)).cloned().ok_or_else(|| err(404, "not_found", "no such approver key"))?;
+                let own = matches!(c, Caller::Person { id: me, .. } if *me == k.person);
+                if !own {
+                    self.need(&g.st, c, id, Action::ManagePeople)?;
+                }
+                Self::commit(g, &c.name(), Ev::ApproverKeyRemoved { project: id.to_string(), name: name.to_string() })?;
+                Ok((200, json!({"removed": name})))
+            }
+            ("GET", ["v1", "projects", id, "gateways"]) => {
+                self.need(&g.st, c, id, Action::ViewProject)?;
+                let p = &g.st.projects[*id];
+                let mut v = self.push_json(id);
+                v["bundle_seq"] = json!(p.bundle_seq);
+                Ok((200, v))
+            }
             ("DELETE", ["v1", "projects", id, "keys", kid]) => {
                 self.need(&g.st, c, id, Action::CreateKey)?;
                 match g.st.keys.get(*kid) {
@@ -722,7 +952,7 @@ impl Svc {
         if let Some(o) = g.st.projects.values().find(|o| o.state != PState::Rejected && rules::prefixes_overlap(&o.agent_prefix, &prefix)) {
             return Err(err(409, "prefix_overlaps", &format!("the agent prefix overlaps project {}'s", o.id)));
         }
-        let p = Project { id: id.clone(), name, purpose, agent_prefix: prefix, state: PState::Requested, owner, admins, requested_by: me.clone(), requested_at: now(), decided_by: None, reason: None, archive_requested_by: None, members_see_bodies: false, release: 0 };
+        let p = Project { id: id.clone(), name, purpose, agent_prefix: prefix, state: PState::Requested, owner, admins, requested_by: me.clone(), requested_at: now(), decided_by: None, reason: None, archive_requested_by: None, members_see_bodies: false, release: 0, bundle_seq: 0, bundle_sha: String::new(), bundle_at: 0 };
         Self::commit(g, &me, Ev::Requested(p))?;
         Ok((201, self.project_json(&g.st, c, &g.st.projects[&id])))
     }
@@ -1005,5 +1235,228 @@ impl Svc {
         let k = Key { id: kid.clone(), project: id.into(), label, scopes, created_by: me.clone(), created_at: now(), expires_at: now() + days * 86_400, secret_sha256: hex(&Sha256::digest(secret.as_bytes())), revoked_by: None };
         Self::commit(g, &me, Ev::KeyCreated(k.clone()))?;
         Ok((201, json!({"key": format!("aineb_pk_{kid}_{secret}"), "id": kid, "expires_at": k.expires_at, "scopes": k.scopes, "note": "shown once; store it as a secret"})))
+    }
+}
+
+/// A small HTTP/1.1 client for the gateways' admin APIs (plain HTTP on a private network).
+fn http(base: &str, method: &str, path: &str, token: &str, body: Option<&Value>) -> Result<(u16, Value), String> {
+    let hp = base.strip_prefix("http://").ok_or("url: http://host:port")?;
+    let addr = std::net::ToSocketAddrs::to_socket_addrs(hp).map_err(|e| e.to_string())?.next().ok_or("no address")?;
+    let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(3)).map_err(|e| format!("connect: {e}"))?;
+    let _ = s.set_read_timeout(Some(Duration::from_secs(10)));
+    let _ = s.set_write_timeout(Some(Duration::from_secs(10)));
+    let b = body.map(|v| v.to_string()).unwrap_or_default();
+    let req = format!("{method} {path} HTTP/1.1\r\nHost: {hp}\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{b}", b.len());
+    s.write_all(req.as_bytes()).map_err(|e| format!("write: {e}"))?;
+    let mut out = Vec::new();
+    (&mut s).take(32 << 20).read_to_end(&mut out).map_err(|e| format!("read: {e}"))?;
+    let text = String::from_utf8_lossy(&out);
+    let (head, body) = text.split_once("\r\n\r\n").ok_or("bad response")?;
+    let code: u16 = head.split(' ').nth(1).and_then(|c| c.parse().ok()).ok_or("bad status")?;
+    Ok((code, serde_json::from_str(body).unwrap_or(Value::Null)))
+}
+
+/// Strip what a person without SeeBodies must not see from a held request.
+fn hide_body(p: &mut Value) {
+    if let Some(o) = p.as_object_mut() {
+        for k in ["body_preview", "arguments"] {
+            if o.contains_key(k) {
+                o.insert(k.into(), json!("hidden"));
+            }
+        }
+        o.insert("body_hidden".into(), json!(true));
+    }
+}
+
+impl Svc {
+    /// Authorize a gateway-backed call under the state lock: the caller, their roles and the project.
+    fn authz(&self, req: &Request, id: &str, action: Action) -> Result<(Caller, Vec<Role>, Project), Out> {
+        let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let c = self.caller(req, &g.st).ok_or_else(|| err(401, "unauthorized", "sign in through the console, or use a valid project key"))?;
+        let roles = self.need(&g.st, &c, id, action)?;
+        Ok((c, roles, g.st.projects[id].clone()))
+    }
+
+    fn gw(&self, name: &str) -> Option<&(GatewayRef, String)> {
+        self.gateways.iter().find(|(g, _)| g.name == name)
+    }
+
+    /// The views and actions that go to the gateways. None: not one of them.
+    fn gateway_view(&self, req: &Request, segs: &[&str]) -> Option<Out> {
+        let m = req.method.as_str();
+        let body = || serde_json::from_slice::<Value>(&req.body).unwrap_or(json!({}));
+        let q: BTreeMap<String, String> = req.target.split_once('?').map(|(_, q)| q.split('&').filter_map(|kv| kv.split_once('=')).map(|(k, v)| (k.to_string(), v.to_string())).collect()).unwrap_or_default();
+        let out = match (m, segs) {
+            ("POST", ["v1", "projects", id, "push"]) => (|| {
+                self.authz(req, id, Action::Enforce)?;
+                self.push_pending();
+                Ok::<Out, Out>((200, self.push_json(id)))
+            })(),
+            ("GET", ["v1", "projects", id, "events"]) => (|| {
+                self.authz(req, id, Action::ViewProject)?;
+                let limit: usize = q.get("limit").and_then(|l| l.parse().ok()).unwrap_or(200).clamp(1, 1000);
+                let mut all = vec![];
+                let mut errors = serde_json::Map::new();
+                for (gw, tok) in &self.gateways {
+                    match http(&gw.url, "GET", &format!("/v1/events?project={id}&limit=5000"), tok, None) {
+                        Ok((200, v)) => {
+                            let evs = v["events"].as_array().cloned().unwrap_or_default();
+                            for mut e in evs.into_iter().rev().take(limit) {
+                                e["gateway"] = json!(gw.name);
+                                all.push(e);
+                            }
+                        }
+                        Ok((c, _)) => {
+                            errors.insert(gw.name.clone(), json!(format!("{c}")));
+                        }
+                        Err(e) => {
+                            errors.insert(gw.name.clone(), json!(e));
+                        }
+                    }
+                }
+                // a gateway's answer is trusted only for this project
+                all.retain(|e| e["project"].as_str() == Some(id));
+                all.sort_by(|a, b| b["ts"].as_u64().cmp(&a["ts"].as_u64()));
+                all.truncate(limit);
+                Ok((200, json!({"events": all, "unreachable": errors})))
+            })(),
+            ("GET", ["v1", "projects", id, "approvals"]) => (|| {
+                let (_, roles, p) = self.authz(req, id, Action::ViewProject)?;
+                let see = rules::allowed(&roles, Action::SeeBodies, p.members_see_bodies);
+                let status = q.get("status").map(|s| format!("&status={s}")).unwrap_or_default();
+                let mut all = vec![];
+                let mut errors = serde_json::Map::new();
+                for (gw, tok) in &self.gateways {
+                    match http(&gw.url, "GET", &format!("/v1/approvals?project={id}{status}"), tok, None) {
+                        Ok((200, v)) => {
+                            for mut a in v["approvals"].as_array().cloned().unwrap_or_default() {
+                                if a["project"].as_str() != Some(id) {
+                                    continue;
+                                }
+                                a["gateway"] = json!(gw.name);
+                                if !see {
+                                    hide_body(&mut a);
+                                }
+                                all.push(a);
+                            }
+                        }
+                        Ok((c, _)) => {
+                            errors.insert(gw.name.clone(), json!(format!("{c}")));
+                        }
+                        Err(e) => {
+                            errors.insert(gw.name.clone(), json!(e));
+                        }
+                    }
+                }
+                Ok((200, json!({"approvals": all, "bodies_hidden": !see, "unreachable": errors})))
+            })(),
+            ("POST", ["v1", "projects", id, "approvals", gwn, aid, verb]) if *verb == "approve" || *verb == "deny" => (|| {
+                let action = if *verb == "approve" { Action::ApproveHeldAction } else { Action::DenyHeldAction };
+                let (c, _, _) = self.authz(req, id, action)?;
+                let (gw, tok) = self.gw(gwn).ok_or_else(|| err(404, "not_found", "no such gateway"))?;
+                // the held request must belong to this project, whatever the caller says
+                match http(&gw.url, "GET", &format!("/v1/approvals/{aid}"), tok, None) {
+                    Ok((200, v)) if v["project"].as_str() == Some(id) => {}
+                    Ok(_) => return Err(err(404, "not_found", "no such held request in this project")),
+                    Err(e) => return Err(err(502, "gateway_unreachable", &e)),
+                }
+                let b = body();
+                let fwd = if *verb == "approve" {
+                    json!({"approval": b["approval"]})
+                } else {
+                    json!({"reason": format!("{} (by {})", b["reason"].as_str().unwrap_or(""), c.name())})
+                };
+                match http(&gw.url, "POST", &format!("/v1/approvals/{aid}/{verb}"), tok, Some(&fwd)) {
+                    Ok((code, v)) => Ok((code, v)),
+                    Err(e) => Err(err(502, "gateway_unreachable", &e)),
+                }
+            })(),
+            ("GET", ["v1", "projects", id, "agents"]) => (|| {
+                let (_, _, p) = self.authz(req, id, Action::ViewProject)?;
+                let mut all = vec![];
+                for (gw, tok) in &self.gateways {
+                    if let Ok((200, v)) = http(&gw.url, "GET", "/v1/agents", tok, None) {
+                        for mut a in v["agents"].as_array().cloned().unwrap_or_default() {
+                            if a["agent"].as_str().is_some_and(|x| x.starts_with(&p.agent_prefix)) {
+                                a["gateway"] = json!(gw.name);
+                                all.push(a);
+                            }
+                        }
+                    }
+                }
+                Ok((200, json!({"agents": all})))
+            })(),
+            ("POST", ["v1", "projects", id, "blocks"]) | ("DELETE", ["v1", "projects", id, "blocks"]) => (|| {
+                let (c, _, p) = self.authz(req, id, Action::BlockInProject)?;
+                let b = if m == "POST" { body() } else { json!({"kind": q.get("kind"), "subject": q.get("subject").map(|s| s.replace("%20", " ").replace("%3A", ":"))}) };
+                let subject = b["subject"].as_str().unwrap_or("").to_string();
+                let (kind, sub) = match b["kind"].as_str().unwrap_or("") {
+                    "project" => ("project", id.to_string()),
+                    "agent" if subject.starts_with(&p.agent_prefix) => ("project_agent", format!("{id} {subject}")),
+                    "agent" => return Err(err(400, "not_in_project", "that agent is not under this project's agent prefix")),
+                    "human" if !subject.is_empty() && !subject.contains(' ') => ("project_human", format!("{id} {subject}")),
+                    _ => return Err(err(400, "bad_block", "kind: agent (an agent of this project), human or project")),
+                };
+                let mut res = serde_json::Map::new();
+                for (gw, tok) in &self.gateways {
+                    let r = if m == "POST" {
+                        let mut fwd = json!({"kind": kind, "subject": sub, "reason": format!("{} (by {})", b["reason"].as_str().unwrap_or(""), c.name())});
+                        if let Some(t) = b["ttl_secs"].as_u64() {
+                            fwd["ttl_secs"] = json!(t);
+                        }
+                        http(&gw.url, "POST", "/v1/blocks", tok, Some(&fwd))
+                    } else {
+                        http(&gw.url, "DELETE", &format!("/v1/blocks?kind={kind}&subject={}", sub.replace(' ', "%20")), tok, None)
+                    };
+                    res.insert(gw.name.clone(), match r {
+                        Ok((code, _)) => json!(code),
+                        Err(e) => json!(e),
+                    });
+                }
+                Ok((200, json!({"kind": kind, "subject": sub, "gateways": res})))
+            })(),
+            _ => return None,
+        };
+        Some(match out {
+            Ok(o) | Err(o) => o,
+        })
+    }
+
+    fn push_json(&self, id: &str) -> Value {
+        let p = self.push.lock().unwrap();
+        let v: serde_json::Map<String, Value> = self.gateways.iter().map(|(gw, _)| (gw.name.clone(), serde_json::to_value(p.get(&(id.to_string(), gw.name.clone())).cloned().unwrap_or_default()).unwrap())).collect();
+        json!({"gateways": v})
+    }
+
+    fn enroll(&self, g: &mut Inner, c: &Caller, id: &str, b: &Value) -> Result<Out, Out> {
+        self.need(&g.st, c, id, Action::ApproveHeldAction)?;
+        Self::active(&g.st, id)?;
+        let Caller::Person { id: me, groups, .. } = c else { return Err(err(403, "forbidden", "approvers enroll their own key")) };
+        let name = b["name"].as_str().unwrap_or("").trim().to_string();
+        if name.is_empty() || name.len() > 64 || !name.bytes().all(|x| x.is_ascii_alphanumeric() || b"._-".contains(&x)) {
+            return Err(err(400, "bad_name", "name: 1 to 64 letters, digits, '.', '_' or '-'"));
+        }
+        let pk = b["pubkey"].as_str().and_then(rules::unhex32).and_then(|k| ed25519_dalek::VerifyingKey::from_bytes(&k).ok()).ok_or_else(|| err(400, "bad_key", "pubkey: 64 hex characters, an Ed25519 public key"))?;
+        let sig = b["proof"].as_str().filter(|x| x.len() == 128).and_then(|x| (0..64).map(|i| u8::from_str_radix(&x[2 * i..2 * i + 2], 16).ok()).collect::<Option<Vec<u8>>>()).ok_or_else(|| err(400, "bad_proof", "proof: 128 hex characters, the key's signature over the enrollment message"))?;
+        let sig = ed25519_dalek::Signature::from_bytes(&sig.try_into().unwrap());
+        pk.verify_strict(&rules::enroll_message(id, &name, me), &sig).map_err(|_| err(403, "bad_proof", "the proof does not verify: sign projects::enroll_message(project, name, your e-mail) with this key"))?;
+        if let Some(k) = g.st.approver_keys.get(id).and_then(|v| v.iter().find(|k| k.name == name)) {
+            if &k.person != me {
+                return Err(err(409, "name_taken", "another approver uses that name"));
+            }
+        }
+        // which membership made them an approver: their own entry, else a group they are in
+        let direct = g.st.members.get(id).into_iter().flatten().any(|m| m.principal == Principal::Person(me.clone()) && m.roles.contains(&Role::Approver));
+        let via_group = if direct {
+            None
+        } else {
+            g.st.members.get(id).into_iter().flatten().find_map(|m| match &m.principal {
+                Principal::Group(gr) if groups.contains(gr) && m.roles.contains(&Role::Approver) => Some(gr.clone()),
+                _ => None,
+            })
+        };
+        let key = ApproverKey { name: name.clone(), person: me.clone(), via_group, pubkey: b["pubkey"].as_str().unwrap().to_ascii_lowercase(), enrolled_at: now() };
+        Self::commit(g, me, Ev::ApproverKeyAdded { project: id.into(), key: key.clone() })?;
+        Ok((201, json!({"approver": format!("{id}/{name}"), "key": key})))
     }
 }

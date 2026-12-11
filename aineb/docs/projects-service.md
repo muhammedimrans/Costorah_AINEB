@@ -120,6 +120,50 @@ Turn it on in `gateway.json`:
 
 Test: `cargo test --test v2_gateway_projects` covers design tests 6–13 and 15, plus restart and tampering. Results: `results/v2_gateway_projects_results.json`.
 
-**Not yet (M2b):**
-- `aineb-projects` signing and pushing bundles to the gateways when a change is enforced;
-- the console-facing project views of events and approvals, with bodies hidden from members (design test 17).
+## Pushing to the gateways (M2b)
+
+Add the project release key and the gateways to the service's configuration:
+
+```json
+"release_key_file": "/etc/aineb/secrets/project_release.key",
+"gateways": [
+  {"name": "gw-us-a", "url": "http://10.20.0.10:8444", "token_file": "/etc/aineb/secrets/gw-us-a.admin"}
+],
+"rate_per_project": 1000,
+"push_interval_secs": 10
+```
+
+**Project release key:**
+- `release_key_file` holds the key's seed as 64 hex characters; `aineb-tool keygen` writes one.
+- Its public half goes into each gateway's `projects.release_pubkey`.
+- Keep it only on this service. The gateways accept it for project bundles and nothing else.
+
+**What triggers a new bundle.** The service issues one when anything a gateway holds for a project changes:
+- the project is approved or archived;
+- a change is enforced;
+- an approver key is added, or loses its approver role.
+
+It records the new bundle number in its log, signs the bundle and pushes it to every gateway. Bundles that didn't reach a gateway are pushed again every `push_interval_secs`, and `POST /v1/projects/{id}/push` pushes now. `GET /v1/projects/{id}/gateways` shows, per gateway, which bundle it holds and the last error.
+
+**Approver keys.** An approver enrolls their own key:
+- `POST /v1/projects/{id}/approver-keys` with `{"name", "pubkey", "proof"}`. The proof is the key's Ed25519 signature over `projects::enroll_message(project, name, their e-mail)`.
+- Gateways see the key as `<project>/<name>`.
+- When the person loses the approver role, their key leaves the next bundle.
+- They or the owner can remove the key with `DELETE /v1/projects/{id}/approver-keys/{name}`.
+
+**Project views,** from every gateway that answers. Each answer lists the gateways that didn't answer under `unreachable`.
+
+| Method and path | Who | What |
+|---|---|---|
+| `GET /v1/projects/{id}/events?limit=` | project roles | This project's decisions, newest first, with `gateway` |
+| `GET /v1/projects/{id}/approvals?status=` | project roles | Held requests. Bodies and tool arguments say `hidden` for anyone without the right to see them (members, unless the owner turned bodies on, which is a high-risk change) |
+| `POST /v1/projects/{id}/approvals/{gateway}/{id}/approve` | approvers | `{"approval": "<signed approval>"}`, passed on to the gateway, which checks the signature and the project |
+| `POST /v1/projects/{id}/approvals/{gateway}/{id}/deny` | owner, project admins, approvers, company admins | `{"reason"}` |
+| `GET /v1/projects/{id}/agents` | project roles | Agents under the project's prefix, per gateway |
+| `POST` / `DELETE /v1/projects/{id}/blocks` | owner, project admins, company admins | `{"kind": "agent", "subject": "<agent of this project>"}`, or `human` or `project`. The service sends the block to every gateway as a project-scoped block |
+
+The service checks that a held request belongs to the project before passing on an approval or denial. The gateway checks the approver's project again.
+
+The service holds each gateway's admin token, so keep it on the same private network as the gateways' admin APIs.
+
+Test: `cargo test --test v2_projects_push` covers design test 17, plus pushing, approver keys, approvals, blocks, archive, restart, and a gateway that is down (19/19). Results: `results/v2_projects_push_results.json`.

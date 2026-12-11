@@ -56,7 +56,7 @@ A light theme by default (warm page, white panels, lime for what is selected or 
 Set `CONSOLE_OIDC` and people sign in with their organisation account:
 - **Flow:** authorization code with PKCE (S256), with a client secret read from a file.
 - **The ID token is checked for:** its signature against the provider's published keys, the exact issuer (one tenant), the audience (this console's client id), the nonce, the expiry, and the tenant (`tid`).
-- **Roles:** the app roles `AINEB.Admin` and `AINEB.Viewer` decide the role, as Microsoft recommends, because app roles avoid groups overage. Group ids can be used instead (`admin_groups`, `viewer_groups`), but groups left out of a token never count. A person with no matching role is refused.
+- **Roles:** the app roles `AINEB.Admin` and `AINEB.Viewer` decide the role, as Microsoft recommends, because app roles avoid groups overage. Group ids can be used instead (`admin_groups`, `viewer_groups`), but groups left out of a token never count. A person with no matching role is refused. Providers that put no roles or groups in the ID token, such as Google, use verified e-mail addresses (`admin_users`, `viewer_users`) or Google Workspace domains from the `hd` claim (`admin_domains`, `viewer_domains`). An address counts only if the provider marks it verified, and a domain is never taken from the address itself, because a consumer account can use any address.
 - **Separate registration:** register the console as its own web application in Entra ID, apart from the AINEB API registration, so a console sign-in can never be used as an agent's delegation.
 
 ```json

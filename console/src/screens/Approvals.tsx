@@ -41,7 +41,7 @@ export default function Approvals({ me, onSignedOut }: { me: Me; onSignedOut: ()
       <Problem error={error} />
       {tab === 'waiting' && (
         <>
-          <section className="stagger mb-6 grid gap-4 md:grid-cols-3">
+          <section className="stagger mb-6 grid grid-cols-1 gap-4 md:grid-cols-3">
             <Card tone="dark">
               <div className="flex items-start justify-between">
                 <p className="text-snow/60">Waiting now</p>
@@ -76,7 +76,7 @@ export default function Approvals({ me, onSignedOut }: { me: Me; onSignedOut: ()
           {data && pending.length === 0 ? (
             <Empty title="Nothing is waiting">When an agent's request needs a person, it appears here within seconds.</Empty>
           ) : (
-            <ul className="stagger grid gap-4 lg:grid-cols-2">
+            <ul className="stagger grid grid-cols-1 gap-4 lg:grid-cols-2">
               {pending.map((p) => {
                 const left = Math.max(0, Math.ceil((p.expires - now) / 60));
                 return (

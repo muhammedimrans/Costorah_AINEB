@@ -193,7 +193,7 @@ export default function Agents({ me, onSignedOut, initialQuery = '', go }: { me:
           </table>
         </div>
       ) : (
-        <ul className="stagger grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <ul className="stagger grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {rows.map((a) => {
             const [sw] = sessionWords(a.session_state);
             const refused = REFUSED.reduce((n, k) => n + (a.decisions[k] || 0), 0);

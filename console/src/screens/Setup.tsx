@@ -14,7 +14,7 @@ interface State {
 
 function Step({ n, title, done, children, why }: { n: number; title: string; done: boolean | null; why: string; children: ReactNode }) {
   return (
-    <section id={`step-${n}`} className="panel mb-4 grid scroll-mt-24 gap-x-6 p-7 md:grid-cols-[3.25rem_1fr]">
+    <section id={`step-${n}`} className="panel mb-4 grid grid-cols-1 scroll-mt-24 gap-x-6 p-7 md:grid-cols-[3.25rem_1fr]">
       <div className={`mb-3 grid h-12 w-12 place-items-center rounded-full font-display text-xl font-medium ${done ? 'bg-lime text-coal' : 'bg-coal text-snow'}`} aria-hidden>
         {n}
       </div>
@@ -199,7 +199,7 @@ function Provider({ st, admin, onDone }: { st: State; admin: boolean; onDone: ()
               </button>
             ))}
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Name in AINEB" hint="People appear as name:their id">
               <input className={inputCls} value={f.name || ''} onChange={set('name')} placeholder={kind} />
             </Field>
@@ -330,7 +330,7 @@ function Groups({ st, admin }: { st: State; admin: boolean }) {
         <p className="text-quiet">{st.idsvc.grants} grant(s). See Grants.</p>
       ) : (
         <div className="max-w-3xl space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Provider">
               <select className={inputCls} value={grant.issuer} onChange={set('issuer')}>
                 {withGroups.map((i: any) => (
@@ -530,7 +530,7 @@ function Checks({ st, onDone }: { st: State; onDone: () => void }) {
       <div className="mb-4">
         <Button onClick={onDone}>Run the checks again</Button>
       </div>
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         {st.gateways.map((g) => (
           <div key={g.name}>
             <h3 className="mono mb-2 text-sm">{g.name}</h3>
@@ -592,7 +592,7 @@ function Routes({ st, admin, onDone }: { st: State; admin: boolean; onDone: () =
       </ul>
       {admin && (
         <div className="max-w-3xl space-y-4">
-          <div className="grid gap-4 sm:grid-cols-[1fr_16rem]">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_16rem]">
             <Field label="What agents do there">
               <select className={inputCls} value={t} onChange={(e) => setT(e.target.value)}>
                 {Object.entries(st.templates).map(([k, l]) => (

@@ -119,7 +119,7 @@ function GatewaysCard({ data, feed, me, go }: { data: OverviewData | null; feed:
   const live = Object.values(feed.conn).filter((c) => c === 'live').length;
   const blocks = ok.reduce((a, g) => a + (g.body.blocks || 0), 0);
   return (
-    <Card tone="glow" className="flex min-h-[420px] flex-col">
+    <Card tone="glow" className="flex min-h-[320px] flex-col md:min-h-[420px]">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="font-display text-[1.3rem] font-medium">Gateways</h2>
@@ -438,7 +438,7 @@ export default function Overview({ me, feed, waiting, overview, go }: { me: Me; 
       >
         {greeting(me.user)}
       </Title>
-      <div className="stagger grid gap-4 xl:grid-cols-[minmax(0,2.15fr)_minmax(0,1fr)_minmax(0,1.1fr)]">
+      <div className="stagger grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2.15fr)_minmax(0,1fr)_minmax(0,1.1fr)]">
         <DecisionChart events={feed.events} now={now} />
         <GatewaysCard data={overview} feed={feed} me={me} go={go} />
         <div className="grid gap-4">
@@ -446,7 +446,7 @@ export default function Overview({ me, feed, waiting, overview, go }: { me: Me; 
           <LoadCard events={feed.events} now={now} />
         </div>
       </div>
-      <div className="stagger mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div className="stagger mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1.6fr)_minmax(0,1fr)]">
         <AgentsCard events={feed.events} now={now} go={go} />
         <AttackCard me={me} data={overview} go={go} />
         <HostsCard data={overview} me={me} go={go} />

@@ -59,7 +59,7 @@ export default function Grants({ me, onSignedOut }: { me: Me; onSignedOut: () =>
               </tbody>
             </table>
           </div>
-          <div className="mt-10 grid gap-10 lg:grid-cols-2">
+          <div className="mt-10 grid grid-cols-1 gap-10 lg:grid-cols-2">
             {me.role === 'admin' && <AddGrant issuers={[...new Set([...Object.keys(data.groups_claims), ...data.grants.map((g) => g.issuer)])]} groupIssuers={Object.keys(data.groups_claims)} onDone={reload} />}
             <Explain issuers={[...new Set(data.grants.map((g) => g.issuer))]} />
           </div>
@@ -127,7 +127,7 @@ function AddGrant({ issuers, groupIssuers, onDone }: { issuers: string[]; groupI
   return (
     <form onSubmit={submit} className="space-y-4">
       <h2 className="font-display text-xl font-medium">Add a grant</h2>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Identity provider">
           <select className={inputCls} value={f.issuer} onChange={(e) => set('issuer', e.target.value)}>
             {issuers.map((i) => (
@@ -150,7 +150,7 @@ function AddGrant({ issuers, groupIssuers, onDone }: { issuers: string[]; groupI
       <Field label="Agent" hint="An exact SPIFFE ID, or end it with /* for every agent under that path.">
         <input className={`${inputCls} mono`} value={f.agent} onChange={(e) => set('agent', e.target.value)} placeholder="spiffe://acme/agent/finance/*" required />
       </Field>
-      <div className="grid gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
         <Field label="Tenant">
           <input className={inputCls} value={f.tenant} onChange={(e) => set('tenant', e.target.value)} required />
         </Field>

@@ -67,7 +67,7 @@ export default function Health({ me, onSignedOut }: { me: Me; onSignedOut: () =>
       </Title>
       <Problem error={error} />
       {data && (
-        <div className="stagger grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+        <div className="stagger grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
           {data.gateways.map((g) => {
             const h = g.body;
             if (g.status !== 200)

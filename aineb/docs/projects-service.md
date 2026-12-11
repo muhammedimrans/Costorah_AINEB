@@ -167,3 +167,29 @@ The service checks that a held request belongs to the project before passing on 
 The service holds each gateway's admin token, so keep it on the same private network as the gateways' admin APIs.
 
 Test: `cargo test --test v2_projects_push` covers design test 17, plus pushing, approver keys, approvals, blocks, archive, restart, and a gateway that is down (19/19). Results: `results/v2_projects_push_results.json`.
+
+## One log per project (M3)
+
+On a gateway with `projects` turned on, each project has its own log in its own folder:
+
+```
+<audit_dir>/projects/finance/audit.jsonl        one hash-chained record per line
+<audit_dir>/projects/finance/checkpoints.jsonl  checkpoints signed with the gateway's audit key
+<audit_dir>/projects/support/...
+```
+
+**What goes in:**
+- every request of the project's agents: allowed, held or refused, with the agent, person, method, path, route, status and reason. The query string goes in only as a MAC;
+- every administrator action on the project: bundles installed, project blocks added and removed, approvals and denials.
+
+Nothing of one project goes into another's file.
+
+**Checkpoints.** A checkpoint is written every `checkpoint_every` records and before every export. Each one is also recorded in the gateway's own log as `project.checkpoint <project> <size> <head>`, so the company log vouches for every project's file.
+
+**Restarts.** The chain continues across restarts in the same file, so the whole file verifies with `audit::verify_log` and the gateway's audit public key. A project file whose chain is broken stops the gateway from starting.
+
+**Getting a project's log:**
+- gateway admin API: `GET /v1/projects/{id}/audit` returns `{records, checkpoints, pubkey}`;
+- projects service: `GET /v1/projects/{id}/audit`, for owners, project admins and company admins. It fetches the log from every gateway, verifies each one and reports `verified`. Add `?records=1` for the records themselves. Members get `403`; other projects get `404`.
+
+Test: `cargo test --test v2_project_logs` (13/13). Results: `results/v2_project_logs_results.json`.

@@ -487,6 +487,8 @@ struct St {
     clf: Option<crate::clf::Clf>,
     // v2
     projects: Option<crate::projects_gw::ProjGw>,
+    /// M3: one log file (hash chain, checkpoints) per project
+    paudit: Option<crate::project_audit::ProjectAudit>,
 }
 
 /// One agent as seen by this gateway: who it acts for, how it authenticated, from where, how often.
@@ -938,6 +940,10 @@ impl Server {
         if let Some(pg) = &projects {
             approvers.extend(pg.approvers());
         }
+        let paudit = match &projects {
+            Some(_) => Some(crate::project_audit::ProjectAudit::open(&cfg.audit_dir, SigningKey::from_bytes(&sec.audit_sk), sec.mac_key, cfg.checkpoint_every)?),
+            None => None,
+        };
         let engine = Engine::new(approvers, sec.canary_key, log, sec.honey_key, Box::new(|_| Vec::new()));
         std::fs::create_dir_all(&cfg.audit_dir).map_err(|e| format!("audit_dir: {e}"))?;
         let open = |n: &str| OpenOptions::new().create(true).append(true).open(format!("{}/{}", cfg.audit_dir, n)).map_err(|e| format!("{n}: {e}"));
@@ -984,6 +990,7 @@ impl Server {
             platform,
             clf,
             projects,
+            paudit,
             cfg,
         });
         // transparency-log anchoring runs off the request path: checkpoints are queued, the newest is anchored
@@ -1236,6 +1243,15 @@ impl St {
         true
     }
 
+    /// M3: write a record into a project's own log; a project checkpoint is also written into the gateway's log.
+    #[allow(clippy::too_many_arguments)]
+    fn project_audit(&self, project: &str, actor: &str, action: &str, decision: &str, detail: &[u8], force: bool) {
+        let Some(pa) = &self.paudit else { return };
+        if let Some(a) = pa.append(project, unix_now(), actor, action, decision, detail, force) {
+            self.engine.audit.lock().unwrap().append(unix_now(), "projects", "project.checkpoint", &crate::project_audit::ProjectAudit::anchor_text(&a), b"");
+        }
+    }
+
     /// The gateway's own approvers plus every project's ("<project>/<name>").
     fn with_project_approvers(&self, mut a: HashMap<String, VerifyingKey>) -> HashMap<String, VerifyingKey> {
         if let Some(pg) = &self.projects {
@@ -1324,6 +1340,11 @@ impl St {
         self.traffic.record(&ctx.agent, &ctx.human, &ctx.route, &decision, b_in, b_out, micros);
         // the path only: a query string can carry what DLP exists to stop
         let path: String = req.path().chars().take(512).collect();
+        // M3: the project's own log gets one record per request (the full target only as a MAC)
+        if !ctx.project.is_empty() {
+            let what = format!("{decision} {} {} {} route={} human={} reason={}", r.status, req.method, path, ctx.route, ctx.human, reason.chars().take(200).collect::<String>());
+            self.project_audit(&ctx.project, &ctx.agent, "request", &what, req.target.as_bytes(), false);
+        }
         self.mgmt.events.publish(crate::mgmt::Event {
             ts: unix_now(),
             kind: "request".into(),
@@ -2677,6 +2698,10 @@ impl St {
                 match self.mgmt.blocks.remove(k, sub, now) {
                     Ok(Some(b)) => {
                         self.admin_event(role, "block.remove", &format!("{k}:{sub}"), "");
+                        if k.starts_with("project") {
+                            let pid = sub.split(' ').next().unwrap_or("");
+                            self.project_audit(pid, role, "block.remove", &format!("{k} {sub}"), b"", false);
+                        }
                         jr(200, json!({"removed": b}))
                     }
                     Ok(None) => bad(404, "not_found", "no such block"),
@@ -2687,6 +2712,18 @@ impl St {
             ("GET", ["projects"]) => match &self.projects {
                 None => bad(404, "not_found", "projects are not enabled on this gateway"),
                 Some(pg) => jr(200, json!({"projects": pg.list().iter().map(|b| json!({"project": b.project, "seq": b.seq, "agent_prefix": b.agent_prefix, "active": b.active, "routes": b.routes.len(), "approvers": b.approvers.len()})).collect::<Vec<_>>()})),
+            },
+            ("GET", ["projects", pid, "audit"]) => match &self.paudit {
+                None => bad(404, "not_found", "projects are not enabled on this gateway"),
+                Some(pa) => {
+                    if let Some(a) = pa.checkpoint_now(pid) {
+                        self.engine.audit.lock().unwrap().append(now, "projects", "project.checkpoint", &crate::project_audit::ProjectAudit::anchor_text(&a), b"");
+                    }
+                    match pa.export(pid) {
+                        Some((recs, cps)) => jr(200, json!({"project": pid, "gw_id": self.cfg.gw_id, "pubkey": hex(self.audit_vk.as_bytes()), "records": recs, "checkpoints": cps})),
+                        None => bad(404, "not_found", "no log for that project on this gateway"),
+                    }
+                }
             },
             ("GET", ["projects", pid]) => match self.projects.as_ref().and_then(|pg| pg.get(pid)) {
                 None => bad(404, "not_found", "no such project on this gateway"),
@@ -2709,6 +2746,7 @@ impl St {
                                 self.engine.set_approvers(self.with_project_approvers(d.approvers));
                             }
                             self.admin_event(role, "project.release", &b.project, &format!("release {} ({} routes{})", b.seq, b.routes.len(), if b.active { "" } else { ", archived" }));
+                            self.project_audit(&b.project, role, "project.release", &format!("release {} routes={} approvers={} active={}", b.seq, b.routes.len(), b.approvers.len(), b.active), sb.bundle.as_bytes(), true);
                         }
                         jr(200, json!({"project": b.project, "seq": b.seq, "changed": changed}))
                     }
@@ -2740,6 +2778,9 @@ impl St {
                 match self.mgmt.inbox.deny(id, role, &note, now) {
                     Ok(p) => {
                         self.admin_event(role, "approval.deny", &p.agent, &format!("{id} {}", p.path));
+                        if let Some(pid) = &p.project {
+                            self.project_audit(pid, role, "approval.deny", &format!("{id} {} {} agent={} reason={note}", p.method, p.path, p.agent), b"", false);
+                        }
                         jr(200, serde_json::to_value(p).unwrap())
                     }
                     Err("not_found") => bad(404, "not_found", "no such approval"),
@@ -2921,6 +2962,10 @@ impl St {
             return bad(500, "persist_failed", e);
         }
         self.admin_event(role, "block.add", &format!("{kind}:{subject}"), &reason);
+        if kind.starts_with("project") {
+            let pid = subject.split(' ').next().unwrap_or("");
+            self.project_audit(pid, role, "block.add", &format!("{kind} {subject} reason={reason}"), b"", false);
+        }
         jr(201, json!({"block": blk, "scope": "this gateway"}))
     }
 
@@ -2949,6 +2994,9 @@ impl St {
         match self.mgmt.inbox.approve(id, ap, &approver, exp, now) {
             Ok(p) => {
                 self.admin_event(role, "approval.approve", &p.agent, &format!("{id} {} by {approver}", p.path));
+                if let Some(pid) = &p.project {
+                    self.project_audit(pid, &approver, "approval.approve", &format!("{id} {} {} agent={}", p.method, p.path, p.agent), b"", false);
+                }
                 jr(200, serde_json::to_value(p).unwrap())
             }
             Err(e) => bad(409, e, "the approval changed state"),

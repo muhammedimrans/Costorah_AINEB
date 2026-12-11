@@ -1371,6 +1371,34 @@ impl Svc {
                     Err(e) => Err(err(502, "gateway_unreachable", &e)),
                 }
             })(),
+            ("GET", ["v1", "projects", id, "audit"]) => (|| {
+                self.authz(req, id, Action::ExportAudit)?;
+                let with_records = q.get("records").is_some_and(|v| v == "1");
+                let mut per = serde_json::Map::new();
+                for (gw, tok) in &self.gateways {
+                    let v = match http(&gw.url, "GET", &format!("/v1/projects/{id}/audit"), tok, None) {
+                        Ok((200, v)) if v["project"].as_str() == Some(id) => {
+                            let recs: Vec<crate::audit::Record> = serde_json::from_value(v["records"].clone()).unwrap_or_default();
+                            let cps: Vec<crate::audit::SignedCheckpoint> = serde_json::from_value(v["checkpoints"].clone()).unwrap_or_default();
+                            let vk = v["pubkey"].as_str().and_then(rules::unhex32).and_then(|k| ed25519_dalek::VerifyingKey::from_bytes(&k).ok());
+                            let verified = match vk {
+                                Some(k) => crate::audit::verify_log(&k, &recs, &cps).map_err(|e| format!("{e:?}")),
+                                None => Err("no audit public key".into()),
+                            };
+                            let mut o = json!({"records": recs.len(), "checkpoints": cps.len(), "pubkey": v["pubkey"], "verified": verified.is_ok(), "error": verified.err()});
+                            if with_records {
+                                o["log"] = json!({"records": v["records"], "checkpoints": v["checkpoints"]});
+                            }
+                            o
+                        }
+                        Ok((404, _)) => json!({"records": 0, "note": "no log for this project on this gateway yet"}),
+                        Ok((c, _)) => json!({"error": format!("{c}")}),
+                        Err(e) => json!({"error": e}),
+                    };
+                    per.insert(gw.name.clone(), v);
+                }
+                Ok((200, json!({"project": id, "gateways": per})))
+            })(),
             ("GET", ["v1", "projects", id, "agents"]) => (|| {
                 let (_, _, p) = self.authz(req, id, Action::ViewProject)?;
                 let mut all = vec![];

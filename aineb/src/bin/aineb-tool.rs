@@ -12,7 +12,7 @@
 //!   approve-pending --admin http://HOST:PORT --admin-token-file F --id ID --sk F --approver NAME [--ttl N] [--deny REASON]
 //!                   fetch a held request from the gateway's approvals inbox, show it, sign it with the approver's key and
 //!                   submit it (or deny it). The gateway checks the signature; the admin token alone cannot approve.
-//!   load --sk F --tokens FILE --gw-id ID --url http://HOST:PORT/path --conns N --secs S [--method GET] [--body STR]
+//!   load --sk F --tokens FILE --gw-id ID --url http://HOST:PORT/path --conns N --secs S [--rate R] [--method GET] [--body STR]
 //!                   closed-loop load: N threads, each with its own pass (one line of FILE per thread, so per-agent rate
 //!                   limits apply per thread), a fresh signature and a new connection per request. Prints a JSON summary:
 //!                   requests/s, latency percentiles (ms), status codes, connection errors.
@@ -222,6 +222,8 @@ fn main() {
             let body = f.get("body").cloned().unwrap_or_default();
             let gw_id = g("gw-id");
             assert!(tokens.len() >= conns, "need one pass per connection ({} passes for {conns})", tokens.len());
+            // --rate R: at most R requests a second in all (each thread waits for its next slot); default: as fast as possible
+            let gap = f.get("rate").map(|r| std::time::Duration::from_secs_f64(conns as f64 / r.parse::<f64>().expect("--rate N")));
             let lat = Arc::new(Mutex::new(Vec::<u32>::new()));
             let codes = Arc::new(Mutex::new(HashMap::<u16, u64>::new()));
             let errs = Arc::new(Mutex::new(HashMap::<String, u64>::new()));
@@ -234,7 +236,14 @@ fn main() {
                 th.push(std::thread::spawn(move || {
                     let (mut l, mut c, mut e) = (Vec::new(), HashMap::<u16, u64>::new(), HashMap::<String, u64>::new());
                     let mut n = 0u64;
+                    let mut next = std::time::Instant::now();
                     while std::time::Instant::now() < end {
+                        if let Some(gap) = gap {
+                            let now = std::time::Instant::now();
+                            if next > now { std::thread::sleep(next - now); }
+                            next += gap;
+                            if std::time::Instant::now() >= end { break; }
+                        }
                         n += 1;
                         let t = format!("{tg}{}{i}-{n}", if tg.contains('?') { "&r=" } else { "?r=" });
                         let hdrs = aineb_token::client::sign_request(&tok, &sk, &m, &t, &gid, b.as_bytes(), now());

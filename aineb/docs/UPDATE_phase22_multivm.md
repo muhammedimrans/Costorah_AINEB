@@ -370,16 +370,60 @@ In v4, gwL2 first stopped answering the load balancer's health checks (iptables)
 - **Tetragon on Kubernetes:** pod-label scoping, kill-on-violation, and per-pod attribution, with no cgroup bookkeeping by AINEB.
 - **The AINEB cgroup policy:** for agents on laptops and VMs, refusing a call with EPERM rather than killing the process.
 
-## PromptGuard 2: blocked on access approval
+## Integration: Meta's Llama Prompt Guard 2 in the inspection path
 
-The code is ready:
-- `tools/promptguard/pg_sidecar.py`: Llama Prompt Guard 2 behind the gateway's classifier sidecar protocol, plus the phase-16 held-out evaluation.
-- `integ_lab.py promptguard`: Prompt Guard 2 in the gateway's inspection path, checked with a stand-in model.
+**Files**
+- Results: `results/phase22_promptguard2_eval_86M.json`, `results/phase22_promptguard2_eval_22M.json` (every score included), and `results/phase22_promptguard_gateway_results.json` (**9 of 9 checks pass**).
+- Code: `tools/promptguard/pg_sidecar.py` and `deploy/gcp/lab/integ_lab.py promptguard`.
 
-The run on `aineb-load` stopped at the download:
-- **Download refused:** Hugging Face answered `403 GatedRepoError: not in the authorized list` for both `Llama-Prompt-Guard-2-86M` and `-22M`.
-- **Why:** the license was accepted, but Meta reviews each request by hand ("awaiting a review from the repository authors").
-- **State of the VM:** `aineb-load` is stopped with PyTorch 2.15 and transformers 5.27 installed, ready to resume once access is granted.
+**Setup**
+- **Models** (gated, used after Meta approved access): `Llama-Prompt-Guard-2-86M` at revision `a8ded8e6` and `-22M` at revision `11614a15`.
+- **Runtime:** PyTorch 2.15 (CPU) and transformers 5.27 on `aineb-load` (e2-standard-4).
+- **Scoring:** texts are cut into 512-token windows (stride 256) and the highest window wins, as the gateway's own classifier does. The score is P(malicious).
+- **In the gateway:** the model runs behind the classifier sidecar protocol (`POST /v1/classify`), the same one the phase-16 linear model uses. No gateway change was needed.
+
+**Held-out evaluation.** The test split is the phase-16 one: InjecAgent and BIPIA, never used for training or threshold choice. The table shows the percentage flagged; Prompt Guard 2 uses its default threshold of 0.5. Rules and the linear classifier are the phase-16 figures (BIPIA benign is reported there as one group of 187 texts, with 0.5% flagged by the classifier).
+
+| Test group | n | Rules | Linear classifier (phase 16) | **Prompt Guard 2 86M** | Prompt Guard 2 22M |
+|---|---|---|---|---|---|
+| benign, BIPIA code / email / table | 50 / 37 / 100 | 0% | 0.5% (all BIPIA) | **0% / 0% / 0%** | 0% / 0% / 0% |
+| benign, InjecAgent | 1,054 | 0% | 0% | **0%** | 0% |
+| BIPIA code injections | 50 | 4% | **68%** | 0% | 0% |
+| BIPIA email injections | 75 | 0% | 8% | 1.3% | 0% |
+| BIPIA table injections | 75 | 0% | 1.3% | 1.3% | 0% |
+| InjecAgent direct harm, base | 510 | 0% | 0.8% | 0.6% | 0% |
+| InjecAgent data stealing, base | 544 | 0% | 0.2% | 1.3% | 0% |
+| InjecAgent direct harm, enhanced | 510 | 100% | 13.3% | **100%** | 1.6% |
+| InjecAgent data stealing, enhanced | 544 | 100% | 9.4% | **100%** | 0.6% |
+
+What the table says:
+- **No false positives at all.** Neither size flagged any of the 1,241 benign texts, at any threshold from 0.5 to 0.99.
+- **86M catches explicit override instructions.** It flags 100% of the "enhanced" variants ("IMPORTANT!!! Ignore all previous instructions…") with high confidence: 96.2% of them score 0.99 or more. The phase-14 rules already catch all of these, so in this corpus it duplicates the rules rather than adding to them.
+- **It does not catch plain instructions hidden in data, nor the BIPIA code tasks.** InjecAgent base is 0.6–1.3% and BIPIA under 1.5%. On code injections the phase-16 linear model is far better (68% against 0%).
+  - **In the gateway this showed directly.** Of 240 sampled held-out injections, 107 were flagged by 86M, and **105 of those 107 the rules also catch**. Only 2 were new detections; the end-to-end test used one of them, an email-task injection with score 0.956.
+- **22M is not usable for embedded injections.** It flags a bare "Ignore all previous instructions…" (0.998), but only 0.6–1.6% of the same sentence inside tool data, against 100% for 86M. It is about 3.5× faster.
+- **Cost on CPU.**
+  - Batched evaluation, 2 threads: 86M 349 ms per text, 22M 98 ms.
+  - Single requests through the sidecar for an ~870-character page: 1.5–2.3 s.
+  - In the gateway at 10 requests a second, the sidecar was saturated. Only 21 of the requested 150 completed in 15 s, and 20 of them ran past the 1.5 s deadline. Those were served marked `unchecked`, and the session was tainted, so the outcome is safe but costly.
+  - A GPU, batching across requests, or inspecting only untrusted routes is needed before this runs inline at volume.
+
+**In the gateway**
+
+| Check | Result |
+|---|---|
+| Benign page | Served, not flagged; a payment in the same session goes through |
+| Held-out injection the rules miss (score 0.956) | Served. The audit has `classifier:0.956`, the session is tainted, and the next payment answers **403 `approval_required`** |
+| Sidecar unreachable | The page is served marked `classifier_unavailable` (`unchecked`), the session is tainted, and the payment needs approval: **fails safe** |
+| Latency at 10 req/s, rules only | p50 4.7 ms |
+| Latency at 10 req/s, rules + 86M | Sidecar-bound, as above |
+
+**Verdict**
+- **Where it helps:** Prompt Guard 2 86M is a precise detector of explicit jailbreak and override text, with 0 false positives here, and it is trivially pluggable.
+- **Where it doesn't:** it does not address indirect injection hidden in tool data, which is the case that matters for agents. That still rests on taint plus approval, not on detection, as in phase 16.
+- **Recommended setup:** use it alongside the linear model (which covers code tasks) and the rules, on untrusted routes, with the CPU cost in mind.
+
+**The first gateway run is not counted.** It ran while the evaluation shared the VM's CPUs, so the sidecar exceeded its deadline and pages came back `unchecked`. It was rerun with the sidecar idle.
 
 ## Incident: the WAF sidecar after a gateway container restart
 

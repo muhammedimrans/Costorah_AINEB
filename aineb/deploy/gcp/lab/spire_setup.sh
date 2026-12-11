@@ -27,7 +27,8 @@ plugins {
   NodeAttestor "join_token" { plugin_data {} }
 }
 C
-cd $S && setsid nohup $B/spire-server run -config $S/server.conf > $S/server.log 2>&1 < /dev/null &
+# not "cd X && cmd &": a backgrounded && list is a subshell that keeps the caller's stdout (pipe, SSH channel) open
+cd $S; setsid nohup $B/spire-server run -config $S/server.conf > $S/server.log 2>&1 < /dev/null &
 for i in $(seq 1 30); do $B/spire-server healthcheck >/dev/null 2>&1 && break; sleep 1; done
 $B/spire-server healthcheck
 TOKEN=$($B/spire-server token generate -spiffeID spiffe://aineb.lab/node/laptop -ttl 600 | awk '{print $2}')
@@ -59,7 +60,7 @@ plugins {
   WorkloadAttestor "unix" { plugin_data {} }
 }
 C
-cd /opt/aineb-lab/spire-agent && setsid nohup /usr/local/bin/spire-agent run -config agent.conf -joinToken $TOKEN > agent.log 2>&1 < /dev/null &
+cd /opt/aineb-lab/spire-agent; setsid nohup /usr/local/bin/spire-agent run -config agent.conf -joinToken $TOKEN > agent.log 2>&1 < /dev/null &
 for i in \$(seq 1 30); do /usr/local/bin/spire-agent healthcheck -socketPath /run/spire/agent.sock >/dev/null 2>&1 && break; sleep 1; done
 /usr/local/bin/spire-agent healthcheck -socketPath /run/spire/agent.sock
 R

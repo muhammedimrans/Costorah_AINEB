@@ -45,7 +45,9 @@ def save():
 
 
 def sh(host, cmd, timeout=30, check_rc=False):
-    """Run cmd as root on host (local or over SSH). Returns (rc, stdout)."""
+    """Run cmd as root on host (local or over SSH). Returns (rc, stdout).
+    Background commands must redirect ALL of their output and must not be part of an && list: a background
+    subshell keeps the SSH channel open until it ends."""
     if host == SELF:
         a = ['bash', '-c', cmd]
     else:
@@ -127,7 +129,7 @@ def ra_start(i):
     name, ip, _ = RA[i]
     peers = ','.join(f'{j + 1}={RA[j][1]}:7100' for j in range(3) if j != i)
     keyarg = f'--frost-share {R}/share-{i + 1}.json' if mode['frost'] else f'--key {R}/ra.sk'
-    cmd = (f'pkill -KILL -x aineb-ra; sleep 0.2; cd {R} && setsid nohup {R}/aineb-ra {keyarg} --node-id {i + 1} --peers {peers} --rpc-listen {ip}:7100 '
+    cmd = (f'pkill -KILL -x aineb-ra; sleep 0.2; cd {R}; setsid nohup {R}/aineb-ra {keyarg} --node-id {i + 1} --peers {peers} --rpc-listen {ip}:7100 '
            f'--listen {ip}:7000 --admin-listen {ip}:7001 --admin-token-file {R}/ra_admin.txt --cluster-key-file {R}/cluster.key '
            f'--dir {R}/state >> {R}/ra.log 2>&1 < /dev/null & sleep 0.3; pgrep -x aineb-ra >/dev/null')
     return sh(ip, cmd)[0] == 0
@@ -192,7 +194,7 @@ gw_admin_tok = {}
 def gw_start(g):
     name, ip, _ = GWS[g]
     d = f'{R}/{name}'
-    cmd = f'pkill -KILL -f "[a]ineb-gateway {d}/gateway.json"; sleep 0.2; cd {d} && setsid nohup {R}/aineb-gateway {d}/gateway.json >> {d}/gw.log 2>&1 < /dev/null & sleep 0.5'
+    cmd = f'pkill -KILL -f "[a]ineb-gateway {d}/gateway.json"; sleep 0.2; cd {d}; setsid nohup {R}/aineb-gateway {d}/gateway.json >> {d}/gw.log 2>&1 < /dev/null & sleep 0.5'
     sh(ip, cmd)
 
 

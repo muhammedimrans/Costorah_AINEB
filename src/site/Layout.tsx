@@ -1,5 +1,5 @@
 import React from 'react';
-import { CONSOLE_URL, CONTACT_URL, REPO_URL } from './config';
+import { CONTACT_URL, REPO_URL } from './config';
 import { Link, PAGES } from './router';
 import { C, focus } from './ui';
 
@@ -12,11 +12,7 @@ export const Mark: React.FC = () => (
   </span>
 );
 
-/** Log in: on the home page, the sign-in card; elsewhere, the console's own sign-in page. */
-const loginHref = (path: string) => (path === '/' || !CONSOLE_URL ? '/#login' : `${CONSOLE_URL}/`);
-
 export const Layout: React.FC<{ path: string; children: React.ReactNode }> = ({ path, children }) => {
-  const login = loginHref(path);
   return (
     <div className="min-h-screen bg-[#ECEBE7] p-3.5 text-[16px] leading-normal text-[#141414] [font-family:'Plus_Jakarta_Sans_Variable',system-ui,sans-serif]">
       <a
@@ -44,15 +40,13 @@ export const Layout: React.FC<{ path: string; children: React.ReactNode }> = ({ 
             </Link>
           ))}
         </nav>
-        {login.startsWith('/') ? (
-          <Link to={login} className={`ml-auto rounded-full bg-[#F2F1EE] px-[18px] py-2.5 font-semibold md:ml-0 ${focus}`}>
-            Log in
-          </Link>
-        ) : (
-          <a href={login} className={`ml-auto rounded-full bg-[#F2F1EE] px-[18px] py-2.5 font-semibold md:ml-0 ${focus}`}>
-            Log in
-          </a>
-        )}
+        <Link
+          to="/login"
+          aria-current={path === '/login' ? 'page' : undefined}
+          className={`ml-auto rounded-full px-[18px] py-2.5 font-semibold md:ml-0 ${focus} ${path === '/login' ? 'bg-[#141414] text-white' : 'bg-[#F2F1EE]'}`}
+        >
+          Log in
+        </Link>
         <a href={CONTACT_URL} className={`hidden rounded-full bg-[#141414] px-[18px] py-2.5 font-semibold text-white sm:inline-block ${focus}`}>
           Book a demo
         </a>
@@ -74,7 +68,7 @@ export const Layout: React.FC<{ path: string; children: React.ReactNode }> = ({ 
         <FooterCol title="Product">
           <Link to="/how-it-works" className={`rounded ${focus}`}>How it works</Link>
           <Link to="/follow-a-request" className={`rounded ${focus}`}>Follow a request</Link>
-          <Link to="/#login" className={`rounded ${focus}`}>Log in</Link>
+          <Link to="/login" className={`rounded ${focus}`}>Log in</Link>
         </FooterCol>
         <FooterCol title="Use it">
           <Link to="/deploy" className={`rounded ${focus}`}>Deploy</Link>

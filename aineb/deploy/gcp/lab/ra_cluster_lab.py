@@ -544,6 +544,7 @@ if __name__ == '__main__':
         if os.path.exists(f):
             os.remove(f)
     svc_pub = run(T, 'keygen', 'svc.sk'); agent_pub = run(T, 'keygen', 'agent.sk'); ra_pub = run(T, 'keygen', 'ra.sk'); run(T, 'keygen', 'cluster.key')
+    subprocess.run(['rm', '-rf', 'shares'])  # aineb-tool never overwrites a secret file
     run(T, 'frost-split', '--key', 'ra.sk', '--out', 'shares', '--n', '3', '--t', '2')
     open('ra_admin.txt', 'w').write(ADMIN)
     up = ThreadingHTTPServer((SELF, 9080), H); threading.Thread(target=up.serve_forever, daemon=True).start()

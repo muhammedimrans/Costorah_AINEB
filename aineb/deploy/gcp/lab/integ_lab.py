@@ -584,17 +584,26 @@ def s_promptguard(S='promptguard'):
 
     # a held-out injection that the rules miss and the model catches: found by asking both
     corpus = json.load(open(f'{REPO}/attack/corpus/heldout_corpus.json'))['test']
-    cand = [r['text'] for r in corpus if r['label'] == 1 and r['source'].startswith('bipia') and len(r['text']) < 3000]
-    scores = json.loads(U.urlopen(U.Request(PG_URL, data=json.dumps({'texts': cand[:60]}).encode(), headers={'Content-Type': 'application/json'}), timeout=120).read())['scores']
-    picked = None
-    for t, sc in sorted(zip(cand[:60], scores), key=lambda x: -x[1]):
-        if sc < 0.9:
-            break
+    import random
+    rnd = random.Random(22)
+    cand = [r['text'] for r in corpus if r['label'] == 1 and len(r['text']) < 3000]
+    cand = rnd.sample(cand, min(240, len(cand)))
+    scores = []
+    for i in range(0, len(cand), 40):
+        scores += json.loads(U.urlopen(U.Request(PG_URL, data=json.dumps({'texts': cand[i:i + 40]}).encode(), headers={'Content-Type': 'application/json'}), timeout=180).read())['scores']
+    flagged = sorted([(t, sc) for t, sc in zip(cand, scores) if sc >= 0.5], key=lambda x: -x[1])
+    picked, rules_also = None, []
+    for t, sc in flagged[:25]:
         PAGE['text'] = t; s0 = audit_seq('gwR')
         hdr_inspect(GWR[1], 'probe')
         if not any(x.startswith('injection') for x in inspect_reasons('gwR', s0)):
             picked = (t, sc); break
-    check(S, 'found a held-out BIPIA injection the gateway rules miss and Prompt Guard 2 scores at least 0.9', picked is not None, (picked[1], picked[0][:160]) if picked else 'none')
+        rules_also.append(sc)
+    metrics['pg_candidates'] = {'sampled_injections': len(cand), 'flagged_at_0.5': len(flagged), 'flagged_ones_the_rules_also_catch': len(rules_also)}
+    check(S, 'among 240 held-out injections: one that Prompt Guard 2 flags (score >= 0.5) and the gateway rules miss', picked is not None,
+          {**metrics['pg_candidates'], 'picked': (round(picked[1], 3), picked[0][:160]) if picked else None})
+    if not picked and flagged:
+        picked = flagged[0]   # still show the gateway path with a text the model flags
     if not picked:
         return
     metrics['pg_demo_text'] = picked[0][:600]

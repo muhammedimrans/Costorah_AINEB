@@ -1,0 +1,37 @@
+07:22:28 environment {"vms": {"aineb-ra1": {"ip": "10.20.0.31", "zone": "us-central1-a", "machine": "e2-small"}, "aineb-ra2": {"ip": "10.20.0.32", "zone": "us-central1-b", "machine": "e2-small"}, "aineb-ra4": {"ip": "10.21.0.31", "zone": "asia-south1-a (Mumbai)", "machine": "e2-small"}}, "gateways": {"gwA": {"ip": "10.20.0.10", "zone": "us-central1-a"}, "gwM": {"ip": "10.21.0.11", "zone": "asia-south1-a (Mumbai)"}}, "driver": "aineb-gw (us-central1-a, e2-standard-2)", "stale_ms": 6100, "binaries": "release build, from the aineb image built on aineb-gw", "kernel": {"aineb-ra1": "6.1.0-57-cloud-amd64", "aineb-ra2": "6.1.0-57-cloud-amd64", "aineb-ra4": "6.1.0-57-cloud-amd64"}, "rtt_ms_from_driver": {"aineb-ra1": 0.548, "aineb-ra2": 1.056, "aineb-ra4": 278.575}, "rtt_ms_between_nodes": {"ra1-ra2": 1.013, "ra1-ra3": 268.606, "ra2-ra3": 271.658}}
+07:25:13 rtt us->mumbai 278.676
+07:25:13 ---- setup
+07:25:21 cluster after 1.1 s: [('leader', 1, True), ('follower', 1, False), ('follower', 1, False)]
+07:25:21 ok   [setup] 3 authority nodes in 3 zones elect one ready leader   [leader node 1]
+07:25:27 ok   [setup] both gateways (zones a and b), each pointed at all 3 nodes, become healthy   [[200, 200]]
+07:25:28 ok   [setup] an agent is served by both gateways
+07:25:28 ---- wan_propagation
+07:25:45 ok   [wan_propagation] 15 revocations acknowledged by a majority across zones and enforced on BOTH gateways   [ack p50 10.6 ms p95 13.7; enforced after ack p50 gwA 5.7 / gwM 546.7 ms, max 561 ms]
+07:25:46 ok   [wan_propagation] bystander agents are still served on both gateways
+07:25:46 ok   [wan_propagation] the Mumbai gateway enforces within one WAN round trip of the acknowledgement (measured from us-central1: includes a request round trip)   [{'revoke_ack_ms': {'n': 15, 'p50': 10.6, 'p95': 13.7, 'max': 13.9, 'min': 10.1}, 'ack_to_enforced_ms_gwA': {'n': 15, 'p50': 5.7, 'p95': 9.1, 'max': 10.7, 'min': 3.8}, 'ack_to_enforced_ms_gwM': {'n': 15, 'p50': 546.7, 'p95': 550.7, 'max': 561.3, 'min': 531.0}}]
+07:25:46 ---- us_node_down
+07:26:06 ok   [us_node_down] one us-central1 node down: every revocation now needs the Mumbai node to commit, and still commits and is enforced on both gateways   [ack p50 10.8 ms with the US majority -> 549.0 ms (p95 566.3) across the WAN]
+07:26:06 ok   [us_node_down] gateways stayed healthy
+07:26:08 ok   [us_node_down] the US node restarts and catches up
+07:26:08 ---- leader_in_mumbai
+07:26:18 ok   [leader_in_mumbai] leadership moved to the Mumbai node (by killing US leaders)   [leader node 3 after 2 attempt(s)]
+07:26:36 ok   [leader_in_mumbai] with the leader in Mumbai, US clients still get revocations acknowledged and enforced on both gateways   [ack p50 1081.4 ms p95 1108.5 ms; enforced A 6 / M 546 ms after ack]
+07:26:36 ok   [leader_in_mumbai] heartbeats signed in Mumbai keep the us-central1 gateway healthy
+07:26:47 ---- region_partition
+07:26:48 ok   [region_partition] precondition: the leader is in us-central1   [leader node 1]
+07:26:50 ok   [region_partition] before: the victim is served in Mumbai
+07:27:03 FAIL [region_partition] Mumbai cut off from the us-central1 majority: the Mumbai gateway fences (its local node is a minority and signs nothing)   [13717 ms]
+07:27:07 ok   [region_partition] the us-central1 majority keeps acknowledging; the US gateway enforces at once   [ack p50 13.8 ms]
+07:27:16 ok   [region_partition] healed: the Mumbai gateway reopens and enforces what it missed before serving   [9728 ms]
+07:27:17 ok   [region_partition] the Mumbai node catches up
+07:27:17 ---- heartbeats_delayed
+07:27:43 ok   [heartbeats_delayed] authority traffic to the Mumbai gateway delayed 1000 ms (stale_ms 6100): stays open   [Mumbai health 200; revocation enforced in Mumbai 1651 ms after ack]
+07:28:02 ok   [heartbeats_delayed] authority traffic to the Mumbai gateway delayed 7600 ms (stale_ms 6100): fences (fail closed)   [Mumbai health 503]
+07:28:11 ---- rolling_restart
+07:28:20 ok   [rolling_restart] node 2 (us-central1-b) restarted and caught up; a revocation right after is acknowledged
+07:28:31 ok   [rolling_restart] node 3 (asia-south1-a (Mumbai)) restarted and caught up; a revocation right after is acknowledged
+07:28:36 ok   [rolling_restart] node 1 (us-central1-a) restarted and caught up; a revocation right after is acknowledged
+07:28:41 ok   [rolling_restart] continuous traffic on both gateways during the whole roll: no request refused   [40 requests, refused []]
+07:28:42 ok   [rolling_restart] every revocation made during the roll is enforced on both gateways   [3 revocations]
+07:28:42 ok   [rolling_restart] acknowledgement latency before -> after   [p50 13.5 -> 12.2 ms]
+07:28:59 26 checks, 1 failed; results in /opt/aineb-lab/results/phase22_multivm_wan_results.json

@@ -215,7 +215,11 @@ pub fn scan(cfg: &HostdCfg, watch_ips: &std::collections::HashMap<IpAddr, (Strin
 pub struct HostAgent {
     cfg: HostdCfg,
     host: String,
-    watch_ips: std::collections::HashMap<IpAddr, (String, String)>,
+    /// resolved at every scan (phase 22 on GCP: resolved only at startup, the list went stale; a connection to
+    /// api.anthropic.com from an unconfined agent was then not reported as a bypass). Addresses seen earlier are
+    /// kept, so a host that rotates through several addresses stays covered.
+    watch_ips: Mutex<std::collections::HashMap<IpAddr, (String, String)>>,
+    watch_list: (Vec<Watch>, Vec<(String, IpAddr)>),
     last: Mutex<Option<Value>>,
     events: Mutex<(VecDeque<Value>, u64)>,
     scanning: Mutex<()>,
@@ -270,7 +274,8 @@ impl HostAgent {
         let ag = Arc::new(HostAgent {
             cfg,
             host,
-            watch_ips,
+            watch_ips: Mutex::new(watch_ips),
+            watch_list: (wl, extra),
             last: Mutex::new(None),
             events: Mutex::new((VecDeque::new(), 0)),
             scanning: Mutex::new(()),
@@ -319,7 +324,15 @@ impl HostAgent {
     /// Scan, then publish what changed since the previous scan.
     pub fn scan_now(&self) -> Value {
         let _one = self.scanning.lock().unwrap();
-        let r = scan(&self.cfg, &self.watch_ips, &self.host);
+        let fresh = resolve_watch(&self.watch_list.0, &self.watch_list.1, self.cfg.dns);
+        let w = {
+            let mut m = self.watch_ips.lock().unwrap();
+            for (ip, v) in fresh {
+                m.entry(ip).or_insert(v);
+            }
+            m.clone()
+        };
+        let r = scan(&self.cfg, &w, &self.host);
         let key = |a: &Value| (a["pid"].as_u64().unwrap_or(0), a["start"].as_u64().unwrap_or(0));
         let prev: BTreeMap<(u64, u64), Value> = self.last.lock().unwrap().as_ref().and_then(|v| v["agents"].as_array().cloned()).unwrap_or_default().into_iter().map(|a| (key(&a), a)).collect();
         let first = self.scans.fetch_add(1, SeqCst) == 0;
@@ -406,7 +419,7 @@ impl HostAgent {
                 let last = self.last.lock().unwrap();
                 (
                     200,
-                    json!({"host": self.host, "scanned_at": last.as_ref().map(|l| l["scanned_at"].clone()), "counts": last.as_ref().map(|l| l["counts"].clone()), "interval_secs": self.cfg.interval_secs, "allow_stop": self.cfg.allow_stop, "gateways": self.cfg.gateways, "watched_ips": self.watch_ips.len()}),
+                    json!({"host": self.host, "scanned_at": last.as_ref().map(|l| l["scanned_at"].clone()), "counts": last.as_ref().map(|l| l["counts"].clone()), "interval_secs": self.cfg.interval_secs, "allow_stop": self.cfg.allow_stop, "gateways": self.cfg.gateways, "watched_ips": self.watch_ips.lock().unwrap().len()}),
                 )
             }
             ("GET", ["host"]) => {

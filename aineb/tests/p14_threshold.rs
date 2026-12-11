@@ -66,7 +66,7 @@ impl Cl {
             cluster_key: CKEY,
             dir: Some(self.dirs[i].clone()),
             election_ms: (250, 500),
-            heartbeat_ms: 50,
+            heartbeat_ms: 50, peer_rtt_ms: 0,
         }
     }
     fn start(&mut self, i: usize) {

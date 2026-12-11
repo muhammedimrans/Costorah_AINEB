@@ -1,0 +1,4 @@
+f4d5d86 phase 22: tests 3 (WAN, 26/26), 4 (capacity behind a GCP load balancer), 6 (PQ TLS interop with OpenSSL 3.5, 18/18), the rolling upgrade (11/11) and the code changes they drove
+== test 1 (final)
+07:56:14 56 checks, 0 failed; results in /opt/aineb-lab/results/phase22_multivm_ra_results_fixed.json
+== evidence

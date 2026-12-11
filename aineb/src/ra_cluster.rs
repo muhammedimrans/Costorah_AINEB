@@ -84,6 +84,18 @@ pub struct ClusterCfg {
     pub dir: Option<String>,
     pub election_ms: (u64, u64),
     pub heartbeat_ms: u64,
+    /// The worst round-trip time expected between two nodes, in ms (0 = one site, about 1 ms). Node-to-node
+    /// connect/IO timeouts and the replication and vote rounds stretch to fit it. Phase 22 on GCP: with the fixed
+    /// LAN timings (connect 120 ms) a node 270 ms away (us-central1 <-> Mumbai) could never be reached, so it was
+    /// dead weight, and losing one local node left no quorum.
+    pub peer_rtt_ms: u64,
+}
+
+impl ClusterCfg {
+    fn connect_ms(&self) -> u64 { 120u64.max(2 * self.peer_rtt_ms + 30) }
+    fn io_ms(&self) -> u64 { 250u64.max(3 * self.peer_rtt_ms) }
+    fn round_ms(&self) -> u64 { 400u64.max(4 * self.peer_rtt_ms) }
+    fn vote_round_ms(&self) -> u64 { 300u64.max(4 * self.peer_rtt_ms) }
 }
 
 /// One node's FROST share of the revocation key plus the group's public key package.
@@ -444,6 +456,12 @@ impl RaNode {
                 break (index, term);
             }
         };
+        // replicate now instead of at the next heartbeat tick (phase 22: the tick, not the network, set the
+        // acknowledgement latency: about 140 ms with a 1 ms round trip)
+        {
+            let me = inn.clone();
+            thread::spawn(move || me.replicate_round());
+        }
         let end = Instant::now() + timeout;
         loop {
             thread::sleep(Duration::from_millis(3));
@@ -504,8 +522,8 @@ impl Inner {
 
     // ---------------------------------------------------------------- inbound node-to-node RPC
     fn serve_rpc(&self, mut s: TcpStream) {
-        let _ = s.set_read_timeout(Some(Duration::from_millis(400)));
-        let _ = s.set_write_timeout(Some(Duration::from_millis(400)));
+        let _ = s.set_read_timeout(Some(Duration::from_millis(self.cfg.round_ms())));
+        let _ = s.set_write_timeout(Some(Duration::from_millis(self.cfg.round_ms())));
         let Ok(w) = read_frame::<Wire>(&mut s) else { return };
         if self.crashed.load(SeqCst) || !mac_ok(&self.cfg.cluster_key, &w.body, &w.mac) {
             return; // forged or corrupted: no answer at all
@@ -754,9 +772,9 @@ impl Inner {
             return None;
         }
         let sa: SocketAddr = addr.parse().ok()?;
-        let mut s = TcpStream::connect_timeout(&sa, Duration::from_millis(120)).ok()?;
-        s.set_read_timeout(Some(Duration::from_millis(250))).ok()?;
-        s.set_write_timeout(Some(Duration::from_millis(250))).ok()?;
+        let mut s = TcpStream::connect_timeout(&sa, Duration::from_millis(self.cfg.connect_ms())).ok()?;
+        s.set_read_timeout(Some(Duration::from_millis(self.cfg.io_ms()))).ok()?;
+        s.set_write_timeout(Some(Duration::from_millis(self.cfg.io_ms()))).ok()?;
         s.set_nodelay(true).ok()?;
         let body = postcard::to_allocvec(rpc).ok()?;
         write_frame(&mut s, &Wire { mac: mac(&self.cfg.cluster_key, &body), body }).ok()?;
@@ -822,7 +840,7 @@ impl Inner {
         }
         drop(tx);
         let mut votes = 1usize;
-        let end = Instant::now() + Duration::from_millis(300);
+        let end = Instant::now() + Duration::from_millis(self.cfg.vote_round_ms());
         while votes < self.quorum {
             let left = end.saturating_duration_since(Instant::now());
             match rx.recv_timeout(left) {
@@ -879,6 +897,18 @@ impl Inner {
         }
     }
 
+    /// commit: the highest index stored on a majority AND written in the current term (leader only)
+    fn advance_commit(&self, st: &mut State) {
+        let mut new_commit = st.commit;
+        for idx in (st.commit + 1)..=(st.log.len() as u64) {
+            let stored = 1 + self.cfg.peers.iter().filter(|(p, _)| *st.match_index.get(p).unwrap_or(&0) >= idx).count();
+            if stored >= self.quorum && st.log[idx as usize - 1].term == st.term {
+                new_commit = idx;
+            }
+        }
+        st.commit = new_commit;
+    }
+
     fn replicate_round(self: Arc<Self>) {
         let (term, plans) = {
             let st = self.st.lock().unwrap();
@@ -907,7 +937,7 @@ impl Inner {
         }
         drop(tx);
         let mut contacts = 1usize; // ourselves
-        let end = Instant::now() + Duration::from_millis(400);
+        let end = Instant::now() + Duration::from_millis(self.cfg.round_ms());
         let mut seen = 0;
         while seen < n {
             let left = end.saturating_duration_since(Instant::now());
@@ -928,6 +958,8 @@ impl Inner {
                 *m = (*m).max(match_index);
                 let m = *m;
                 st.next_index.insert(pid, m + 1);
+                // commit as soon as a majority has the entry: do not wait for the slowest (e.g. remote) follower
+                self.advance_commit(&mut st);
             } else {
                 let back = next.saturating_sub(1).min(match_index + 1).max(1);
                 st.next_index.insert(pid, back);
@@ -940,15 +972,7 @@ impl Inner {
         if contacts >= self.quorum {
             st.last_quorum = Instant::now();
         }
-        // commit: highest index stored on a majority AND written in the current term
-        let mut new_commit = st.commit;
-        for idx in (st.commit + 1)..=(st.log.len() as u64) {
-            let stored = 1 + self.cfg.peers.iter().filter(|(p, _)| *st.match_index.get(p).unwrap_or(&0) >= idx).count();
-            if stored >= self.quorum && st.log[idx as usize - 1].term == st.term {
-                new_commit = idx;
-            }
-        }
-        st.commit = new_commit;
+        self.advance_commit(&mut st);
         // check-quorum: a leader that cannot reach a majority stops being one (and stops vouching for liveness)
         if st.last_quorum.elapsed() > Duration::from_millis(self.cfg.election_ms.1) {
             let t = st.term;
@@ -961,6 +985,7 @@ impl Inner {
     // ---------------------------------------------------------------- gateways
     fn serve_gw(&self, mut s: TcpStream) {
         let _ = s.set_nodelay(true);
+        crate::revocation::keepalive(&s);
         let Ok(Msg::Hello { id, last_epoch }) = read_frame::<Msg>(&mut s) else { return };
         let Ok(w) = s.try_clone() else { return };
         let serial = self.gw_serial.fetch_add(1, SeqCst);

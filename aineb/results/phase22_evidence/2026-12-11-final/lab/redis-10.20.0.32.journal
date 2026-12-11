@@ -1,0 +1,218 @@
+Dec 11 06:03:46 aineb-ra2 systemd[1]: Starting redis-server.service - Advanced key-value store...
+Dec 11 06:03:46 aineb-ra2 redis-server[385]: 385:C 11 Dec 2026 06:03:46.854 * Supervised by systemd. Please make sure you set appropriate values for TimeoutStartSec and TimeoutStopSec in your service unit.
+Dec 11 06:03:46 aineb-ra2 redis-server[385]: 385:C 11 Dec 2026 06:03:46.854 # oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo
+Dec 11 06:03:46 aineb-ra2 redis-server[385]: 385:C 11 Dec 2026 06:03:46.854 # Redis version=7.0.15, bits=64, commit=00000000, modified=0, pid=385, just started
+Dec 11 06:03:46 aineb-ra2 redis-server[385]: 385:C 11 Dec 2026 06:03:46.854 # Configuration loaded
+Dec 11 06:03:46 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:46.855 * monotonic clock: POSIX clock_gettime
+Dec 11 06:03:46 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:46.858 * Running mode=standalone, port=6379.
+Dec 11 06:03:46 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:46.859 # Server initialized
+Dec 11 06:03:46 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:46.859 # WARNING Memory overcommit must be enabled! Without it, a background save or replication may fail under low memory condition. Being disabled, it can can also cause failures without low memory condition, see https://github.com/jemalloc/jemalloc/issues/1328. To fix this issue add 'vm.overcommit_memory = 1' to /etc/sysctl.conf and then reboot or run the command 'sysctl vm.overcommit_memory=1' for this to take effect.
+Dec 11 06:03:46 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:46.864 * Loading RDB produced by version 7.0.15
+Dec 11 06:03:46 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:46.864 * RDB age 5505 seconds
+Dec 11 06:03:46 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:46.864 * RDB memory usage when created 0.96 Mb
+Dec 11 06:03:46 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:46.864 * Done loading RDB, keys loaded: 2, keys expired: 0.
+Dec 11 06:03:46 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:46.864 * DB loaded from disk: 0.002 seconds
+Dec 11 06:03:46 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:46.864 * Before turning into a replica, using my own master parameters to synthesize a cached master: I may be able to synchronize with the new master with just a partial transfer.
+Dec 11 06:03:46 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:46.864 * Ready to accept connections
+Dec 11 06:03:46 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:46.864 * Connecting to MASTER 10.20.0.33:6379
+Dec 11 06:03:46 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:46.865 * MASTER <-> REPLICA sync started
+Dec 11 06:03:50 aineb-ra2 systemd[1]: Started redis-server.service - Advanced key-value store.
+Dec 11 06:03:54 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:54.153 * Non blocking connect for SYNC fired the event.
+Dec 11 06:03:54 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:54.154 * Master replied to PING, replication can continue...
+Dec 11 06:03:54 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:54.158 * Trying a partial resynchronization (request 283d3069987d1ddb9938efb1471df9a2c36f4ece:1).
+Dec 11 06:03:59 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:59.762 * Full resync from master: 3c6f08a37c67aec7e29597153c6a779d0261690a:0
+Dec 11 06:03:59 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:59.764 * MASTER <-> REPLICA sync: receiving streamed RDB from master with EOF to disk
+Dec 11 06:03:59 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:59.764 * Discarding previously cached master state.
+Dec 11 06:03:59 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:59.764 * MASTER <-> REPLICA sync: Flushing old data
+Dec 11 06:03:59 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:59.764 * MASTER <-> REPLICA sync: Loading DB in memory
+Dec 11 06:03:59 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:59.770 * Loading RDB produced by version 7.0.15
+Dec 11 06:03:59 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:59.770 * RDB age 0 seconds
+Dec 11 06:03:59 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:59.770 * RDB memory usage when created 0.91 Mb
+Dec 11 06:03:59 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:59.770 * Done loading RDB, keys loaded: 0, keys expired: 0.
+Dec 11 06:03:59 aineb-ra2 redis-server[385]: 385:S 11 Dec 2026 06:03:59.770 * MASTER <-> REPLICA sync: Finished with success
+-- Boot dd7d7075ab5b473abc01dfce2b169eda --
+Dec 11 06:32:36 aineb-ra2 systemd[1]: Starting redis-server.service - Advanced key-value store...
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:C 11 Dec 2026 06:32:36.679 * Supervised by systemd. Please make sure you set appropriate values for TimeoutStartSec and TimeoutStopSec in your service unit.
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:C 11 Dec 2026 06:32:36.679 # oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:C 11 Dec 2026 06:32:36.679 # Redis version=7.0.15, bits=64, commit=00000000, modified=0, pid=380, just started
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:C 11 Dec 2026 06:32:36.679 # Configuration loaded
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:32:36.680 * monotonic clock: POSIX clock_gettime
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:32:36.687 * Running mode=standalone, port=6379.
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:32:36.687 # Server initialized
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:32:36.687 # WARNING Memory overcommit must be enabled! Without it, a background save or replication may fail under low memory condition. Being disabled, it can can also cause failures without low memory condition, see https://github.com/jemalloc/jemalloc/issues/1328. To fix this issue add 'vm.overcommit_memory = 1' to /etc/sysctl.conf and then reboot or run the command 'sysctl vm.overcommit_memory=1' for this to take effect.
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:32:36.696 * Loading RDB produced by version 7.0.15
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:32:36.696 * RDB age 1717 seconds
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:32:36.696 * RDB memory usage when created 0.91 Mb
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:32:36.696 * Done loading RDB, keys loaded: 0, keys expired: 0.
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:32:36.696 * DB loaded from disk: 0.005 seconds
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:32:36.696 * Before turning into a replica, using my own master parameters to synthesize a cached master: I may be able to synchronize with the new master with just a partial transfer.
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:32:36.696 * Ready to accept connections
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:32:36.697 * Connecting to MASTER 10.20.0.33:6379
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:32:36.698 * MASTER <-> REPLICA sync started
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:32:36.700 * Non blocking connect for SYNC fired the event.
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:32:36.702 * Master replied to PING, replication can continue...
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:32:36.704 * Trying a partial resynchronization (request 3c6f08a37c67aec7e29597153c6a779d0261690a:1).
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:32:36.706 * Successful partial resynchronization with master.
+Dec 11 06:32:36 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:32:36.706 * MASTER <-> REPLICA sync: Master accepted a Partial Resynchronization.
+Dec 11 06:32:36 aineb-ra2 systemd[1]: Started redis-server.service - Advanced key-value store.
+Dec 11 06:46:30 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:46:30.934 # Connection with master lost.
+Dec 11 06:46:30 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:46:30.934 * Caching the disconnected master state.
+Dec 11 06:46:30 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:46:30.934 * Reconnecting to MASTER 10.20.0.33:6379
+Dec 11 06:46:30 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:46:30.934 * MASTER <-> REPLICA sync started
+Dec 11 06:46:30 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:46:30.935 * Non blocking connect for SYNC fired the event.
+Dec 11 06:46:30 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:46:30.937 * Master replied to PING, replication can continue...
+Dec 11 06:46:30 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:46:30.940 * Trying a partial resynchronization (request 3c6f08a37c67aec7e29597153c6a779d0261690a:3529).
+Dec 11 06:46:35 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:46:35.959 * Full resync from master: 36306c8a88c09100bf9a81f3a3e6e4db0166fc8f:14
+Dec 11 06:46:35 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:46:35.961 * MASTER <-> REPLICA sync: receiving streamed RDB from master with EOF to disk
+Dec 11 06:46:35 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:46:35.961 * Discarding previously cached master state.
+Dec 11 06:46:35 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:46:35.961 * MASTER <-> REPLICA sync: Flushing old data
+Dec 11 06:46:35 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:46:35.961 * MASTER <-> REPLICA sync: Loading DB in memory
+Dec 11 06:46:35 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:46:35.967 * Loading RDB produced by version 7.0.15
+Dec 11 06:46:35 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:46:35.967 * RDB age 0 seconds
+Dec 11 06:46:35 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:46:35.967 * RDB memory usage when created 0.93 Mb
+Dec 11 06:46:35 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:46:35.967 * Done loading RDB, keys loaded: 0, keys expired: 0.
+Dec 11 06:46:35 aineb-ra2 redis-server[380]: 380:S 11 Dec 2026 06:46:35.967 * MASTER <-> REPLICA sync: Finished with success
+-- Boot 9f204cb0b5d4489cb157912154c07ade --
+Dec 11 06:50:37 aineb-ra2 systemd[1]: Starting redis-server.service - Advanced key-value store...
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:C 11 Dec 2026 06:50:37.925 * Supervised by systemd. Please make sure you set appropriate values for TimeoutStartSec and TimeoutStopSec in your service unit.
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:C 11 Dec 2026 06:50:37.925 # oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:C 11 Dec 2026 06:50:37.925 # Redis version=7.0.15, bits=64, commit=00000000, modified=0, pid=384, just started
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:C 11 Dec 2026 06:50:37.925 # Configuration loaded
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 06:50:37.926 * monotonic clock: POSIX clock_gettime
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 06:50:37.932 * Running mode=standalone, port=6379.
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 06:50:37.932 # Server initialized
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 06:50:37.933 # WARNING Memory overcommit must be enabled! Without it, a background save or replication may fail under low memory condition. Being disabled, it can can also cause failures without low memory condition, see https://github.com/jemalloc/jemalloc/issues/1328. To fix this issue add 'vm.overcommit_memory = 1' to /etc/sysctl.conf and then reboot or run the command 'sysctl vm.overcommit_memory=1' for this to take effect.
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 06:50:37.938 * Loading RDB produced by version 7.0.15
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 06:50:37.938 * RDB age 242 seconds
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 06:50:37.938 * RDB memory usage when created 0.93 Mb
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 06:50:37.938 * Done loading RDB, keys loaded: 0, keys expired: 0.
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 06:50:37.938 * DB loaded from disk: 0.002 seconds
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 06:50:37.938 * Before turning into a replica, using my own master parameters to synthesize a cached master: I may be able to synchronize with the new master with just a partial transfer.
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 06:50:37.938 * Ready to accept connections
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 06:50:37.938 * Connecting to MASTER 10.20.0.33:6379
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 06:50:37.939 * MASTER <-> REPLICA sync started
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 06:50:37.943 * Non blocking connect for SYNC fired the event.
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 06:50:37.945 * Master replied to PING, replication can continue...
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 06:50:37.947 * Trying a partial resynchronization (request 36306c8a88c09100bf9a81f3a3e6e4db0166fc8f:15).
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 06:50:37.948 * Successful partial resynchronization with master.
+Dec 11 06:50:37 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 06:50:37.948 * MASTER <-> REPLICA sync: Master accepted a Partial Resynchronization.
+Dec 11 06:50:38 aineb-ra2 systemd[1]: Started redis-server.service - Advanced key-value store.
+Dec 11 07:05:30 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 07:05:30.715 # Connection with master lost.
+Dec 11 07:05:30 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 07:05:30.715 * Caching the disconnected master state.
+Dec 11 07:05:30 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 07:05:30.715 * Reconnecting to MASTER 10.20.0.33:6379
+Dec 11 07:05:30 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 07:05:30.715 * MASTER <-> REPLICA sync started
+Dec 11 07:05:30 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 07:05:30.716 # Error condition on socket for SYNC: Connection refused
+Dec 11 07:05:31 aineb-ra2 redis-server[384]: 384:signal-handler (1796972731) Received SIGTERM scheduling shutdown...
+Dec 11 07:05:31 aineb-ra2 systemd[1]: Stopping redis-server.service - Advanced key-value store...
+Dec 11 07:05:31 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 07:05:31.201 # User requested shutdown...
+Dec 11 07:05:31 aineb-ra2 redis-server[384]: 384:S 11 Dec 2026 07:05:31.201 # Redis is now ready to exit, bye bye...
+Dec 11 07:05:31 aineb-ra2 systemd[1]: redis-server.service: Deactivated successfully.
+Dec 11 07:05:31 aineb-ra2 systemd[1]: Stopped redis-server.service - Advanced key-value store.
+Dec 11 07:05:31 aineb-ra2 systemd[1]: redis-server.service: Consumed 1.949s CPU time.
+Dec 11 07:05:31 aineb-ra2 systemd[1]: Starting redis-server.service - Advanced key-value store...
+Dec 11 07:05:31 aineb-ra2 redis-server[12224]: 12224:C 11 Dec 2026 07:05:31.274 * Supervised by systemd. Please make sure you set appropriate values for TimeoutStartSec and TimeoutStopSec in your service unit.
+Dec 11 07:05:31 aineb-ra2 redis-server[12224]: 12224:C 11 Dec 2026 07:05:31.274 # oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo
+Dec 11 07:05:31 aineb-ra2 redis-server[12224]: 12224:C 11 Dec 2026 07:05:31.274 # Redis version=7.0.15, bits=64, commit=00000000, modified=0, pid=12224, just started
+Dec 11 07:05:31 aineb-ra2 redis-server[12224]: 12224:C 11 Dec 2026 07:05:31.274 # Configuration loaded
+Dec 11 07:05:31 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:31.274 * monotonic clock: POSIX clock_gettime
+Dec 11 07:05:31 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:31.275 * Running mode=standalone, port=6379.
+Dec 11 07:05:31 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:31.275 # Server initialized
+Dec 11 07:05:31 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:31.275 * Loading RDB produced by version 7.0.15
+Dec 11 07:05:31 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:31.275 * RDB age 1136 seconds
+Dec 11 07:05:31 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:31.275 * RDB memory usage when created 0.93 Mb
+Dec 11 07:05:31 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:31.275 * Done loading RDB, keys loaded: 0, keys expired: 0.
+Dec 11 07:05:31 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:31.275 * DB loaded from disk: 0.000 seconds
+Dec 11 07:05:31 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:31.275 * Before turning into a replica, using my own master parameters to synthesize a cached master: I may be able to synchronize with the new master with just a partial transfer.
+Dec 11 07:05:31 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:31.275 * Ready to accept connections
+Dec 11 07:05:31 aineb-ra2 systemd[1]: Started redis-server.service - Advanced key-value store.
+Dec 11 07:05:31 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:31.276 * Connecting to MASTER 10.20.0.33:6379
+Dec 11 07:05:31 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:31.276 * MASTER <-> REPLICA sync started
+Dec 11 07:05:31 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:31.277 * Non blocking connect for SYNC fired the event.
+Dec 11 07:05:31 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:31.279 * Master replied to PING, replication can continue...
+Dec 11 07:05:31 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:31.281 * Trying a partial resynchronization (request 36306c8a88c09100bf9a81f3a3e6e4db0166fc8f:15).
+Dec 11 07:05:36 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:36.824 * Full resync from master: 429ebe83e289567df589635cb6fa8e6705952f16:0
+Dec 11 07:05:36 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:36.826 * MASTER <-> REPLICA sync: receiving streamed RDB from master with EOF to disk
+Dec 11 07:05:36 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:36.826 * Discarding previously cached master state.
+Dec 11 07:05:36 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:36.826 * MASTER <-> REPLICA sync: Flushing old data
+Dec 11 07:05:36 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:36.826 * MASTER <-> REPLICA sync: Loading DB in memory
+Dec 11 07:05:36 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:36.831 * Loading RDB produced by version 7.0.15
+Dec 11 07:05:36 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:36.831 * RDB age 0 seconds
+Dec 11 07:05:36 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:36.831 * RDB memory usage when created 0.91 Mb
+Dec 11 07:05:36 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:36.831 * Done loading RDB, keys loaded: 0, keys expired: 0.
+Dec 11 07:05:36 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:05:36.831 * MASTER <-> REPLICA sync: Finished with success
+Dec 11 07:33:35 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:33:35.226 # Connection with master lost.
+Dec 11 07:33:35 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:33:35.226 * Caching the disconnected master state.
+Dec 11 07:33:35 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:33:35.226 * Reconnecting to MASTER 10.20.0.33:6379
+Dec 11 07:33:35 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:33:35.226 * MASTER <-> REPLICA sync started
+Dec 11 07:33:35 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:33:35.227 # Error condition on socket for SYNC: Connection refused
+Dec 11 07:33:35 aineb-ra2 redis-server[12224]: 12224:signal-handler (1796974415) Received SIGTERM scheduling shutdown...
+Dec 11 07:33:35 aineb-ra2 systemd[1]: Stopping redis-server.service - Advanced key-value store...
+Dec 11 07:33:35 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:33:35.797 # User requested shutdown...
+Dec 11 07:33:35 aineb-ra2 redis-server[12224]: 12224:S 11 Dec 2026 07:33:35.797 # Redis is now ready to exit, bye bye...
+Dec 11 07:33:35 aineb-ra2 systemd[1]: redis-server.service: Deactivated successfully.
+Dec 11 07:33:35 aineb-ra2 systemd[1]: Stopped redis-server.service - Advanced key-value store.
+Dec 11 07:33:35 aineb-ra2 systemd[1]: redis-server.service: Consumed 8.437s CPU time.
+Dec 11 07:33:35 aineb-ra2 systemd[1]: Starting redis-server.service - Advanced key-value store...
+Dec 11 07:33:35 aineb-ra2 redis-server[29632]: 29632:C 11 Dec 2026 07:33:35.873 * Supervised by systemd. Please make sure you set appropriate values for TimeoutStartSec and TimeoutStopSec in your service unit.
+Dec 11 07:33:35 aineb-ra2 redis-server[29632]: 29632:C 11 Dec 2026 07:33:35.873 # oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo
+Dec 11 07:33:35 aineb-ra2 redis-server[29632]: 29632:C 11 Dec 2026 07:33:35.873 # Redis version=7.0.15, bits=64, commit=00000000, modified=0, pid=29632, just started
+Dec 11 07:33:35 aineb-ra2 redis-server[29632]: 29632:C 11 Dec 2026 07:33:35.873 # Configuration loaded
+Dec 11 07:33:35 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:35.874 * monotonic clock: POSIX clock_gettime
+Dec 11 07:33:35 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:35.874 * Running mode=standalone, port=6379.
+Dec 11 07:33:35 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:35.874 # Server initialized
+Dec 11 07:33:35 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:35.875 * Loading RDB produced by version 7.0.15
+Dec 11 07:33:35 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:35.875 * RDB age 1679 seconds
+Dec 11 07:33:35 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:35.875 * RDB memory usage when created 0.91 Mb
+Dec 11 07:33:35 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:35.875 * Done loading RDB, keys loaded: 0, keys expired: 0.
+Dec 11 07:33:35 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:35.875 * DB loaded from disk: 0.000 seconds
+Dec 11 07:33:35 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:35.875 * Before turning into a replica, using my own master parameters to synthesize a cached master: I may be able to synchronize with the new master with just a partial transfer.
+Dec 11 07:33:35 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:35.875 * Ready to accept connections
+Dec 11 07:33:35 aineb-ra2 systemd[1]: Started redis-server.service - Advanced key-value store.
+Dec 11 07:33:35 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:35.876 * Connecting to MASTER 10.20.0.33:6379
+Dec 11 07:33:35 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:35.876 * MASTER <-> REPLICA sync started
+Dec 11 07:33:35 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:35.877 * Non blocking connect for SYNC fired the event.
+Dec 11 07:33:35 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:35.878 * Master replied to PING, replication can continue...
+Dec 11 07:33:35 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:35.881 * Trying a partial resynchronization (request 429ebe83e289567df589635cb6fa8e6705952f16:1).
+Dec 11 07:33:40 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:40.346 * Full resync from master: 60a203cb08d79ba9baa9f68db22442a062cf6851:0
+Dec 11 07:33:40 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:40.347 * MASTER <-> REPLICA sync: receiving streamed RDB from master with EOF to disk
+Dec 11 07:33:40 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:40.347 * Discarding previously cached master state.
+Dec 11 07:33:40 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:40.347 * MASTER <-> REPLICA sync: Flushing old data
+Dec 11 07:33:40 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:40.347 * MASTER <-> REPLICA sync: Loading DB in memory
+Dec 11 07:33:40 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:40.351 * Loading RDB produced by version 7.0.15
+Dec 11 07:33:40 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:40.351 * RDB age 0 seconds
+Dec 11 07:33:40 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:40.351 * RDB memory usage when created 0.91 Mb
+Dec 11 07:33:40 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:40.351 * Done loading RDB, keys loaded: 0, keys expired: 0.
+Dec 11 07:33:40 aineb-ra2 redis-server[29632]: 29632:S 11 Dec 2026 07:33:40.351 * MASTER <-> REPLICA sync: Finished with success
+-- Boot e95a9bbcdc664ddb8ceb26998c355b5f --
+Dec 11 07:53:50 aineb-ra2 systemd[1]: Starting redis-server.service - Advanced key-value store...
+Dec 11 07:53:50 aineb-ra2 redis-server[386]: 386:C 11 Dec 2026 07:53:50.857 * Supervised by systemd. Please make sure you set appropriate values for TimeoutStartSec and TimeoutStopSec in your service unit.
+Dec 11 07:53:50 aineb-ra2 redis-server[386]: 386:C 11 Dec 2026 07:53:50.858 # oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo
+Dec 11 07:53:50 aineb-ra2 redis-server[386]: 386:C 11 Dec 2026 07:53:50.858 # Redis version=7.0.15, bits=64, commit=00000000, modified=0, pid=386, just started
+Dec 11 07:53:50 aineb-ra2 redis-server[386]: 386:C 11 Dec 2026 07:53:50.858 # Configuration loaded
+Dec 11 07:53:50 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:50.859 * monotonic clock: POSIX clock_gettime
+Dec 11 07:53:50 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:50.865 * Running mode=standalone, port=6379.
+Dec 11 07:53:50 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:50.865 # Server initialized
+Dec 11 07:53:50 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:50.865 # WARNING Memory overcommit must be enabled! Without it, a background save or replication may fail under low memory condition. Being disabled, it can can also cause failures without low memory condition, see https://github.com/jemalloc/jemalloc/issues/1328. To fix this issue add 'vm.overcommit_memory = 1' to /etc/sysctl.conf and then reboot or run the command 'sysctl vm.overcommit_memory=1' for this to take effect.
+Dec 11 07:53:50 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:50.873 * Loading RDB produced by version 7.0.15
+Dec 11 07:53:50 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:50.873 * RDB age 1210 seconds
+Dec 11 07:53:50 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:50.873 * RDB memory usage when created 0.91 Mb
+Dec 11 07:53:50 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:50.873 * Done loading RDB, keys loaded: 0, keys expired: 0.
+Dec 11 07:53:50 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:50.873 * DB loaded from disk: 0.004 seconds
+Dec 11 07:53:50 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:50.873 * Before turning into a replica, using my own master parameters to synthesize a cached master: I may be able to synchronize with the new master with just a partial transfer.
+Dec 11 07:53:50 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:50.873 * Ready to accept connections
+Dec 11 07:53:50 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:50.873 * Connecting to MASTER 10.20.0.33:6379
+Dec 11 07:53:50 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:50.874 * MASTER <-> REPLICA sync started
+Dec 11 07:53:50 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:50.875 * Non blocking connect for SYNC fired the event.
+Dec 11 07:53:50 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:50.876 * Master replied to PING, replication can continue...
+Dec 11 07:53:50 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:50.878 * Trying a partial resynchronization (request 60a203cb08d79ba9baa9f68db22442a062cf6851:1).
+Dec 11 07:53:50 aineb-ra2 systemd[1]: Started redis-server.service - Advanced key-value store.
+Dec 11 07:53:56 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:56.923 * Full resync from master: 60a203cb08d79ba9baa9f68db22442a062cf6851:144387478
+Dec 11 07:53:56 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:56.925 * MASTER <-> REPLICA sync: receiving streamed RDB from master with EOF to disk
+Dec 11 07:53:56 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:56.925 * Discarding previously cached master state.
+Dec 11 07:53:56 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:56.925 * MASTER <-> REPLICA sync: Flushing old data
+Dec 11 07:53:56 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:56.925 * MASTER <-> REPLICA sync: Loading DB in memory
+Dec 11 07:53:56 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:56.930 * Loading RDB produced by version 7.0.15
+Dec 11 07:53:56 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:56.930 * RDB age 0 seconds
+Dec 11 07:53:56 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:56.930 * RDB memory usage when created 1.97 Mb
+Dec 11 07:53:56 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:56.930 * Done loading RDB, keys loaded: 0, keys expired: 0.
+Dec 11 07:53:56 aineb-ra2 redis-server[386]: 386:S 11 Dec 2026 07:53:56.930 * MASTER <-> REPLICA sync: Finished with success

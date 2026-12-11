@@ -108,7 +108,7 @@ fn phase14_identity() {
     let ks = |file: String| KeySourceCfg { file: Some(file), url: None, ca_file: None, refresh_secs: 300, unknown_kid_refetch_secs: 1, max_stale_secs: 86400 };
     let cfg = IdSvcConfig {
         iss: SVC.into(), aud: "gw".into(), kid: 1, signing_key_file: String::new(), listen: "127.0.0.1:0".into(), tls: None, token_ttl_secs: 120,
-        human_issuers: vec![HumanIssuerCfg { name: "entra".into(), issuer: ENTRA_ISS.into(), audience: "api://aineb".into(), algs: vec!["RS256".into()], keys: ks(entra_file), subject_claim: "oid".into(), required_scope: "agent.delegate".into(), required_claims: HashMap::new(), leeway_secs: 60, max_lifetime_secs: 3600 }],
+        human_issuers: vec![HumanIssuerCfg { name: "entra".into(), issuer: ENTRA_ISS.into(), audience: "api://aineb".into(), algs: vec!["RS256".into()], keys: ks(entra_file), subject_claim: "oid".into(), required_scope: "agent.delegate".into(), id_token: false, required_claims: HashMap::new(), leeway_secs: 60, max_lifetime_secs: 3600 }],
         spiffe: SpiffeCfg { trust_domain: "example.org".into(), audience: SVC.into(), bundle: ks(bundle), leeway_secs: 30, max_lifetime_secs: 3600 },
         grants: vec![
             GrantCfg { issuer: "entra".into(), subject: "alice-oid".into(), agent: BOT.into(), tenant: "acme".into(), policy_class: 1, net_class: 1, risk: 0 },

@@ -1,0 +1,164 @@
+{
+  "suite": "Phase 22 test 1: revocation authority cluster on separate GCP VMs in three zones (real network, real faults)",
+  "environment": {
+    "vms": {
+      "aineb-ra1": {
+        "ip": "10.20.0.31",
+        "zone": "us-central1-a",
+        "machine": "e2-small"
+      },
+      "aineb-ra2": {
+        "ip": "10.20.0.32",
+        "zone": "us-central1-b",
+        "machine": "e2-small"
+      },
+      "aineb-ra3": {
+        "ip": "10.20.0.33",
+        "zone": "us-central1-c",
+        "machine": "e2-small"
+      }
+    },
+    "gateways": {
+      "gwA": {
+        "ip": "10.20.0.10",
+        "zone": "us-central1-a"
+      },
+      "gwB": {
+        "ip": "10.20.0.11",
+        "zone": "us-central1-b"
+      }
+    },
+    "driver": "aineb-gw (us-central1-a, e2-standard-2)",
+    "stale_ms": 3000,
+    "binaries": "release build, from the aineb image built on aineb-gw",
+    "kernel": {
+      "aineb-ra1": "6.1.0-57-cloud-amd64",
+      "aineb-ra2": "6.1.0-57-cloud-amd64",
+      "aineb-ra3": "6.1.0-57-cloud-amd64"
+    },
+    "rtt_ms_from_driver": {
+      "aineb-ra1": 0.675,
+      "aineb-ra2": 1.091,
+      "aineb-ra3": 1.079
+    },
+    "rtt_ms_between_nodes": {
+      "ra1-ra2": 1.064,
+      "ra1-ra3": 1.249,
+      "ra2-ra3": 1.556
+    }
+  },
+  "metrics": {
+    "propagation": {
+      "revoke_ack_ms": {
+        "n": 20,
+        "p50": 134.5,
+        "p95": 137.7,
+        "max": 140.3,
+        "min": 56.9
+      },
+      "ack_to_enforced_ms_gwA": {
+        "n": 20,
+        "p50": 5.2,
+        "p95": 12.0,
+        "max": 12.0,
+        "min": 3.8
+      },
+      "ack_to_enforced_ms_gwB": {
+        "n": 20,
+        "p50": 6.5,
+        "p95": 13.8,
+        "max": 14.0,
+        "min": 5.3
+      }
+    },
+    "rolling_upgrade": {
+      "ack_ms_before": {
+        "n": 5,
+        "p50": 149.5,
+        "p95": 150.1,
+        "max": 150.1,
+        "min": 124.7
+      },
+      "ack_ms_after": {
+        "n": 5,
+        "p50": 14.9,
+        "p95": 15.8,
+        "max": 15.8,
+        "min": 11.4
+      }
+    }
+  },
+  "summary": {
+    "total": 11,
+    "failed": 0,
+    "seconds": 56
+  },
+  "checks": [
+    {
+      "section": "setup",
+      "check": "3 authority nodes in 3 zones elect one ready leader",
+      "ok": true,
+      "observed": "leader node 1"
+    },
+    {
+      "section": "setup",
+      "check": "both gateways (zones a and b), each pointed at all 3 nodes, become healthy",
+      "ok": true,
+      "observed": "[200, 200]"
+    },
+    {
+      "section": "setup",
+      "check": "an agent is served by both gateways",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "propagation",
+      "check": "20 revocations acknowledged by a majority across zones and enforced on BOTH gateways",
+      "ok": true,
+      "observed": "ack p50 134.5 ms p95 137.7; enforced after ack p50 gwA 5.2 / gwB 6.5 ms, max 14 ms"
+    },
+    {
+      "section": "propagation",
+      "check": "bystander agents are still served on both gateways",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "rolling_upgrade",
+      "check": "node 2 (us-central1-b) upgraded and caught up; a revocation right after is acknowledged",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "rolling_upgrade",
+      "check": "node 3 (us-central1-c) upgraded and caught up; a revocation right after is acknowledged",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "rolling_upgrade",
+      "check": "node 1 (us-central1-a) upgraded and caught up; a revocation right after is acknowledged",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "rolling_upgrade",
+      "check": "continuous traffic on both gateways during the whole roll: no request refused",
+      "ok": true,
+      "observed": "324 requests, refused []"
+    },
+    {
+      "section": "rolling_upgrade",
+      "check": "every revocation made during the roll is enforced on both gateways",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "rolling_upgrade",
+      "check": "acknowledgement latency before -> after",
+      "ok": true,
+      "observed": "p50 149.5 -> 14.9 ms"
+    }
+  ]
+}

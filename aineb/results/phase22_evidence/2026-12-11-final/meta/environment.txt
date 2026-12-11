@@ -1,0 +1,8 @@
+collected_at: 2026-12-11T07:56:14Z
+git: f4d5d86 phase 22: tests 3 (WAN, 26/26), 4 (capacity behind a GCP load balancer), 6 (PQ TLS interop with OpenSSL 3.5, 18/18), the rolling upgrade (11/11) and the code changes they drove (gcp-trial)
+aineb-gw: 6.1.0-57-cloud-amd64, 2 vCPU, 7950 MB, zone us-central1-a
+10.20.0.11: aineb-gw2 6.1.0-57-cloud-amd64 2 vCPU; 0.000000000 seconds fast of NTP time
+10.20.0.20: aineb-laptop 6.12.95+deb12-cloud-amd64 2 vCPU; 
+10.20.0.31: aineb-ra1 6.1.0-58-cloud-amd64 2 vCPU; 0.000000001 seconds slow of NTP time
+10.20.0.32: aineb-ra2 6.1.0-57-cloud-amd64 2 vCPU; 0.064689040 seconds fast of NTP time
+10.20.0.33: aineb-ra3 6.1.0-57-cloud-amd64 2 vCPU; 0.000000004 seconds slow of NTP time

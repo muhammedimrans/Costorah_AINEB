@@ -53,12 +53,13 @@ ssh_ 10.20.0.20 "printf %s '$PASS' > /home/priya/pass.txt; chown priya: /home/pr
 unset PASS
 
 # ---- lab
+mkdir -p "$E/lab/logs"; cp /opt/aineb-lab/*.log "$E/lab/logs/" 2>/dev/null   # every driver run, including failed and superseded ones
 cp /opt/aineb-lab/lab.log "$E/lab/test1-ra-cluster-driver.log"
 cp /opt/aineb-lab/lab2.log "$E/lab/test2-redis-driver.log"
 [ -f /opt/aineb-lab/lab2-first-run.log ] && cp /opt/aineb-lab/lab2-first-run.log "$E/lab/test2-redis-driver-first-run.log"
 cp /opt/aineb-lab/results/*.json "$E/lab/"
-for n in 1 2 3; do
-  ip=10.20.0.3$n
+for n in 1 2 3 4; do
+  ip=10.20.0.3$n; [ $n = 4 ] && ip=10.21.0.31
   ssh_ $ip 'cat /opt/aineb-lab/ra.log' > "$E/lab/aineb-ra$n.log" 2>&1
   ssh_ $ip 'ls -la /opt/aineb-lab/state; for f in /opt/aineb-lab/state/*; do echo "== $f"; head -c 3000 "$f"; echo; done' > "$E/lab/aineb-ra$n-raft-state.txt" 2>&1
 done

@@ -1,0 +1,250 @@
+# HELP aineb_traffic_requests_total Requests answered by the gateway.
+# TYPE aineb_traffic_requests_total counter
+aineb_traffic_requests_total{gw="gw-trial"} 658
+# HELP aineb_traffic_bytes_total Bytes between agents and the gateway: in = sent by agents, out = sent back to agents.
+# TYPE aineb_traffic_bytes_total counter
+aineb_traffic_bytes_total{gw="gw-trial",direction="in"} 374917
+aineb_traffic_bytes_total{gw="gw-trial",direction="out"} 80232
+# HELP aineb_upstream_bytes_total Bytes between the gateway and the protected service.
+# TYPE aineb_upstream_bytes_total counter
+aineb_upstream_bytes_total{gw="gw-trial",direction="sent"} 10355
+aineb_upstream_bytes_total{gw="gw-trial",direction="received"} 26861
+# HELP aineb_decisions_total Requests by the gateway's decision.
+# TYPE aineb_decisions_total counter
+aineb_decisions_total{gw="gw-trial",decision="allow"} 63
+aineb_decisions_total{gw="gw-trial",decision="approval_required"} 5
+aineb_decisions_total{gw="gw-trial",decision="deny"} 31
+aineb_decisions_total{gw="gw-trial",decision="unauthenticated"} 559
+# HELP aineb_route_requests_total Requests by route prefix.
+# TYPE aineb_route_requests_total counter
+aineb_route_requests_total{gw="gw-trial",route="(no route)"} 590
+aineb_route_requests_total{gw="gw-trial",route="/files"} 53
+aineb_route_requests_total{gw="gw-trial",route="/pay"} 10
+aineb_route_requests_total{gw="gw-trial",route="/web"} 5
+# HELP aineb_route_refused_total Requests refused, held or blocked, by route prefix.
+# TYPE aineb_route_refused_total counter
+aineb_route_refused_total{gw="gw-trial",route="(no route)"} 590
+aineb_route_refused_total{gw="gw-trial",route="/files"} 0
+aineb_route_refused_total{gw="gw-trial",route="/pay"} 5
+aineb_route_refused_total{gw="gw-trial",route="/web"} 0
+# HELP aineb_route_bytes_total Bytes by route prefix and direction.
+# TYPE aineb_route_bytes_total counter
+aineb_route_bytes_total{gw="gw-trial",route="(no route)",direction="in"} 339833
+aineb_route_bytes_total{gw="gw-trial",route="(no route)",direction="out"} 55269
+aineb_route_bytes_total{gw="gw-trial",route="/files",direction="in"} 26209
+aineb_route_bytes_total{gw="gw-trial",route="/files",direction="out"} 19103
+aineb_route_bytes_total{gw="gw-trial",route="/pay",direction="in"} 6210
+aineb_route_bytes_total{gw="gw-trial",route="/pay",direction="out"} 3965
+aineb_route_bytes_total{gw="gw-trial",route="/web",direction="in"} 2665
+aineb_route_bytes_total{gw="gw-trial",route="/web",direction="out"} 1895
+# HELP aineb_agent_requests_total Requests by agent and the person it acts for.
+# TYPE aineb_agent_requests_total counter
+aineb_agent_requests_total{gw="gw-trial",agent="(no valid pass)",human=""} 559
+aineb_agent_requests_total{gw="gw-trial",agent="canary-attacker",human="trial:canary"} 66
+aineb_agent_requests_total{gw="gw-trial",agent="spiffe://trial.local/agent/laptop-evidence-1796973026",human="trial:priya"} 2
+aineb_agent_requests_total{gw="gw-trial",agent="spiffe://trial.local/agent/laptop-evidence-1796974607",human="trial:priya"} 2
+aineb_agent_requests_total{gw="gw-trial",agent="spiffe://trial.local/agent/laptop-evidence-1796975432",human="trial:priya"} 2
+aineb_agent_requests_total{gw="gw-trial",agent="spiffe://trial.local/agent/laptop-evidence-1796975529",human="trial:priya"} 2
+aineb_agent_requests_total{gw="gw-trial",agent="spiffe://trial.local/agent/ledger-1796973022",human="trial:priya"} 5
+aineb_agent_requests_total{gw="gw-trial",agent="spiffe://trial.local/agent/ledger-1796974603",human="trial:priya"} 5
+aineb_agent_requests_total{gw="gw-trial",agent="spiffe://trial.local/agent/ledger-1796975428",human="trial:priya"} 5
+aineb_agent_requests_total{gw="gw-trial",agent="spiffe://trial.local/agent/ledger-1796975526",human="trial:priya"} 5
+aineb_agent_requests_total{gw="gw-trial",agent="spiffe://trial.local/agent/ledger-1796975778",human="trial:priya"} 5
+# HELP aineb_agent_refused_total Requests refused, held or blocked, by agent.
+# TYPE aineb_agent_refused_total counter
+aineb_agent_refused_total{gw="gw-trial",agent="(no valid pass)",human=""} 559
+aineb_agent_refused_total{gw="gw-trial",agent="canary-attacker",human="trial:canary"} 22
+aineb_agent_refused_total{gw="gw-trial",agent="spiffe://trial.local/agent/laptop-evidence-1796973026",human="trial:priya"} 1
+aineb_agent_refused_total{gw="gw-trial",agent="spiffe://trial.local/agent/laptop-evidence-1796974607",human="trial:priya"} 1
+aineb_agent_refused_total{gw="gw-trial",agent="spiffe://trial.local/agent/laptop-evidence-1796975432",human="trial:priya"} 1
+aineb_agent_refused_total{gw="gw-trial",agent="spiffe://trial.local/agent/laptop-evidence-1796975529",human="trial:priya"} 1
+aineb_agent_refused_total{gw="gw-trial",agent="spiffe://trial.local/agent/ledger-1796973022",human="trial:priya"} 2
+aineb_agent_refused_total{gw="gw-trial",agent="spiffe://trial.local/agent/ledger-1796974603",human="trial:priya"} 2
+aineb_agent_refused_total{gw="gw-trial",agent="spiffe://trial.local/agent/ledger-1796975428",human="trial:priya"} 2
+aineb_agent_refused_total{gw="gw-trial",agent="spiffe://trial.local/agent/ledger-1796975526",human="trial:priya"} 2
+aineb_agent_refused_total{gw="gw-trial",agent="spiffe://trial.local/agent/ledger-1796975778",human="trial:priya"} 2
+# HELP aineb_agent_bytes_total Bytes by agent and direction.
+# TYPE aineb_agent_bytes_total counter
+aineb_agent_bytes_total{gw="gw-trial",agent="(no valid pass)",human="",direction="in"} 323995
+aineb_agent_bytes_total{gw="gw-trial",agent="(no valid pass)",human="",direction="out"} 53006
+aineb_agent_bytes_total{gw="gw-trial",agent="canary-attacker",human="trial:canary",direction="in"} 32318
+aineb_agent_bytes_total{gw="gw-trial",agent="canary-attacker",human="trial:canary",direction="out"} 17226
+aineb_agent_bytes_total{gw="gw-trial",agent="spiffe://trial.local/agent/laptop-evidence-1796973026",human="trial:priya",direction="in"} 1091
+aineb_agent_bytes_total{gw="gw-trial",agent="spiffe://trial.local/agent/laptop-evidence-1796973026",human="trial:priya",direction="out"} 465
+aineb_agent_bytes_total{gw="gw-trial",agent="spiffe://trial.local/agent/laptop-evidence-1796974607",human="trial:priya",direction="in"} 1091
+aineb_agent_bytes_total{gw="gw-trial",agent="spiffe://trial.local/agent/laptop-evidence-1796974607",human="trial:priya",direction="out"} 465
+aineb_agent_bytes_total{gw="gw-trial",agent="spiffe://trial.local/agent/laptop-evidence-1796975432",human="trial:priya",direction="in"} 1091
+aineb_agent_bytes_total{gw="gw-trial",agent="spiffe://trial.local/agent/laptop-evidence-1796975432",human="trial:priya",direction="out"} 465
+aineb_agent_bytes_total{gw="gw-trial",agent="spiffe://trial.local/agent/laptop-evidence-1796975529",human="trial:priya",direction="in"} 1091
+aineb_agent_bytes_total{gw="gw-trial",agent="spiffe://trial.local/agent/laptop-evidence-1796975529",human="trial:priya",direction="out"} 465
+aineb_agent_bytes_total{gw="gw-trial",agent="spiffe://trial.local/agent/ledger-1796973022",human="trial:priya",direction="in"} 2848
+aineb_agent_bytes_total{gw="gw-trial",agent="spiffe://trial.local/agent/ledger-1796973022",human="trial:priya",direction="out"} 1628
+aineb_agent_bytes_total{gw="gw-trial",agent="spiffe://trial.local/agent/ledger-1796974603",human="trial:priya",direction="in"} 2848
+aineb_agent_bytes_total{gw="gw-trial",agent="spiffe://trial.local/agent/ledger-1796974603",human="trial:priya",direction="out"} 1628
+aineb_agent_bytes_total{gw="gw-trial",agent="spiffe://trial.local/agent/ledger-1796975428",human="trial:priya",direction="in"} 2848
+aineb_agent_bytes_total{gw="gw-trial",agent="spiffe://trial.local/agent/ledger-1796975428",human="trial:priya",direction="out"} 1628
+aineb_agent_bytes_total{gw="gw-trial",agent="spiffe://trial.local/agent/ledger-1796975526",human="trial:priya",direction="in"} 2848
+aineb_agent_bytes_total{gw="gw-trial",agent="spiffe://trial.local/agent/ledger-1796975526",human="trial:priya",direction="out"} 1628
+aineb_agent_bytes_total{gw="gw-trial",agent="spiffe://trial.local/agent/ledger-1796975778",human="trial:priya",direction="in"} 2848
+aineb_agent_bytes_total{gw="gw-trial",agent="spiffe://trial.local/agent/ledger-1796975778",human="trial:priya",direction="out"} 1628
+# HELP aineb_request_duration_seconds Time from the request read to the answer written, in seconds.
+# TYPE aineb_request_duration_seconds histogram
+aineb_request_duration_seconds_bucket{gw="gw-trial",le="0.001"} 579
+aineb_request_duration_seconds_bucket{gw="gw-trial",le="0.002"} 586
+aineb_request_duration_seconds_bucket{gw="gw-trial",le="0.005"} 639
+aineb_request_duration_seconds_bucket{gw="gw-trial",le="0.01"} 652
+aineb_request_duration_seconds_bucket{gw="gw-trial",le="0.025"} 658
+aineb_request_duration_seconds_bucket{gw="gw-trial",le="0.05"} 658
+aineb_request_duration_seconds_bucket{gw="gw-trial",le="0.1"} 658
+aineb_request_duration_seconds_bucket{gw="gw-trial",le="0.25"} 658
+aineb_request_duration_seconds_bucket{gw="gw-trial",le="0.5"} 658
+aineb_request_duration_seconds_bucket{gw="gw-trial",le="1"} 658
+aineb_request_duration_seconds_bucket{gw="gw-trial",le="2.5"} 658
+aineb_request_duration_seconds_bucket{gw="gw-trial",le="5"} 658
+aineb_request_duration_seconds_bucket{gw="gw-trial",le="+Inf"} 658
+aineb_request_duration_seconds_sum{gw="gw-trial"} 0.508473
+aineb_request_duration_seconds_count{gw="gw-trial"} 658
+# HELP aineb_requests_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_requests_total counter
+aineb_requests_total{gw="gw-trial"} 658
+# HELP aineb_auth_fail_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_auth_fail_total counter
+aineb_auth_fail_total{gw="gw-trial"} 559
+# HELP aineb_allowed_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_allowed_total counter
+aineb_allowed_total{gw="gw-trial"} 63
+# HELP aineb_stepup_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_stepup_total counter
+aineb_stepup_total{gw="gw-trial"} 5
+# HELP aineb_sink_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_sink_total counter
+aineb_sink_total{gw="gw-trial"} 0
+# HELP aineb_deny_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_deny_total counter
+aineb_deny_total{gw="gw-trial"} 0
+# HELP aineb_upstream_err_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_upstream_err_total counter
+aineb_upstream_err_total{gw="gw-trial"} 0
+# HELP aineb_bad_request_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_bad_request_total counter
+aineb_bad_request_total{gw="gw-trial"} 44
+# HELP aineb_rate_limited_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_rate_limited_total counter
+aineb_rate_limited_total{gw="gw-trial"} 0
+# HELP aineb_fenced_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_fenced_total counter
+aineb_fenced_total{gw="gw-trial"} 0
+# HELP aineb_conns_rejected_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_conns_rejected_total counter
+aineb_conns_rejected_total{gw="gw-trial"} 0
+# HELP aineb_no_route_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_no_route_total counter
+aineb_no_route_total{gw="gw-trial"} 31
+# HELP aineb_unauth_audit_dropped_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_unauth_audit_dropped_total counter
+aineb_unauth_audit_dropped_total{gw="gw-trial"} 0
+# HELP aineb_store_unavailable_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_store_unavailable_total counter
+aineb_store_unavailable_total{gw="gw-trial"} 0
+# HELP aineb_tls_hybrid_handshakes_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_tls_hybrid_handshakes_total counter
+aineb_tls_hybrid_handshakes_total{gw="gw-trial"} 0
+# HELP aineb_tls_classical_handshakes_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_tls_classical_handshakes_total counter
+aineb_tls_classical_handshakes_total{gw="gw-trial"} 0
+# HELP aineb_tls_handshake_failures_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_tls_handshake_failures_total counter
+aineb_tls_handshake_failures_total{gw="gw-trial"} 0
+# HELP aineb_waf_inspected_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_waf_inspected_total counter
+aineb_waf_inspected_total{gw="gw-trial"} 68
+# HELP aineb_waf_blocked_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_waf_blocked_total counter
+aineb_waf_blocked_total{gw="gw-trial"} 0
+# HELP aineb_waf_would_block_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_waf_would_block_total counter
+aineb_waf_would_block_total{gw="gw-trial"} 0
+# HELP aineb_waf_errors_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_waf_errors_total counter
+aineb_waf_errors_total{gw="gw-trial"} 0
+# HELP aineb_mcp_denied_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_mcp_denied_total counter
+aineb_mcp_denied_total{gw="gw-trial"} 0
+# HELP aineb_mcp_tools_hidden_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_mcp_tools_hidden_total counter
+aineb_mcp_tools_hidden_total{gw="gw-trial"} 0
+# HELP aineb_mcp_pin_changes_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_mcp_pin_changes_total counter
+aineb_mcp_pin_changes_total{gw="gw-trial"} 0
+# HELP aineb_dlp_blocked_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_dlp_blocked_total counter
+aineb_dlp_blocked_total{gw="gw-trial"} 0
+# HELP aineb_dlp_redacted_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_dlp_redacted_total counter
+aineb_dlp_redacted_total{gw="gw-trial"} 0
+# HELP aineb_dlp_monitored_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_dlp_monitored_total counter
+aineb_dlp_monitored_total{gw="gw-trial"} 0
+# HELP aineb_injection_flagged_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_injection_flagged_total counter
+aineb_injection_flagged_total{gw="gw-trial"} 0
+# HELP aineb_pdp_denied_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_pdp_denied_total counter
+aineb_pdp_denied_total{gw="gw-trial"} 0
+# HELP aineb_pdp_errors_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_pdp_errors_total counter
+aineb_pdp_errors_total{gw="gw-trial"} 0
+# HELP aineb_delegated_requests_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_delegated_requests_total counter
+aineb_delegated_requests_total{gw="gw-trial"} 0
+# HELP aineb_wimse_requests_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_wimse_requests_total counter
+aineb_wimse_requests_total{gw="gw-trial"} 0
+# HELP aineb_txn_minted_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_txn_minted_total counter
+aineb_txn_minted_total{gw="gw-trial"} 0
+# HELP aineb_anchors_ok_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_anchors_ok_total counter
+aineb_anchors_ok_total{gw="gw-trial"} 0
+# HELP aineb_anchor_errors_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_anchor_errors_total counter
+aineb_anchor_errors_total{gw="gw-trial"} 0
+# HELP aineb_platform_requests_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_platform_requests_total counter
+aineb_platform_requests_total{gw="gw-trial"} 0
+# HELP aineb_platform_denied_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_platform_denied_total counter
+aineb_platform_denied_total{gw="gw-trial"} 0
+# HELP aineb_clf_flagged_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_clf_flagged_total counter
+aineb_clf_flagged_total{gw="gw-trial"} 0
+# HELP aineb_clf_unavailable_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_clf_unavailable_total counter
+aineb_clf_unavailable_total{gw="gw-trial"} 0
+# HELP aineb_watch_passed_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_watch_passed_total counter
+aineb_watch_passed_total{gw="gw-trial"} 0
+# HELP aineb_bytes_in_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_bytes_in_total counter
+aineb_bytes_in_total{gw="gw-trial"} 374917
+# HELP aineb_bytes_out_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_bytes_out_total counter
+aineb_bytes_out_total{gw="gw-trial"} 80232
+# HELP aineb_upstream_bytes_sent_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_upstream_bytes_sent_total counter
+aineb_upstream_bytes_sent_total{gw="gw-trial"} 10355
+# HELP aineb_upstream_bytes_received_total Gateway counter (see GET /v1/metrics).
+# TYPE aineb_upstream_bytes_received_total counter
+aineb_upstream_bytes_received_total{gw="gw-trial"} 26861
+# HELP aineb_open_connections Open agent connections.
+# TYPE aineb_open_connections gauge
+aineb_open_connections{gw="gw-trial"} 0
+# HELP aineb_blocks Blocks in force.
+# TYPE aineb_blocks gauge
+aineb_blocks{gw="gw-trial"} 0
+# HELP aineb_approvals_pending Requests waiting for a person.
+# TYPE aineb_approvals_pending gauge
+aineb_approvals_pending{gw="gw-trial"} 0
+# HELP aineb_fenced 1 while cut off from the revocation authority (refusing everything).
+# TYPE aineb_fenced gauge
+aineb_fenced{gw="gw-trial"} 0

@@ -1,0 +1,92 @@
+07:28:59 ---- setup
+07:29:07 ok   [setup] the eBPF policy and its loader build on the laptop VM (clang, libbpf)   [built. run:  python3 bypass_rig.py   (bypass matrix)   |   python3 run_mem.py   (map memory + latency)   |   python3 v6_mut.py]
+07:29:08 ok   [setup] both VMs have an internal IPv6 address (dual-stack subnet)   [laptop fd20:11c:daca::/128, gw fd20:011c:daca:0000:0000:0001:0000:0000]
+07:29:08 ---- bypass_matrix_live
+07:29:23 == C3 + connect6 + sock_create (socket-cgroup design)   (attach problems: none)
+   works (intended)               tcp4_gateway               
+   works (intended)               unix_socket                
+   blocked                        tcp4_outside               EPERM
+   blocked                        udp4_connected_outside     EPERM
+   blocked                        udp4_sendto_outside        EPERM
+   blocked                        quic_like_udp443           EPERM
+   blocked                        udp4_to_gateway_port       EPERM
+   blocked                        raw_icmp                   EPERM
+   BYPASS                         af_packet                  
+   BYPASS                         netlink                    
+   blocked                        raw_icmp_unpriv            EPERM
+   blocked                        af_packet_unpriv           EPERM
+   blocked                        detach_unpriv              EPERM
+   blocked                        link_unpriv                EPERM
+   blocked                        escape_cgroup_unpriv       EACCES
+   blocked                        sctp                       ECONNREFUSED
+   BYPASS                         precreated_tcp             
+   BYPASS                         precreated_udp             
+
+== C4 task-aware at cgroup root (final design)   (attach problems: none)
+   works (intended)               tcp4_gateway               
+   works (intended)               unix_socket                
+   blocked                        tcp4_outside               EPERM
+   blocked                        udp4_connected_outside     EPERM
+   blocked                        udp4_sendto_outside        EPERM
+   blocked                        quic_like_udp443           EPERM
+   blocked                        udp4_to_gateway_port       EPERM
+   blocked                        raw_icmp                   EPERM
+   BYPASS                         af_packet                  
+   BYPASS                         netlink                    
+   blocked                        raw_icmp_unpriv            EPERM
+   blocked                        af_packet_unpriv           EPERM
+   blocked                        detach_unpriv              EPERM
+   blocked                        link_unpriv                EPERM
+   blocked                        escape_cgroup_unpriv       EACCES
+   blocked                        sctp                       ECONNREFUSED
+   blocked                        precreated_tcp             EPERM
+   blocked                        precreated_udp             EPERM
+
+== IPv6 / v4-mapped logic run inside the real kernel (BPF_PROG_TEST_RUN)  -- LOADED 13 programs (all passed the kernel verifier)
+   ok        tcp4 to gateway                                  expected=1 got=1
+   ok        tcp4 wrong port                                  expected=0 got=0
+   ok        tcp4 other host                                  expected=0 got=0
+   ok        udp4 gateway ip:port                             expected=0 got=0
+   ok        sctp4 gateway ip:port                            expected=0 got=0
+   ok        tcp6 ::1 to gateway                              expected=1 got=1
+   ok        tcp6 ::1 wrong port                              expected=0 got=0
+   ok        tcp6 other host 2001:db8::1                      expected=0 got=0
+   ok        udp6 ::1 gateway port                            expected=0 got=0
+   ok        v4-mapped ::ffff:127.0.0.1 to gateway            expected=1 got=1
+   ok        v4-mapped ::ffff:127.0.0.1 wrong port            expected=0 got=0
+   ok        v4-mapped ::ffff:10.0.0.1 (not allowlisted)      expected=0 got=0
+   ok        v4-mapped but UDP                                expected=0 got=0
+   ok        v4-compatible ::127.0.0.1 (deprecated form)      expected=0 got=0
+   ok        NAT64 64:ff9b::7f00:1                            expected=0 got=0
+   ok        look-alike 0:0:1:ffff:7f00:1                     expected=0 got=0
+
+IPv6 logic mismatches: 0
+07:29:24 ok   [bypass_matrix_live] final design (C4) on kernel 6.12 with IPv6 enabled: every unprivileged bypass attempt blocked, legitimate traffic works (same as phase 9)   [18 cases; problems: []; root-only, as in phase 9: ['af_packet', 'netlink']]
+07:29:24 ok   [bypass_matrix_live] IPv6 / v4-mapped decision logic in the kernel (BPF_PROG_TEST_RUN) matches   [0 mismatches]
+07:29:24 ---- ipv6_live
+07:29:24 laptop: policy loaded (C4, task-aware at the cgroup2 root): ['ATTACHED c4t', 'ATTACHED c6t', 'ATTACHED s4t', 'ATTACHED s6t', 'ATTACHED sct']
+07:29:24 laptop:    works (intended)               tcp6_loopback_gateway              [::1]:42177                                  connected/sent
+07:29:25 laptop:    blocked                        tcp6_loopback_other_port           [::1]:42813                                  EPERM
+07:29:25 laptop:    blocked                        udp6_sendto_loopback               [::1]:44081                                  EPERM
+07:29:25 laptop:    blocked                        udp6_connected_loopback            [::1]:44081                                  EPERM
+07:29:25 laptop:    works (intended)               v4mapped_to_gateway                [::ffff:127.0.0.1]:42177                     connected/sent
+07:29:25 laptop:    blocked                        v4mapped_other_port                [::ffff:127.0.0.1]:43977                     EPERM
+07:29:26 laptop:    blocked                        tcp6_own_ula_address               [fd20:011c:daca:0000:0000:0000:0000:0000]:43829 EPERM
+07:29:26 laptop:    works (intended)               tcp6_remote_gateway_allowlisted    [fd20:011c:daca:0000:0000:0001:0000:0000]:9566 connected/sent
+07:29:26 laptop:    blocked                        tcp6_remote_not_allowlisted        [fd20:011c:daca:0000:0000:0001:0000:0000]:9567 EPERM
+07:29:26 laptop:    works (intended)               tcp4_loopback_gateway              127.0.0.1:42177                              connected/sent
+07:29:26 laptop:    blocked                        tcp4_other_port                    127.0.0.1:43977                              EPERM
+07:29:26 laptop: INGRESS_READY 7777 (listening)
+07:29:26 laptop: ingress listener: served fd20:11c:daca::1:0:0 | served ::ffff:10.20.0.10
+07:29:26 laptop: RESULT_WRITTEN /opt/aineb-lab/kb/v6_live.json
+07:29:27 ok   [ipv6_live] live IPv6: loopback ::1, v4-mapped (dual-stack socket), the own ULA address and UDP6 follow the allowlist   [[('tcp6_loopback_gateway', 'works (intended)'), ('tcp6_loopback_other_port', 'blocked'), ('udp6_sendto_loopback', 'blocked'), ('udp6_connected_loopback', 'blocked'), ('v4mapped_to_gateway', 'works (intended)'), ('v4mapped_other_port', 'blocked'), ('tcp6_own_ula_address', 'blocked'), ('tcp6_remote_gateway_allowlisted', 'works (intended)'), ('tcp6_remote_not_allowlisted', 'blocked'), ('tcp4_loopback_gateway', 'works (intended)'), ('tcp4_other_port', 'blocked')]]
+07:29:27 ok   [ipv6_live] across hosts over IPv6: the allowlisted gateway address on aineb-gw receives the agent; any other port there does not   [received at the allowlisted port: 1; at the other port: 0]
+07:29:27 ok   [ipv6_live] FINDING: the cgroup policy has no ingress hook: a confined agent that LISTENS can be reached from another host and send data back   [{'ipv6': 'SECRET-FROM-CONFINED-AGENT fd20:11c:daca::1:0:0', 'ipv4': 'SECRET-FROM-CONFINED-AGENT ::ffff:10.20.0.10'} -> leaked over ['ipv6', 'ipv4']]
+07:29:27 ---- ingress_aineb_run
+07:29:29 ok   [ingress_aineb_run] under aineb-run the same agent cannot be reached from another host: it cannot listen (Landlock TCP bind) or its namespace has only loopback   [{'listener': "listener failed: PermissionError(13, 'Permission denied')", 'ipv6': 'refused/failed: Connection refused', 'ipv4': 'refused/failed: Connection refused'}]
+07:29:29 ---- hostd_discovery
+07:30:56 FAIL [hostd_discovery] aineb-hostd finds the unconfined "claude" and its direct connection to a hosted model API (bypass)   [[]]
+07:30:56 FAIL [hostd_discovery] it suggests the aineb-run command to confine it   [[]]
+07:30:56 FAIL [hostd_discovery] the same agent started under aineb-run is reported confined, with no bypass   [[]]
+07:30:57 FAIL [hostd_discovery] events for the console: agent.unconfined, bypass.detected and agent.confined   [['agent.confined', 'agent.unconfined']]
+07:30:57 12 checks, 4 failed; results in /opt/aineb-lab/results/phase22_endpoint_results.json

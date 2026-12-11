@@ -44,14 +44,14 @@
       "id": "CR0",
       "label": "phase 13 RA node process started (admin port answers)",
       "pass": true,
-      "observed": "32825"
+      "observed": "33791"
     },
     {
       "group": "rolling-ra-upgrade",
       "id": "CR1",
       "label": "two phase 14 nodes and one phase 13 node form one Raft cluster; a phase 14 gateway follows it",
       "pass": true,
-      "observed": "(true, true, [(1, \"Leader\", Some(1)), (2, \"Follower\", Some(1))])"
+      "observed": "(true, true, [(1, \"Follower\", Some(2)), (2, \"Leader\", Some(2))])"
     },
     {
       "group": "rolling-ra-upgrade",
@@ -65,14 +65,14 @@
       "id": "CR1b",
       "label": "the phase 13 node holds the same replicated log (it is a real member, not idle)",
       "pass": true,
-      "observed": "Object {\"commit\": Number(1), \"leader\": Number(1), \"log_len\": Number(2), \"node\": Number(3), \"ready\": Bool(false), \"role\": String(\"follower\"), \"term\": Number(1)}"
+      "observed": "Object {\"commit\": Number(1), \"leader\": Number(2), \"log_len\": Number(2), \"node\": Number(3), \"ready\": Bool(false), \"role\": String(\"follower\"), \"term\": Number(1)}"
     },
     {
       "group": "rolling-ra-upgrade",
       "id": "CR3",
       "label": "phase 14 leader crashes: the cluster (one phase 14 + one phase 13 node) re-elects; gateway live",
       "pass": true,
-      "observed": "(true, true, Object {\"commit\": Number(1), \"leader\": Number(2), \"log_len\": Number(3), \"node\": Number(3), \"ready\": Bool(false), \"role\": String(\"follower\"), \"term\": Number(2)}, [(1, \"Leader\", Some(1), 1, 2), (2, \"Leader\", Some(2), 2, 3)])"
+      "observed": "(true, true, Object {\"commit\": Number(1), \"leader\": Number(1), \"log_len\": Number(3), \"node\": Number(3), \"ready\": Bool(false), \"role\": String(\"follower\"), \"term\": Number(2)}, [(1, \"Leader\", Some(1), 2, 3), (2, \"Leader\", Some(2), 1, 2)])"
     },
     {
       "group": "mixed-replicas",
@@ -86,7 +86,7 @@
       "id": "CO1",
       "label": "phase 14 gateway binary starts from a phase 13 config file",
       "pass": true,
-      "observed": "43403"
+      "observed": "35451"
     },
     {
       "group": "old-clients",

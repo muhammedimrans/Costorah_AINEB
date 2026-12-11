@@ -63,6 +63,28 @@ pub struct ConnHello {
     pub jti: [u8; 16],
 }
 
+/// Detect a dead authority node within seconds (phase 22 on GCP). A node whose MACHINE crashed sends no FIN or RST,
+/// so a blocking read on its channel never returned: the gateway never reconnected to it, and when that node later
+/// became leader no heartbeat reached the gateway, which stayed fenced. Keepalive probes after 2 s idle, every 1 s,
+/// 3 misses = dead (about 5 s); TCP_USER_TIMEOUT bounds unacknowledged writes the same way.
+pub fn keepalive(s: &TcpStream) {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::fd::AsRawFd;
+        let fd = s.as_raw_fd();
+        let set = |level: libc::c_int, opt: libc::c_int, v: libc::c_int| unsafe {
+            libc::setsockopt(fd, level, opt, &v as *const libc::c_int as *const libc::c_void, std::mem::size_of::<libc::c_int>() as libc::socklen_t)
+        };
+        set(libc::SOL_SOCKET, libc::SO_KEEPALIVE, 1);
+        set(libc::IPPROTO_TCP, libc::TCP_KEEPIDLE, 2);
+        set(libc::IPPROTO_TCP, libc::TCP_KEEPINTVL, 1);
+        set(libc::IPPROTO_TCP, libc::TCP_KEEPCNT, 3);
+        set(libc::IPPROTO_TCP, libc::TCP_USER_TIMEOUT, 5000);
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = s;
+}
+
 pub fn write_frame<T: Serialize>(s: &mut TcpStream, m: &T) -> io::Result<()> {
     let b = postcard::to_allocvec(m).map_err(|_| io::Error::from(io::ErrorKind::InvalidData))?;
     let mut f = (b.len() as u32).to_be_bytes().to_vec();
@@ -197,6 +219,7 @@ impl Ra {
 
     fn serve_gw(self: Arc<Self>, mut s: TcpStream) {
         let _ = s.set_nodelay(true);
+        keepalive(&s);
         let Ok(Msg::Hello { id, last_epoch }) = read_frame::<Msg>(&mut s) else { return };
         let serial = self.serial.fetch_add(1, SeqCst);
         self.gws.lock().unwrap().insert(serial, (id, s.try_clone().unwrap()));
@@ -366,6 +389,7 @@ impl Gw {
                 }
                 if let Ok(mut s) = TcpStream::connect_timeout(&ra_addr, Duration::from_millis(500)) {
                     let _ = s.set_nodelay(true);
+                    keepalive(&s);
                     let le = gw.st.last_epoch.load(SeqCst);
                     if write_frame(&mut s, &Msg::Hello { id, last_epoch: le }).is_ok() {
                         if let Ok(c) = s.try_clone() {
@@ -564,9 +588,18 @@ impl Gw {
                     st.stale_beats.fetch_add(1, SeqCst); // replayed or delayed beat: do not refresh liveness
                     return;
                 }
+                let le = st.last_epoch.load(SeqCst);
+                if b.latest_epoch < le && b.term > 0 {
+                    // a CLUSTER member BEHIND what we already applied: normally a deposed leader that has not stepped
+                    // down yet (its term is still the highest we have seen, but the new leader's entries reached us
+                    // before the new leader's first beat; phase 22 on GCP: a ~100 ms false fence on both gateways).
+                    // It must not keep us alive: no liveness refresh, so if nothing current arrives we fence after
+                    // stale_ms (fail closed). A single authority (term 0) has no such race: it fences at once below.
+                    st.stale_beats.fetch_add(1, SeqCst);
+                    return;
+                }
                 st.last_beat_seq.store(b.seq, SeqCst);
                 st.last_beat_ns.store(now_ns(), SeqCst);
-                let le = st.last_epoch.load(SeqCst);
                 if b.latest_epoch < le {
                     // the authority is BEHIND what we already applied: log rollback or data loss. Fail closed and stay fenced.
                     if !st.fenced.load(SeqCst) {

@@ -1,0 +1,28 @@
+04:28:07 environment {"vms": {"aineb-ra1": {"ip": "10.20.0.31", "zone": "us-central1-a", "machine": "e2-small"}, "aineb-ra2": {"ip": "10.20.0.32", "zone": "us-central1-b", "machine": "e2-small"}, "aineb-ra3": {"ip": "10.20.0.33", "zone": "us-central1-c", "machine": "e2-small"}}, "gateways": {"gwA": {"ip": "10.20.0.10", "zone": "us-central1-a"}, "gwB": {"ip": "10.20.0.11", "zone": "us-central1-b"}}, "driver": "aineb-gw (us-central1-a, e2-standard-2)", "stale_ms": 3000, "binaries": "release build, from the aineb image built on aineb-gw", "kernel": {"aineb-ra1": "6.1.0-57-cloud-amd64", "aineb-ra2": "6.1.0-57-cloud-amd64", "aineb-ra3": "6.1.0-57-cloud-amd64"}, "rtt_ms_from_driver": {"aineb-ra1": 0.601, "aineb-ra2": 1.191, "aineb-ra3": 1.108}, "rtt_ms_between_nodes": {"ra1-ra2": 1.092, "ra1-ra3": 1.202, "ra2-ra3": 1.442}}
+04:28:42 cluster after 0.0 s: [('leader', 1, True), ('follower', 1, False), ('follower', 1, False)]
+04:28:42 ok   [setup] 3 authority nodes in 3 zones elect one ready leader   [leader node 1]
+04:28:44 ok   [setup] both gateways (zones a and b), each pointed at all 3 nodes, become healthy   [[200, 200]]
+04:28:44 ok   [setup] an agent is served by both gateways
+04:28:44 ---- contrast
+04:28:44 ok   [contrast_memory_store] control: with per-gateway memory stores, a request accepted by gateway A replays on gateway B   [A 200, replay on B (200, '{"ok":true}')]
+04:28:49 ok   [setup] both gateways restarted on the shared Redis store
+04:28:49 ---- shared
+04:28:49 ok   [shared_store] shared Redis store: a request accepted by gateway A is refused as a replay on gateway B (other machine)   [A 200, replay on B (401, '{"error":"unauthorized"}')]
+04:28:49 ok   [shared_store] and refused on gateway A itself   [(401, '{"error":"unauthorized"}')]
+04:28:50 FAIL [shared_store] cost of the shared store across zones (100 requests per gateway, client-side time)   [memory p50 4.3 ms; redis A p50 6.0 p95 6.8; B p50 8.9 p95 11.0]
+04:28:50 ---- down
+04:28:51 ok   [redis_down_restart] Redis stopped: both gateways refuse (503, fail closed), never allow   [[503, 503]]
+04:29:02 ok   [redis_down_restart] Redis back with a NEW run_id (all nonces lost): requests refused for the blackout (11 s) on both gateways, then served   [first 200 after Redis came back: A 10.2 s, B 10.2 s]
+04:29:02 ok   [redis_down_restart] a request captured before the restart cannot be replayed after the blackout (its proof has expired)   [(401, '{"error":"unauthorized"}')]
+04:29:02 ---- partition
+04:29:03 ok   [partition_gateway_redis] gateway B cut off from Redis: refuses (503) after about timeout_ms; gateway A unaffected   [B 503 in 612 ms]
+04:29:03 ok   [partition_gateway_redis] healed: gateway B serves again at once (same Redis run_id, no blackout)
+04:29:03 ---- netem
+04:29:08 ok   [netem_redis] Redis VM delayed by 100 ms (under timeout_ms 300): gateway answers 200   [{200: 10}, p50 106.2 ms]
+04:29:23 ok   [netem_redis] Redis VM delayed by 400 ms (over timeout_ms 300): gateway answers 503   [{503: 10}, p50 304.3 ms]
+04:29:23 ---- failover
+04:29:23 ok   [failover_to_replica] the replica in zone b is in sync with the primary   [# Replication role:slave master_host:10.20.0.33 master_port:6379 master_link_status:up master_last_io_seconds_ago:0 master_sync_in_progress:0 slave_read_repl_of]
+04:29:25 ok   [failover_to_replica] right after the failover the gateways refuse: new run_id, so the blackout starts (a nonce may not have replicated)   [503]
+04:29:47 ok   [failover_to_replica] after the blackout both gateways serve from the promoted replica   [23.4 s after the primary died]
+04:29:47 ok   [failover_to_replica] a request accepted just before the failover cannot be replayed afterwards   [(401, '{"error":"unauthorized"}')]
+04:29:49 19 checks, 1 failed; results in /opt/aineb-lab/results/phase22_multivm_redis_results.json

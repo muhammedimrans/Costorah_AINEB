@@ -5,6 +5,8 @@
 //!   GET  /status
 //! CLUSTER mode (3 or 5 nodes, high availability): add
 //!   --node-id N --peers "2=host:7102,3=host:7103" --rpc-listen host:7100 --cluster-key-file <hex32> --dir <state dir>
+//!   [--peer-rtt-ms N]  nodes in different regions: the worst round trip between two of them. Node-to-node timeouts
+//!   and the election timeout stretch to fit (phase 22: at 270 ms, the LAN defaults could never reach the far node).
 //! and use --listen for the GATEWAY channel of this node. Revocations succeed only on the leader (503 not_leader + leader id
 //! elsewhere) and only after a majority stored them.
 //! THRESHOLD mode (phase 14): in cluster mode, replace --key with --frost-share <share.json> (from
@@ -77,9 +79,11 @@ fn main() {
             (id.parse().expect("peer id"), a.to_string())
         }).collect();
         let ck = unhex32(&std::fs::read_to_string(need("cluster-key-file")).expect("cluster key file"));
+        // nodes in different regions: the worst round trip between two of them (timeouts and elections stretch)
+        let rtt: u64 = f.get("peer-rtt-ms").map(|v| v.parse().expect("--peer-rtt-ms N")).unwrap_or(0);
         let cfg = ClusterCfg {
             id: need("node-id").parse().expect("node-id"), rpc_listen: need("rpc-listen"), gw_listen: need("listen"), peers, sk: sk.clone(), cluster_key: ck,
-            dir: Some(need("dir")), election_ms: (800, 1600), heartbeat_ms: 150,
+            dir: Some(need("dir")), election_ms: (800u64.max(6 * rtt), 1600u64.max(12 * rtt)), heartbeat_ms: 150, peer_rtt_ms: rtt,
         };
         let started = match share.clone() {
             Some(th) => RaNode::start_threshold(cfg, th),

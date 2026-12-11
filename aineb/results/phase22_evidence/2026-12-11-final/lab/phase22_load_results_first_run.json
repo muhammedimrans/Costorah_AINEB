@@ -1,0 +1,249 @@
+{
+  "suite": "Phase 22 test 1: revocation authority cluster on separate GCP VMs in three zones (real network, real faults)",
+  "environment": {
+    "vms": {
+      "aineb-ra1": {
+        "ip": "10.20.0.31",
+        "zone": "us-central1-a",
+        "machine": "e2-small"
+      },
+      "aineb-ra2": {
+        "ip": "10.20.0.32",
+        "zone": "us-central1-b",
+        "machine": "e2-small"
+      },
+      "aineb-ra3": {
+        "ip": "10.20.0.33",
+        "zone": "us-central1-c",
+        "machine": "e2-small"
+      }
+    },
+    "gateways": {
+      "gwL1": {
+        "ip": "10.20.0.61",
+        "zone": "us-central1-a"
+      },
+      "gwL2": {
+        "ip": "10.20.0.62",
+        "zone": "us-central1-b"
+      }
+    },
+    "driver": "aineb-gw (us-central1-a, e2-standard-2)",
+    "stale_ms": 3000,
+    "binaries": "release build, from the aineb image built on aineb-gw",
+    "kernel": {
+      "aineb-ra1": "6.1.0-57-cloud-amd64",
+      "aineb-ra2": "6.1.0-57-cloud-amd64",
+      "aineb-ra3": "6.1.0-57-cloud-amd64"
+    },
+    "rtt_ms_from_driver": {
+      "aineb-ra1": 0.587,
+      "aineb-ra2": 1.137,
+      "aineb-ra3": 1.168
+    },
+    "rtt_ms_between_nodes": {
+      "ra1-ra2": 1.058,
+      "ra1-ra3": 1.207,
+      "ra2-ra3": 1.242
+    },
+    "loader": "aineb-load (us-central1-a, e2-standard-4)",
+    "gateways_vm": "e2-standard-2 (2 vCPU, 8 GB), Debian 12, release build",
+    "load_balancer": "internal passthrough NLB 10.20.0.70:9443, TCP health check every 2 s, 2 failures = unhealthy",
+    "request": "GET /api/load, signed, new TCP connection each (Connection: close), no TLS; replay check in Redis on aineb-ra3 (zone c)"
+  },
+  "metrics": {
+    "direct_gwL1_8_conns": {
+      "conns": 8,
+      "secs": 20.0,
+      "responses": 32788,
+      "rps": 1639.1,
+      "ok_rps": 1639.1,
+      "p50_ms": 4.492,
+      "p90_ms": 7.054,
+      "p99_ms": 9.652,
+      "max_ms": 20.391,
+      "codes": {
+        "200": 32788
+      },
+      "errors": {}
+    },
+    "direct_gwL1_32_conns": {
+      "conns": 32,
+      "secs": 20.0,
+      "responses": 44492,
+      "rps": 2223.1,
+      "ok_rps": 2223.1,
+      "p50_ms": 13.869,
+      "p90_ms": 21.28,
+      "p99_ms": 27.734,
+      "max_ms": 57.866,
+      "codes": {
+        "200": 44492
+      },
+      "errors": {}
+    },
+    "direct_gwL1_64_conns": {
+      "conns": 64,
+      "secs": 20.0,
+      "responses": 43092,
+      "rps": 2151.3,
+      "ok_rps": 2151.3,
+      "p50_ms": 27.815,
+      "p90_ms": 45.108,
+      "p99_ms": 68.207,
+      "max_ms": 123.935,
+      "codes": {
+        "200": 43092
+      },
+      "errors": {}
+    },
+    "lb_32_conns": {
+      "conns": 32,
+      "secs": 20.0,
+      "responses": 0,
+      "rps": 0.0,
+      "ok_rps": 0.0,
+      "p50_ms": 0.0,
+      "p90_ms": 0.0,
+      "p99_ms": 0.0,
+      "max_ms": 0.0,
+      "codes": {},
+      "errors": {
+        "connect: connection refused": 754548
+      },
+      "share_gwL1": 0.0
+    },
+    "lb_64_conns": {
+      "conns": 64,
+      "secs": 20.0,
+      "responses": 0,
+      "rps": 0.0,
+      "ok_rps": 0.0,
+      "p50_ms": 0.0,
+      "p90_ms": 0.0,
+      "p99_ms": 0.0,
+      "max_ms": 0.0,
+      "codes": {},
+      "errors": {
+        "connect: connection refused": 745322
+      },
+      "share_gwL1": 0.0
+    },
+    "lb_128_conns": {
+      "conns": 128,
+      "secs": 20.0,
+      "responses": 0,
+      "rps": 0.0,
+      "ok_rps": 0.0,
+      "p50_ms": 0.0,
+      "p90_ms": 0.0,
+      "p99_ms": 0.0,
+      "max_ms": 0.0,
+      "codes": {},
+      "errors": {
+        "connect: connection refused": 723156
+      },
+      "share_gwL1": 0.0
+    },
+    "failover_under_load": {
+      "conns": 32,
+      "secs": 40.0,
+      "responses": 0,
+      "rps": 0.0,
+      "ok_rps": 0.0,
+      "p50_ms": 0.0,
+      "p90_ms": 0.0,
+      "p99_ms": 0.0,
+      "max_ms": 0.0,
+      "codes": {},
+      "errors": {
+        "connect: connection refused": 1532690
+      }
+    }
+  },
+  "summary": {
+    "total": 13,
+    "failed": 5,
+    "seconds": 349
+  },
+  "checks": [
+    {
+      "section": "setup",
+      "check": "3 authority nodes in 3 zones elect one ready leader",
+      "ok": true,
+      "observed": "leader node 1"
+    },
+    {
+      "section": "setup",
+      "check": "both gateways (zones a and b), each pointed at all 3 nodes, become healthy",
+      "ok": true,
+      "observed": "[200, 200]"
+    },
+    {
+      "section": "setup",
+      "check": "an agent is served by both gateways",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "setup",
+      "check": "both load-test gateways healthy on the shared Redis store, local nginx upstream",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "setup",
+      "check": "the load balancer address answers (an unsigned request is refused by a gateway behind it: 401)",
+      "ok": false,
+      "observed": "000"
+    },
+    {
+      "section": "single_gateway",
+      "check": "one gateway (e2-standard-2), 8 connections: every response 200",
+      "ok": true,
+      "observed": "1639.1 req/s, p50 4.492 ms, p99 9.652 ms, errors {}; gateway load 1.02 0.25 0.08"
+    },
+    {
+      "section": "single_gateway",
+      "check": "one gateway (e2-standard-2), 32 connections: every response 200",
+      "ok": true,
+      "observed": "2223.1 req/s, p50 13.869 ms, p99 27.734 ms, errors {}; gateway load 9.01 2.14 0.70"
+    },
+    {
+      "section": "single_gateway",
+      "check": "one gateway (e2-standard-2), 64 connections: every response 200",
+      "ok": true,
+      "observed": "2151.3 req/s, p50 27.815 ms, p99 68.207 ms, errors {}; gateway load 17.88 4.73 1.60"
+    },
+    {
+      "section": "load_balanced",
+      "check": "two gateways behind the load balancer, 32 connections: every response 200, both gateways used",
+      "ok": false,
+      "observed": "0.0 req/s, p50 0.0 ms, p99 0.0 ms; gwL1 share 0%; errors {'connect: connection refused': 754548}"
+    },
+    {
+      "section": "load_balanced",
+      "check": "two gateways behind the load balancer, 64 connections: every response 200, both gateways used",
+      "ok": false,
+      "observed": "0.0 req/s, p50 0.0 ms, p99 0.0 ms; gwL1 share 0%; errors {'connect: connection refused': 745322}"
+    },
+    {
+      "section": "load_balanced",
+      "check": "two gateways behind the load balancer, 128 connections: every response 200, both gateways used",
+      "ok": false,
+      "observed": "0.0 req/s, p50 0.0 ms, p99 0.0 ms; gwL1 share 0%; errors {'connect: connection refused': 723156}"
+    },
+    {
+      "section": "failover_under_load",
+      "check": "gateway gwL2 killed 10 s into a 40 s run (32 connections) and restarted 15 s later: service continued through gwL1",
+      "ok": false,
+      "observed": "0.0 req/s; failed 1532690 of 1532690 (100.00%): {'connect: connection refused': 1532690} codes {}"
+    },
+    {
+      "section": "failover_under_load",
+      "check": "gwL2 back in rotation after the restart",
+      "ok": true,
+      "observed": ""
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+07:32:41 environment {"vms": {"aineb-ra1": {"ip": "10.20.0.31", "zone": "us-central1-a", "machine": "e2-small"}, "aineb-ra2": {"ip": "10.20.0.32", "zone": "us-central1-b", "machine": "e2-small"}, "aineb-ra3": {"ip": "10.20.0.33", "zone": "us-central1-c", "machine": "e2-small"}}, "gateways": {"gwL1": {"ip": "10.20.0.61", "zone": "us-central1-a"}, "gwL2": {"ip": "10.20.0.62", "zone": "us-central1-b"}}, "driver": "aineb-gw (us-central1-a, e2-standard-2)", "stale_ms": 3000, "binaries": "release build, from the aineb image built on aineb-gw", "kernel": {"aineb-ra1": "6.1.0-57-cloud-amd64", "aineb-ra2": "6.1.0-57-cloud-amd64", "aineb-ra3": "6.1.0-57-cloud-amd64"}, "rtt_ms_from_driver": {"aineb-ra1": 0.662, "aineb-ra2": 1.175, "aineb-ra3": 1.086}, "rtt_ms_between_nodes": {"ra1-ra2": 1.026, "ra1-ra3": 1.069, "ra2-ra3": 1.334}}
+07:33:32 cluster after 0.0 s: [('leader', 1, True), ('follower', 1, False), ('follower', 1, False)]
+07:33:32 ok   [setup] 3 authority nodes in 3 zones elect one ready leader   [leader node 1]
+07:33:34 ok   [setup] both gateways (zones a and b), each pointed at all 3 nodes, become healthy   [[200, 200]]
+07:33:34 ok   [setup] an agent is served by both gateways
+07:33:35 ---- load
+07:33:48 ok   [setup] both load-test gateways healthy on the shared Redis store, local nginx upstream
+07:33:49 ok   [setup] the load balancer address answers (an unsigned request is refused by a gateway behind it: 401)   [401]
+07:34:11 ok   [single_gateway] one gateway (e2-standard-2), 8 connections: every response 200   [1671.0 req/s, p50 4.451 ms, p99 9.209 ms, errors {}; gateway load 1.81 0.50 0.47]
+07:34:32 ok   [single_gateway] one gateway (e2-standard-2), 32 connections: every response 200   [2246.5 req/s, p50 13.701 ms, p99 28.136 ms, errors {}; gateway load 5.23 1.46 0.79]
+07:34:54 ok   [single_gateway] one gateway (e2-standard-2), 64 connections: every response 200   [2137.6 req/s, p50 28.173 ms, p99 68.322 ms, errors {}; gateway load 18.68 4.79 1.91]
+07:35:15 ok   [load_balanced] two gateways behind the load balancer, 32 connections: every response 200, both gateways used   [4121.6 req/s, p50 6.953 ms, p99 18.525 ms; gwL1 share 50%; errors {}]
+07:35:37 ok   [load_balanced] two gateways behind the load balancer, 64 connections: every response 200, both gateways used   [4314.5 req/s, p50 12.715 ms, p99 43.558 ms; gwL1 share 50%; errors {}]
+07:35:58 ok   [load_balanced] two gateways behind the load balancer, 128 connections: every response 200, both gateways used   [4117.3 req/s, p50 26.844 ms, p99 95.229 ms; gwL1 share 50%; errors {}]
+07:36:40 FAIL [failover_under_load] gateway gwL2 killed 10 s into a 40 s run (32 connections) and restarted 15 s later: service continued through gwL1   [3090.2 req/s; failed 9503 of 133131 (7.14%): {'no status': 8, 'connect: connection refused': 9468, 'read: connection reset': 27} codes {'200': 123628}]
+07:36:40 ok   [failover_under_load] gwL2 back in rotation after the restart
+07:36:40 13 checks, 1 failed; results in /opt/aineb-lab/results/phase22_load_results.json

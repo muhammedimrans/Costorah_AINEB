@@ -193,7 +193,7 @@ fn phase14_compat() {
     let mk = |i: usize| ClusterCfg {
         id: i as u32 + 1, rpc_listen: format!("127.0.0.1:{}", rpc[i]), gw_listen: format!("127.0.0.1:{}", gwp[i]),
         peers: (0..3).filter(|j| *j != i).map(|j| (j as u32 + 1, format!("127.0.0.1:{}", rpc[j]))).collect(),
-        sk: SigningKey::from_bytes(&[200; 32]), cluster_key: [7; 32], dir: Some(dir.join(format!("th{i}")).to_string_lossy().to_string()), election_ms: (250, 500), heartbeat_ms: 50,
+        sk: SigningKey::from_bytes(&[200; 32]), cluster_key: [7; 32], dir: Some(dir.join(format!("th{i}")).to_string_lossy().to_string()), election_ms: (250, 500), heartbeat_ms: 50, peer_rtt_ms: 0,
     };
     let nodes: Vec<RaNode> = (0..3).map(|i| RaNode::start_threshold(mk(i), shares[i].clone()).unwrap()).collect();
     let leader = || nodes.iter().find(|n| n.role() == Role::Leader && n.is_ready());
@@ -235,7 +235,7 @@ fn phase14_compat() {
             n14.push(RaNode::start(ClusterCfg {
                 id: i as u32 + 1, rpc_listen: format!("127.0.0.1:{}", rpc[i]), gw_listen: format!("127.0.0.1:{}", gwp[i]),
                 peers: (0..3).filter(|j| *j != i).map(|j| (j as u32 + 1, format!("127.0.0.1:{}", rpc[j]))).collect(),
-                sk: rk.clone(), cluster_key: [8; 32], dir: Some(dir.join(format!("mix{i}")).to_string_lossy().to_string()), election_ms: (800, 1600), heartbeat_ms: 150,
+                sk: rk.clone(), cluster_key: [8; 32], dir: Some(dir.join(format!("mix{i}")).to_string_lossy().to_string()), election_ms: (800, 1600), heartbeat_ms: 150, peer_rtt_ms: 0,
             }).unwrap());
         }
         // the node-3 ports in rpc/gwp are not bound yet, so a fresh free port could collide with them: keep it distinct

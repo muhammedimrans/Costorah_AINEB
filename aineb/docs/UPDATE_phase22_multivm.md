@@ -78,6 +78,122 @@ Until phase 21, every distributed test ran on one machine. They used one process
 2. **The gateway takes a single Redis address.** There is no Sentinel or Cluster client, so a failover needs a stable address in front of Redis: a GCP internal load balancer, a VIP, or Sentinel moving an alias IP. Expect about one blackout (11 s) or more of refusals per failover.
 3. **An unreachable Redis costs about 2 × `timeout_ms` per request** before the 503, because of the retry on a fresh connection. Keep `timeout_ms` low, which is the default of 200 ms.
 
+## Code changes from these runs
+
+Every change below came from a failure on real machines, has a regression test or a rerun on GCP, and keeps the local suites green: `ra_cluster`, `p14_threshold`, `p14_compat`, `revocation_propagation`, `p17_multihost` and `p20_services`.
+
+| Problem found on GCP | Change |
+|---|---|
+| Acknowledgement took about 140 ms on a 1 ms network: the leader replicated only on the 150 ms heartbeat tick | A proposal starts a replication round immediately (`ra_cluster.rs`, `propose`) |
+| The slowest follower set the commit time: a replication round waited for every reply | The leader commits as soon as a majority has stored the entry (`advance_commit` per reply) |
+| A node 270 ms away (us-central1 to Mumbai) could never be reached, because the node-to-node connect timeout is 120 ms. With one US node down there was no quorum, so revocations were not acknowledged and both gateways fenced | `aineb-ra --peer-rtt-ms N` (`ClusterCfg.peer_rtt_ms`) stretches the connect, IO, round and vote timeouts and the election timeout. 0 keeps the LAN timings. |
+| After an authority node's *machine* crashed (no FIN or RST), each gateway stayed blocked reading the dead connection and never reconnected to that node. When the node later became leader, both gateways fenced and stayed fenced | TCP keepalive (2 s idle, 1 s interval, 3 probes) and `TCP_USER_TIMEOUT` 5 s on both ends of the gateway–authority channel (`revocation::keepalive`) |
+| During a leader partition both gateways were fenced for about 100 ms. The new leader's entries arrived before its first beat, and a beat from the deposed leader (same term, not yet stepped down) was behind the gateway's epoch, which the gateway treated as a rollback | A cluster beat (term > 0) that is behind the applied epoch is ignored and refreshes no liveness. A single authority (term 0) still fences at once on rollback. |
+| `aineb-hostd` resolved its watch list (hosted model APIs) only at startup. An unconfined "claude" connected to api.anthropic.com was listed as an agent but not as a bypass | The watch list is resolved at every scan, and addresses seen earlier are kept |
+| No way to measure capacity | `aineb-tool load`: a closed-loop load generator with one pass per thread, a fresh signature and a new connection per request, printing a JSON summary |
+
+**Test 1 on the final build: 56 of 56 checks pass**, including the leader partition with no false fence. The results file is `results/phase22_multivm_ra_results_fixed.json`, copied from `aineb-gw` with the evidence.
+
+**Rolling upgrade from the old to the new `aineb-ra`** (`results/phase22_rolling_upgrade_results.json`, 11/11): every node was replaced in turn, followers first and the leader last, under continuous traffic on both gateways. No request was refused, every revocation made during the roll was enforced, and acknowledgement p50 went from 149.5 ms to 14.9 ms. Test 1 rerun on the new build: acknowledgement p50 10 ms, and a gateway reopens 0.4 s after a partition heals instead of 3.6 s.
+
+## Test 3: authority cluster and gateway across a WAN (us-central1 and Mumbai)
+
+`results/phase22_multivm_wan_results.json`: **26 of 26 checks pass**, on the final build with `--peer-rtt-ms 300` and `stale_ms` 6100.
+
+### Setup
+
+| Role | Where |
+|---|---|
+| Authority nodes | `aineb-ra1` (us-central1-a), `aineb-ra2` (us-central1-b), `aineb-ra4` (asia-south1-a, Mumbai) |
+| Gateways | A in us-central1-a, M in Mumbai, each pointed at all three nodes |
+| The protected service | us-central1 |
+
+Round trip: 1.1 ms between the US nodes, 264–279 ms between the regions.
+
+### Results
+
+| Scenario | Result |
+|---|---|
+| **Propagation** (15 revocations) | Acknowledged in p50 13 ms by the US majority. Enforced on gateway A 6 ms after the acknowledgement. Gateway M answered 401 542 ms after it, which includes the driver's own request across the WAN (about two round trips), so the push itself adds only a few ms. |
+| **One US node down** | Every commit now needs Mumbai: p50 551 ms, p95 568 ms (two WAN round trips: the leader's append and the reply). Committed and enforced everywhere, gateways stayed healthy. |
+| **Leader in Mumbai** | US clients still get revocations: acknowledgement p50 1.09 s from the US driver. Gateway A enforces 6 ms after the acknowledgement. Heartbeats signed in Mumbai keep the US gateway healthy. |
+| **Mumbai cut off from the US majority** | The Mumbai gateway fences 7.4 s after both cuts are in place (`stale_ms` 6100, sampled every 0.5 s). The US side keeps acknowledging (13.7 ms) and enforcing. After healing, the Mumbai gateway reopens and enforces the revocation it missed before serving. |
+| **Heartbeats to the Mumbai gateway delayed** (tc filter on the nodes' egress to that gateway only) | 1000 ms: stays open, and a revocation is enforced 1.65 s after the acknowledgement. 7600 ms (over `stale_ms`): fences (fail closed). |
+| **Rolling restart of all three nodes** (including Mumbai) under traffic | No request refused, every revocation enforced. |
+
+### Findings
+
+1. **The LAN timeouts made a cross-region member dead weight.** The first run, with the old build, failed the "one US node down" scenario: no quorum, gateways fenced. Fixed by `--peer-rtt-ms`; the log is in the evidence.
+2. **Put the majority in one region.** With two US nodes and one in Mumbai, commits stay at about 13 ms. They rise to about 550 ms when a US node is down, and to about 1.1 s when the leader is in Mumbai.
+3. **`stale_ms` must cover a WAN election.** Elections take up to 12 × RTT with `--peer-rtt-ms`, so the lab used `stale_ms` = 12 × 300 + 2500 = 6100 ms. With 3000 ms, gateways would fence during an ordinary failover across regions.
+4. **The gateway's own connect timeout to an authority node is 500 ms.** That is fine at 270 ms, but a node more than about 450 ms away could not be reached.
+
+## Test 4: capacity behind a Google Cloud internal load balancer
+
+`results/phase22_load_results.json`: 12 of 13 checks pass; the one failure is the failover criterion, explained below.
+
+### Setup
+
+| Role | What |
+|---|---|
+| Gateways | `aineb-gwl1` (zone a) and `aineb-gwl2` (zone b), e2-standard-2, release build, a local nginx as the protected service, the shared Redis replay store on `aineb-ra3` (zone c) |
+| Load balancer | Internal passthrough, 10.20.0.70:9443, TCP health check every 2 s (2 failures = unhealthy) |
+| Load generator | `aineb-load` (e2-standard-4) running `aineb-tool load` |
+
+Each request carries a new signature and uses a new TCP connection. It is fully checked: pass, proof of possession, replay check in Redis across zones, revocation state, route and audit append.
+
+### Results
+
+| Target | Connections | Requests/s | p50 | p99 | Errors |
+|---|---|---|---|---|---|
+| One gateway | 8 | 1,671 | 4.5 ms | 9.2 ms | 0 |
+| One gateway | 32 | 2,247 | 13.7 ms | 28.1 ms | 0 |
+| One gateway | 64 | 2,138 | 28.2 ms | 68.3 ms | 0 |
+| Load balancer, 2 gateways | 32 | 4,122 | 7.0 ms | 18.5 ms | 0, split 50/50 |
+| Load balancer, 2 gateways | 64 | 4,315 | 12.7 ms | 43.6 ms | 0, split 50/50 |
+| Load balancer, 2 gateways | 128 | 4,117 | 26.8 ms | 95.2 ms | 0, split 50/50 |
+
+- **Saturation:** one e2-standard-2 gateway saturates at about 2,200 requests a second in this worst-case pattern. Two scale almost linearly to about 4,300.
+- **Phase 17 comparison:** its single-gateway figure was 673/s on a debug build with 20 ms Redis.
+
+**Gateway killed under load** (32 connections, 40 s; gwL2 killed at 10 s and restarted at 25 s):
+- 123,628 requests answered 200 (3,090/s) and none wrong.
+- 9,503 connection attempts failed with connection refused or reset. That was the load balancer's detection window, about 4–6 s at a 2 s health-check interval with 2 failures to mark a backend unhealthy, while new connections hashed to the dead gateway.
+- The closed-loop client retries instantly, so a refused connection costs microseconds and the 7.1% overstates the impact. The test's 5% threshold was arbitrary and is recorded as failed.
+- **In practice:** clients should retry a refused connection, and the health check can be shortened.
+
+## Test 5: the endpoint layer on a real VM (live IPv6, ingress, host agent)
+
+`results/phase22_endpoint_results.json`. Run on `aineb-laptop` (kernel 6.12) after the subnet was made dual-stack: internal IPv6 `fd20:11c:daca::/64`.
+
+| Check | Result |
+|---|---|
+| **Phase-9 bypass matrix** (13 eBPF programs, 5 designs) on a kernel with IPv6 ENABLED | Final design (C4): every unprivileged attempt is blocked and legitimate traffic works. `af_packet` and `netlink` as root are outside the cgroup socket hooks, exactly as phase 9 documents (the agent must not hold those capabilities). Their unprivileged variants are blocked. |
+| **Live IPv6** (phase 9 could only run these through `BPF_PROG_TEST_RUN`) | `::1` to the gateway port works. Other ports, the host's own ULA address, UDP6 sendto and connected UDP6 are all blocked. v4-mapped `::ffff:127.0.0.1` follows the IPv4 allowlist. |
+| **IPv6 across hosts** | The allowlisted gateway address on `aineb-gw`'s IPv6 receives the agent; another port on the same host receives nothing. |
+| **Finding: ingress** | The cgroup policy has connect and sendmsg hooks but no ingress hook. A confined agent that *listens* was reached from `aineb-gw` over IPv6 and IPv4 and sent data back on the accepted connection. |
+| **The same agent under `aineb-run`** | It cannot even listen (Landlock ABI 6 restricts TCP bind), and its namespace has only loopback, so it is unreachable from another host. Use `aineb-run` (or add a `cgroup/sock_ops` or ingress `cgroup_skb` rule) where inbound matters. |
+| **`aineb-hostd`** (final build) | It finds the unconfined "claude" and its direct connections to api.anthropic.com (`bypass.detected`), and suggests the `aineb-run` command to confine it. The same agent started under `aineb-run` is reported confined, with no bypass. The console gets `agent.unconfined`, `bypass.detected` and `agent.confined`. The first run missed the bypass, because the watch list was stale (fixed above). |
+
+Final run: **12 of 12 checks pass**.
+
+## Test 6: TLS across hosts, post-quantum interop with OpenSSL 3.5
+
+`results/phase22_tls_results.json`: **18 of 18 checks pass**.
+
+- **Client:** `aineb-pq` (Debian 13, OpenSSL 3.5.10) in zone a.
+- **Server:** gateway B on `aineb-gw2` (zone b): rustls 0.23 with aws-lc-rs, TLS 1.3, mutual TLS.
+- This is the first test against an independent TLS stack: phase 11 tested the hybrid rustls to rustls only.
+
+| Check | Result |
+|---|---|
+| **`hybrid_preferred`** | An OpenSSL client offering only X25519MLKEM768, or its usual hybrid-first offer, negotiates **X25519MLKEM768** and the signed request is served (200). A classical-only client gets X25519 and is served. The gateway's counters agree with the client: 2 hybrid, 1 classical. |
+| **Mutual TLS** | No client certificate: refused with `certificate required`. A certificate from another CA: refused with `unknown ca`. |
+| **`hybrid_required`** | The hybrid client is served; a classical-only client is refused, and the refusal is counted. |
+| **`classical_only`** | A client offering only the hybrid gets no handshake; one offering both falls back to X25519. |
+| **Cost** | Full mutual-TLS handshake across zones a and b (`openssl s_client`, process start included): hybrid p50 18 ms, classical p50 19 ms. No measurable difference. |
+
+
 ## Incident: the WAF sidecar after a gateway container restart
 
 The first version of the test-1 driver killed processes named `aineb-gateway`. On `aineb-gw` that included the trial's gateway container, which Docker restarted. The WAF sidecar shares that container's network namespace, so it was left without a network. The trial then refused the WAF-inspected routes with `503 waf_unavailable`: safe, but down for those routes until the WAF container was recreated.
@@ -85,7 +201,7 @@ The first version of the test-1 driver killed processes named `aineb-gateway`. O
 - **The harness:** fixed. It now kills only its own processes, by pid file.
 - **The deployment lesson:** a gateway container that restarts on its own needs its WAF recreated too. Options are to run the WAF in the gateway's container, use a pod (Kubernetes), or watch for `waf_unavailable`.
 
-The evidence for both tests is in `results/phase22_evidence/2026-12-11/`: logs, signed audit files, results, a fresh confinement run and the trial's `try`, with secrets redacted and a SHA256SUMS manifest.
+The evidence for tests 1 and 2 on the original build is in `results/phase22_evidence/2026-12-11/`; the final runs of tests 1–6 (and the failed runs that drove each fix) are in `results/phase22_evidence/2026-12-11-final/`. The archive comes off the VM with `lab/fetch-evidence.sh` (guest attributes, checksum-verified): logs, signed audit files, results, a fresh confinement run and the trial's `try`, with secrets redacted and a SHA256SUMS manifest.
 
 ### Still not covered by test 1
 

@@ -4,9 +4,9 @@
   "passed": 20,
   "sign_latency_us": {
     "n": 42,
-    "p50": 3180,
-    "p99": 4723,
-    "max": 5526
+    "p50": 2388,
+    "p99": 3740,
+    "max": 4221
   },
   "checks": [
     {
@@ -19,7 +19,7 @@
       "id": "TH2",
       "label": "distributed key generation: all three parties agree on the group key; share files round-trip",
       "pass": true,
-      "observed": "\"b666e0660342cf8cb06e6fab634994f525de4d6548e26bec3bb1b7f55f355161\""
+      "observed": "\"3d04f9be97299e4322a649163d09ad953cee67e69f9d6d87310c326604c54343\""
     },
     {
       "id": "TH3",
@@ -49,13 +49,13 @@
       "id": "TH7",
       "label": "revocation proposed, cosigned, committed and applied by the gateway",
       "pass": true,
-      "observed": "(Ok(2), 13)"
+      "observed": "(Ok(2), 5)"
     },
     {
       "id": "TH8",
       "label": "threshold signing latency (one round trip to a follower), measured on this machine",
       "pass": true,
-      "observed": "\"n=42 p50=3180us p99=4723us max=5526us (heartbeat every 50 ms)\""
+      "observed": "\"n=42 p50=2388us p99=3740us max=4221us (heartbeat every 50 ms)\""
     },
     {
       "id": "TH9",
@@ -109,7 +109,7 @@
       "id": "TH17",
       "label": "two nodes down: no cosigner, no heartbeats; the gateway fences itself (fail closed)",
       "pass": true,
-      "observed": "2499"
+      "observed": "2494"
     },
     {
       "id": "TH18",
@@ -121,7 +121,7 @@
       "id": "TH20",
       "label": "new term: an entry rewriting an epoch committed in an earlier term is refused",
       "pass": true,
-      "observed": "(1, 6, \"entry would rewrite a committed epoch\")"
+      "observed": "(1, 7, \"entry would rewrite a committed epoch\")"
     },
     {
       "id": "TH19",

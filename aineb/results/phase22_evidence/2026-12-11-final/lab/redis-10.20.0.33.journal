@@ -1,0 +1,140 @@
+Dec 11 06:03:52 aineb-ra3 systemd[1]: Starting redis-server.service - Advanced key-value store...
+Dec 11 06:03:53 aineb-ra3 redis-server[377]: 377:C 11 Dec 2026 06:03:53.104 * Supervised by systemd. Please make sure you set appropriate values for TimeoutStartSec and TimeoutStopSec in your service unit.
+Dec 11 06:03:53 aineb-ra3 redis-server[377]: 377:C 11 Dec 2026 06:03:53.104 # oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo
+Dec 11 06:03:53 aineb-ra3 redis-server[377]: 377:C 11 Dec 2026 06:03:53.104 # Redis version=7.0.15, bits=64, commit=00000000, modified=0, pid=377, just started
+Dec 11 06:03:53 aineb-ra3 redis-server[377]: 377:C 11 Dec 2026 06:03:53.104 # Configuration loaded
+Dec 11 06:03:53 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:03:53.106 * monotonic clock: POSIX clock_gettime
+Dec 11 06:03:53 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:03:53.111 * Running mode=standalone, port=6379.
+Dec 11 06:03:53 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:03:53.111 # Server initialized
+Dec 11 06:03:53 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:03:53.111 # WARNING Memory overcommit must be enabled! Without it, a background save or replication may fail under low memory condition. Being disabled, it can can also cause failures without low memory condition, see https://github.com/jemalloc/jemalloc/issues/1328. To fix this issue add 'vm.overcommit_memory = 1' to /etc/sysctl.conf and then reboot or run the command 'sysctl vm.overcommit_memory=1' for this to take effect.
+Dec 11 06:03:53 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:03:53.115 * Loading RDB produced by version 7.0.15
+Dec 11 06:03:53 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:03:53.115 * RDB age 5721 seconds
+Dec 11 06:03:53 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:03:53.115 * RDB memory usage when created 0.84 Mb
+Dec 11 06:03:53 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:03:53.115 * Done loading RDB, keys loaded: 0, keys expired: 0.
+Dec 11 06:03:53 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:03:53.115 * DB loaded from disk: 0.001 seconds
+Dec 11 06:03:53 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:03:53.115 * Ready to accept connections
+Dec 11 06:03:53 aineb-ra3 systemd[1]: Started redis-server.service - Advanced key-value store.
+Dec 11 06:03:54 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:03:54.623 * Replica 10.20.0.32:6379 asks for synchronization
+Dec 11 06:03:54 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:03:54.623 * Partial resynchronization not accepted: Replication ID mismatch (Replica asked for '283d3069987d1ddb9938efb1471df9a2c36f4ece', my replication IDs are '5f7aee5cfd940a97d733807290604cf0e2da639e' and '0000000000000000000000000000000000000000')
+Dec 11 06:03:54 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:03:54.623 * Replication backlog created, my new replication IDs are '3c6f08a37c67aec7e29597153c6a779d0261690a' and '0000000000000000000000000000000000000000'
+Dec 11 06:03:54 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:03:54.623 * Delay next BGSAVE for diskless SYNC
+Dec 11 06:03:59 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:03:59.682 * Starting BGSAVE for SYNC with target: replicas sockets
+Dec 11 06:03:59 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:03:59.683 * Background RDB transfer started by pid 1012
+Dec 11 06:03:59 aineb-ra3 redis-server[1012]: 1012:C 11 Dec 2026 06:03:59.686 * Fork CoW for RDB: current 0 MB, peak 0 MB, average 0 MB
+Dec 11 06:03:59 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:03:59.686 # Diskless rdb transfer, done reading from pipe, 1 replicas still up.
+Dec 11 06:03:59 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:03:59.693 * Background RDB transfer terminated with success
+Dec 11 06:03:59 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:03:59.693 * Streamed RDB transfer with replica 10.20.0.32:6379 succeeded (socket). Waiting for REPLCONF ACK from slave to enable streaming
+Dec 11 06:03:59 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:03:59.693 * Synchronization with replica 10.20.0.32:6379 succeeded
+Dec 11 06:32:36 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:32:36.420 * Replica 10.20.0.32:6379 asks for synchronization
+Dec 11 06:32:36 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:32:36.420 * Partial resynchronization request from 10.20.0.32:6379 accepted. Sending 2394 bytes of backlog starting from offset 1.
+Dec 11 06:32:36 aineb-ra3 redis-server[377]: 377:M 11 Dec 2026 06:32:36.841 # Connection with replica client id #3 lost.
+-- Boot a76896f69dfe4c2684e219577e7850f5 --
+Dec 11 06:46:25 aineb-ra3 systemd[1]: Starting redis-server.service - Advanced key-value store...
+Dec 11 06:46:25 aineb-ra3 redis-server[383]: 383:C 11 Dec 2026 06:46:25.719 * Supervised by systemd. Please make sure you set appropriate values for TimeoutStartSec and TimeoutStopSec in your service unit.
+Dec 11 06:46:25 aineb-ra3 redis-server[383]: 383:C 11 Dec 2026 06:46:25.719 # oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo
+Dec 11 06:46:25 aineb-ra3 redis-server[383]: 383:C 11 Dec 2026 06:46:25.719 # Redis version=7.0.15, bits=64, commit=00000000, modified=0, pid=383, just started
+Dec 11 06:46:25 aineb-ra3 redis-server[383]: 383:C 11 Dec 2026 06:46:25.719 # Configuration loaded
+Dec 11 06:46:25 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:46:25.720 * monotonic clock: POSIX clock_gettime
+Dec 11 06:46:25 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:46:25.724 * Running mode=standalone, port=6379.
+Dec 11 06:46:25 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:46:25.725 # Server initialized
+Dec 11 06:46:25 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:46:25.725 # WARNING Memory overcommit must be enabled! Without it, a background save or replication may fail under low memory condition. Being disabled, it can can also cause failures without low memory condition, see https://github.com/jemalloc/jemalloc/issues/1328. To fix this issue add 'vm.overcommit_memory = 1' to /etc/sysctl.conf and then reboot or run the command 'sysctl vm.overcommit_memory=1' for this to take effect.
+Dec 11 06:46:25 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:46:25.733 * Loading RDB produced by version 7.0.15
+Dec 11 06:46:25 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:46:25.733 * RDB age 8273 seconds
+Dec 11 06:46:25 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:46:25.733 * RDB memory usage when created 0.84 Mb
+Dec 11 06:46:25 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:46:25.733 * Done loading RDB, keys loaded: 0, keys expired: 0.
+Dec 11 06:46:25 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:46:25.733 * DB loaded from disk: 0.002 seconds
+Dec 11 06:46:25 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:46:25.733 * Ready to accept connections
+Dec 11 06:46:27 aineb-ra3 systemd[1]: Started redis-server.service - Advanced key-value store.
+Dec 11 06:46:30 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:46:30.755 * Replica 10.20.0.32:6379 asks for synchronization
+Dec 11 06:46:30 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:46:30.755 * Partial resynchronization not accepted: Replication ID mismatch (Replica asked for '3c6f08a37c67aec7e29597153c6a779d0261690a', my replication IDs are '9ed89ed4b2ed9c2897f32e108c53e50e8c0d0797' and '0000000000000000000000000000000000000000')
+Dec 11 06:46:30 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:46:30.755 * Replication backlog created, my new replication IDs are '36306c8a88c09100bf9a81f3a3e6e4db0166fc8f' and '0000000000000000000000000000000000000000'
+Dec 11 06:46:30 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:46:30.755 * Delay next BGSAVE for diskless SYNC
+Dec 11 06:46:35 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:46:35.772 * Starting BGSAVE for SYNC with target: replicas sockets
+Dec 11 06:46:35 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:46:35.772 * Background RDB transfer started by pid 926
+Dec 11 06:46:35 aineb-ra3 redis-server[926]: 926:C 11 Dec 2026 06:46:35.774 * Fork CoW for RDB: current 0 MB, peak 0 MB, average 0 MB
+Dec 11 06:46:35 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:46:35.774 # Diskless rdb transfer, done reading from pipe, 1 replicas still up.
+Dec 11 06:46:35 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:46:35.782 * Background RDB transfer terminated with success
+Dec 11 06:46:35 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:46:35.782 * Streamed RDB transfer with replica 10.20.0.32:6379 succeeded (socket). Waiting for REPLCONF ACK from slave to enable streaming
+Dec 11 06:46:35 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:46:35.782 * Synchronization with replica 10.20.0.32:6379 succeeded
+Dec 11 06:50:38 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:50:38.127 * Replica 10.20.0.32:6379 asks for synchronization
+Dec 11 06:50:38 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:50:38.127 * Partial resynchronization request from 10.20.0.32:6379 accepted. Sending 336 bytes of backlog starting from offset 15.
+Dec 11 06:50:40 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 06:50:40.136 # Connection with replica client id #3 lost.
+Dec 11 07:05:30 aineb-ra3 redis-server[383]: 383:signal-handler (1796972730) Received SIGTERM scheduling shutdown...
+Dec 11 07:05:30 aineb-ra3 systemd[1]: Stopping redis-server.service - Advanced key-value store...
+Dec 11 07:05:30 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 07:05:30.712 # User requested shutdown...
+Dec 11 07:05:30 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 07:05:30.712 * 1 of 1 replicas are in sync when shutting down.
+Dec 11 07:05:30 aineb-ra3 redis-server[383]: 383:M 11 Dec 2026 07:05:30.712 # Redis is now ready to exit, bye bye...
+Dec 11 07:05:30 aineb-ra3 systemd[1]: redis-server.service: Deactivated successfully.
+Dec 11 07:05:30 aineb-ra3 systemd[1]: Stopped redis-server.service - Advanced key-value store.
+Dec 11 07:05:30 aineb-ra3 systemd[1]: redis-server.service: Consumed 2.403s CPU time.
+Dec 11 07:05:30 aineb-ra3 systemd[1]: Starting redis-server.service - Advanced key-value store...
+Dec 11 07:05:30 aineb-ra3 redis-server[8958]: 8958:C 11 Dec 2026 07:05:30.799 * Supervised by systemd. Please make sure you set appropriate values for TimeoutStartSec and TimeoutStopSec in your service unit.
+Dec 11 07:05:30 aineb-ra3 redis-server[8958]: 8958:C 11 Dec 2026 07:05:30.799 # oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo
+Dec 11 07:05:30 aineb-ra3 redis-server[8958]: 8958:C 11 Dec 2026 07:05:30.799 # Redis version=7.0.15, bits=64, commit=00000000, modified=0, pid=8958, just started
+Dec 11 07:05:30 aineb-ra3 redis-server[8958]: 8958:C 11 Dec 2026 07:05:30.799 # Configuration loaded
+Dec 11 07:05:30 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:05:30.800 * monotonic clock: POSIX clock_gettime
+Dec 11 07:05:30 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:05:30.801 * Running mode=standalone, port=6379.
+Dec 11 07:05:30 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:05:30.801 # Server initialized
+Dec 11 07:05:30 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:05:30.801 * Loading RDB produced by version 7.0.15
+Dec 11 07:05:30 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:05:30.801 * RDB age 9418 seconds
+Dec 11 07:05:30 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:05:30.801 * RDB memory usage when created 0.84 Mb
+Dec 11 07:05:30 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:05:30.801 * Done loading RDB, keys loaded: 0, keys expired: 0.
+Dec 11 07:05:30 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:05:30.801 * DB loaded from disk: 0.000 seconds
+Dec 11 07:05:30 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:05:30.801 * Ready to accept connections
+Dec 11 07:05:30 aineb-ra3 systemd[1]: Started redis-server.service - Advanced key-value store.
+Dec 11 07:05:31 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:05:31.281 * Replica 10.20.0.32:6379 asks for synchronization
+Dec 11 07:05:31 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:05:31.281 * Partial resynchronization not accepted: Replication ID mismatch (Replica asked for '36306c8a88c09100bf9a81f3a3e6e4db0166fc8f', my replication IDs are 'b88abc88a32ff8344d143f61cbca25753c89c1ec' and '0000000000000000000000000000000000000000')
+Dec 11 07:05:31 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:05:31.281 * Replication backlog created, my new replication IDs are '429ebe83e289567df589635cb6fa8e6705952f16' and '0000000000000000000000000000000000000000'
+Dec 11 07:05:31 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:05:31.281 * Delay next BGSAVE for diskless SYNC
+Dec 11 07:05:36 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:05:36.823 * Starting BGSAVE for SYNC with target: replicas sockets
+Dec 11 07:05:36 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:05:36.824 * Background RDB transfer started by pid 9019
+Dec 11 07:05:36 aineb-ra3 redis-server[9019]: 9019:C 11 Dec 2026 07:05:36.826 * Fork CoW for RDB: current 0 MB, peak 0 MB, average 0 MB
+Dec 11 07:05:36 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:05:36.826 # Diskless rdb transfer, done reading from pipe, 1 replicas still up.
+Dec 11 07:05:36 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:05:36.832 * Background RDB transfer terminated with success
+Dec 11 07:05:36 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:05:36.832 * Streamed RDB transfer with replica 10.20.0.32:6379 succeeded (socket). Waiting for REPLCONF ACK from slave to enable streaming
+Dec 11 07:05:36 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:05:36.832 * Synchronization with replica 10.20.0.32:6379 succeeded
+Dec 11 07:33:35 aineb-ra3 redis-server[8958]: 8958:signal-handler (1796974415) Received SIGTERM scheduling shutdown...
+Dec 11 07:33:35 aineb-ra3 systemd[1]: Stopping redis-server.service - Advanced key-value store...
+Dec 11 07:33:35 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:33:35.222 # User requested shutdown...
+Dec 11 07:33:35 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:33:35.223 * 1 of 1 replicas are in sync when shutting down.
+Dec 11 07:33:35 aineb-ra3 redis-server[8958]: 8958:M 11 Dec 2026 07:33:35.223 # Redis is now ready to exit, bye bye...
+Dec 11 07:33:35 aineb-ra3 systemd[1]: redis-server.service: Deactivated successfully.
+Dec 11 07:33:35 aineb-ra3 systemd[1]: Stopped redis-server.service - Advanced key-value store.
+Dec 11 07:33:35 aineb-ra3 systemd[1]: redis-server.service: Consumed 10.101s CPU time.
+Dec 11 07:33:35 aineb-ra3 systemd[1]: Starting redis-server.service - Advanced key-value store...
+Dec 11 07:33:35 aineb-ra3 redis-server[21677]: 21677:C 11 Dec 2026 07:33:35.318 * Supervised by systemd. Please make sure you set appropriate values for TimeoutStartSec and TimeoutStopSec in your service unit.
+Dec 11 07:33:35 aineb-ra3 redis-server[21677]: 21677:C 11 Dec 2026 07:33:35.318 # oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo
+Dec 11 07:33:35 aineb-ra3 redis-server[21677]: 21677:C 11 Dec 2026 07:33:35.318 # Redis version=7.0.15, bits=64, commit=00000000, modified=0, pid=21677, just started
+Dec 11 07:33:35 aineb-ra3 redis-server[21677]: 21677:C 11 Dec 2026 07:33:35.318 # Configuration loaded
+Dec 11 07:33:35 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:33:35.319 * monotonic clock: POSIX clock_gettime
+Dec 11 07:33:35 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:33:35.320 * Running mode=standalone, port=6379.
+Dec 11 07:33:35 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:33:35.320 # Server initialized
+Dec 11 07:33:35 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:33:35.320 * Loading RDB produced by version 7.0.15
+Dec 11 07:33:35 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:33:35.320 * RDB age 11103 seconds
+Dec 11 07:33:35 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:33:35.320 * RDB memory usage when created 0.84 Mb
+Dec 11 07:33:35 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:33:35.320 * Done loading RDB, keys loaded: 0, keys expired: 0.
+Dec 11 07:33:35 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:33:35.320 * DB loaded from disk: 0.000 seconds
+Dec 11 07:33:35 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:33:35.320 * Ready to accept connections
+Dec 11 07:33:35 aineb-ra3 systemd[1]: Started redis-server.service - Advanced key-value store.
+Dec 11 07:33:35 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:33:35.881 * Replica 10.20.0.32:6379 asks for synchronization
+Dec 11 07:33:35 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:33:35.881 * Partial resynchronization not accepted: Replication ID mismatch (Replica asked for '429ebe83e289567df589635cb6fa8e6705952f16', my replication IDs are 'bc2114a4c3696605dcb60d88aede755b2ca2badf' and '0000000000000000000000000000000000000000')
+Dec 11 07:33:35 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:33:35.881 * Replication backlog created, my new replication IDs are '60a203cb08d79ba9baa9f68db22442a062cf6851' and '0000000000000000000000000000000000000000'
+Dec 11 07:33:35 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:33:35.881 * Delay next BGSAVE for diskless SYNC
+Dec 11 07:33:40 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:33:40.345 * Starting BGSAVE for SYNC with target: replicas sockets
+Dec 11 07:33:40 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:33:40.346 * Background RDB transfer started by pid 21731
+Dec 11 07:33:40 aineb-ra3 redis-server[21731]: 21731:C 11 Dec 2026 07:33:40.347 * Fork CoW for RDB: current 0 MB, peak 0 MB, average 0 MB
+Dec 11 07:33:40 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:33:40.347 # Diskless rdb transfer, done reading from pipe, 1 replicas still up.
+Dec 11 07:33:40 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:33:40.352 * Background RDB transfer terminated with success
+Dec 11 07:33:40 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:33:40.352 * Streamed RDB transfer with replica 10.20.0.32:6379 succeeded (socket). Waiting for REPLCONF ACK from slave to enable streaming
+Dec 11 07:33:40 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:33:40.352 * Synchronization with replica 10.20.0.32:6379 succeeded
+Dec 11 07:53:51 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:53:51.088 * Replica 10.20.0.32:6379 asks for synchronization
+Dec 11 07:53:51 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:53:51.088 * Unable to partial resync with replica 10.20.0.32:6379 for lack of backlog (Replica request was: 1).
+Dec 11 07:53:51 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:53:51.088 * Delay next BGSAVE for diskless SYNC
+Dec 11 07:53:54 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:53:54.313 # Connection with replica client id #3 lost.
+Dec 11 07:53:56 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:53:56.876 * Starting BGSAVE for SYNC with target: replicas sockets
+Dec 11 07:53:56 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:53:56.877 * Background RDB transfer started by pid 31384
+Dec 11 07:53:56 aineb-ra3 redis-server[31384]: 31384:C 11 Dec 2026 07:53:56.878 * Fork CoW for RDB: current 0 MB, peak 0 MB, average 0 MB
+Dec 11 07:53:56 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:53:56.879 # Diskless rdb transfer, done reading from pipe, 1 replicas still up.
+Dec 11 07:53:56 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:53:56.884 * Background RDB transfer terminated with success
+Dec 11 07:53:56 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:53:56.884 * Streamed RDB transfer with replica 10.20.0.32:6379 succeeded (socket). Waiting for REPLCONF ACK from slave to enable streaming
+Dec 11 07:53:56 aineb-ra3 redis-server[21677]: 21677:M 11 Dec 2026 07:53:56.884 * Synchronization with replica 10.20.0.32:6379 succeeded

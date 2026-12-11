@@ -125,18 +125,25 @@ ADMIN = 'lab-ra-admin-' + os.urandom(8).hex()
 mode = {'frost': False}
 
 
+RA_ARGS = ''             # extra aineb-ra flags (test 3: --peer-rtt-ms)
+NEW_BIN = os.environ.get('NEW_BIN')  # a newer aineb-ra for the rolling-upgrade scenario
+node_bin = {}            # node index -> binary name in R (default aineb-ra)
+RA_PROCS = "'aineb-ra|aineb-ra-new'"
+
+
 def ra_start(i):
     name, ip, _ = RA[i]
     peers = ','.join(f'{j + 1}={RA[j][1]}:7100' for j in range(3) if j != i)
     keyarg = f'--frost-share {R}/share-{i + 1}.json' if mode['frost'] else f'--key {R}/ra.sk'
-    cmd = (f'pkill -KILL -x aineb-ra; sleep 0.2; cd {R}; setsid nohup {R}/aineb-ra {keyarg} --node-id {i + 1} --peers {peers} --rpc-listen {ip}:7100 '
+    b = node_bin.get(i, 'aineb-ra')
+    cmd = (f'pkill -KILL -x {RA_PROCS}; sleep 0.2; cd {R}; setsid nohup {R}/{b} {keyarg} --node-id {i + 1} --peers {peers} --rpc-listen {ip}:7100 '
            f'--listen {ip}:7000 --admin-listen {ip}:7001 --admin-token-file {R}/ra_admin.txt --cluster-key-file {R}/cluster.key '
-           f'--dir {R}/state >> {R}/ra.log 2>&1 < /dev/null & sleep 0.3; pgrep -x aineb-ra >/dev/null')
+           f'--dir {R}/state{RA_ARGS} >> {R}/ra.log 2>&1 < /dev/null & sleep 0.3; pgrep -x {RA_PROCS} >/dev/null')
     return sh(ip, cmd)[0] == 0
 
 
 def ra_kill(i):
-    return sh(RA[i][1], 'pkill -KILL -x aineb-ra; true')[0] == 0
+    return sh(RA[i][1], f'pkill -KILL -x {RA_PROCS}; true')[0] == 0
 
 
 def ra_status(i, timeout=2):
@@ -165,7 +172,8 @@ def revoke_at(i, subject, timeout=4):
 
 
 def revoke_anywhere(subject, secs=20, avoid=()):
-    """POST to whichever node is leader; returns (epoch, ms from first attempt to acknowledgement)."""
+    """POST to whichever node is leader; returns (epoch, ms of the POST that was acknowledged). Only the POST is timed:
+    finding the leader polls every node's status, which across a WAN would add a round trip per node."""
     t0 = time.time()
     while time.time() - t0 < secs:
         l = ready_leader()
@@ -173,17 +181,17 @@ def revoke_anywhere(subject, secs=20, avoid=()):
         for i in order:
             if i in avoid:
                 continue
-            c, j = revoke_at(i, subject)
+            tp = time.time(); c, j = revoke_at(i, subject)
             if c == 200:
                 revoked.append(subject)
-                return j.get('epoch'), (time.time() - t0) * 1000
+                return j.get('epoch'), (time.time() - tp) * 1000
             if c == 503 and j.get('leader'):
                 k = j['leader'] - 1
                 if k not in avoid:
-                    c, j = revoke_at(k, subject)
+                    tp = time.time(); c, j = revoke_at(k, subject)
                     if c == 200:
                         revoked.append(subject)
-                        return j.get('epoch'), (time.time() - t0) * 1000
+                        return j.get('epoch'), (time.time() - tp) * 1000
         time.sleep(0.1)
     return None, None
 
@@ -297,7 +305,11 @@ def skew(ip, secs):
 
 
 def unskew(ip):
-    sh(ip, 'systemctl start chrony; sleep 1; chronyc -a makestep >/dev/null 2>&1; true')
+    # Google's metadata server is the time source (169.254.169.254): Debian's chrony defaults are public pools, which
+    # a VM without an external address cannot reach (it then never synchronises)
+    sh(ip, 'mkdir -p /etc/chrony/sources.d; echo "server metadata.google.internal iburst prefer" > /etc/chrony/sources.d/gce.sources; '
+           'systemctl start chrony; chronyc reload sources >/dev/null 2>&1; chronyc -a "burst 4/4" >/dev/null 2>&1; sleep 4; '
+           'chronyc -a makestep >/dev/null 2>&1; true', timeout=40)
 
 
 # ================================================================ scenarios
@@ -334,9 +346,10 @@ def s_propagation(S='propagation', n=20):
                 missed += 1
             else:
                 enf[g].append(x)
-    metrics[S] = {'revoke_ack_ms': stats(acks), 'ack_to_enforced_ms_gwA_zone_a': stats(enf[0]), 'ack_to_enforced_ms_gwB_zone_b': stats(enf[1])}
+    kA, kB = f'ack_to_enforced_ms_{GWS[0][0]}', f'ack_to_enforced_ms_{GWS[1][0]}'
+    metrics[S] = {'revoke_ack_ms': stats(acks), kA: stats(enf[0]), kB: stats(enf[1])}
     check(S, f'{n} revocations acknowledged by a majority across zones and enforced on BOTH gateways', missed == 0 and len(acks) == n,
-          f"ack p50 {metrics[S]['revoke_ack_ms']['p50']} ms p95 {metrics[S]['revoke_ack_ms']['p95']}; enforced after ack p50 A {metrics[S]['ack_to_enforced_ms_gwA_zone_a']['p50']} / B {metrics[S]['ack_to_enforced_ms_gwB_zone_b']['p50']} ms, max {max(enf[0] + enf[1] or [0]):.0f} ms")
+          f"ack p50 {metrics[S]['revoke_ack_ms']['p50']} ms p95 {metrics[S]['revoke_ack_ms']['p95']}; enforced after ack p50 {GWS[0][0]} {metrics[S][kA]['p50']} / {GWS[1][0]} {metrics[S][kB]['p50']} ms, max {max(enf[0] + enf[1] or [0]):.0f} ms")
     check(S, 'bystander agents are still served on both gateways', call(0, 'bystander-1') == 200 and call(1, 'bystander-1') == 200)
 
 
@@ -423,7 +436,8 @@ def s_partition_gateway(S='partition_gateway'):
           f'{fence_ms:.0f} ms')
     check(S, 'while fenced it refuses requests (503); gateway A keeps serving', call(1, 'bystander-2') == 503 and call(0, 'bystander-2') == 200)
     e, _ = revoke_anywhere(v)
-    check(S, 'a revocation made during the partition is enforced on gateway A', e is not None and call(0, v) == 401)
+    # a few ms after the acknowledgement (since acknowledgements take ~10 ms, an immediate check can beat the push)
+    check(S, 'a revocation made during the partition is enforced on gateway A', e is not None and wait(lambda: call(0, v) == 401, 2, 0.02) is not None)
     t1 = time.time(); heal(ip)
     r = wait(lambda: health(1) == 200, 20, 0.05)
     check(S, 'partition healed: gateway B reopens by itself', r is not None, f'{(time.time() - t1) * 1000:.0f} ms')
@@ -508,6 +522,43 @@ def s_restart_all(S='restart_all'):
     check(S, 'gateways reopen and earlier revocations are still enforced on both', r is not None and call(0, 'base-a') == 200 and all(call(g, k) == 401 for g in (0, 1) for k in sample), sample)
 
 
+def s_rolling(S='rolling_upgrade', upgrade=True):
+    """Every node restarted in turn (followers first, the leader last) under continuous traffic on both gateways;
+    with upgrade=True each comes back on NEW_BIN."""
+    if upgrade and not NEW_BIN:
+        return
+    stop = threading.Event(); bad, n = [], [0]
+
+    def traffic():
+        while not stop.is_set():
+            for g in (0, 1):
+                c = call(g, f'roll-{g}', f'/api/r{n[0]}')
+                n[0] += 1
+                if c != 200:
+                    bad.append((round(time.time() - t_start, 1), g, c))
+            time.sleep(0.05)
+    before = [revoke_anywhere(f'{S}-pre-{k}-{os.urandom(2).hex()}')[1] for k in range(5)]
+    th = threading.Thread(target=traffic, daemon=True); th.start()
+    l = wait_leader(20)
+    victims = []
+    for i in [i for i in range(3) if i != l] + [l]:
+        ra_kill(i); time.sleep(2)
+        if upgrade:
+            node_bin[i] = 'aineb-ra-new'
+        ra_start(i)
+        ok = wait(converged, 60, 0.3) is not None
+        v = f'{S}-{i}-{os.urandom(3).hex()}'; token(v); e, _ = revoke_anywhere(v, 30); victims.append(v)
+        check(S, f"node {i + 1} ({RA[i][2]}) {'upgraded' if upgrade else 'restarted'} and caught up; a revocation right after is acknowledged", ok and e is not None)
+    stop.set(); th.join(); time.sleep(1)
+    after = [revoke_anywhere(f'{S}-post-{k}-{os.urandom(2).hex()}')[1] for k in range(5)]
+    check(S, 'continuous traffic on both gateways during the whole roll: no request refused', not bad, f'{n[0]} requests, refused {bad[:6]}')
+    enf = wait(lambda: all(call(g, v) == 401 for g in (0, 1) for v in victims), 15, 0.5)
+    check(S, 'every revocation made during the roll is enforced on both gateways', enf is not None,
+          [(v, call(0, v), call(1, v)) for v in victims] if enf is None else f'{len(victims)} revocations')
+    metrics[S] = {'ack_ms_before': stats([x for x in before if x]), 'ack_ms_after': stats([x for x in after if x])}
+    check(S, 'acknowledgement latency before -> after', True, f"p50 {metrics[S]['ack_ms_before']['p50']} -> {metrics[S]['ack_ms_after']['p50']} ms")
+
+
 def s_frost():
     S = 'threshold_frost'
     for g in (0, 1):
@@ -577,6 +628,9 @@ def prepare(extra=None):
     subprocess.run(['rm', '-rf', 'shares'])  # aineb-tool never overwrites a secret file
     run(T, 'frost-split', '--key', 'ra.sk', '--out', 'shares', '--n', '3', '--t', '2')
     open('ra_admin.txt', 'w').write(ADMIN)
+    # listen backlog 5 (the socketserver default) drops SYNs under steady load: the gateway then waits its 1 s
+    # upstream connect timeout and answers 502 (seen in the soak: one 502 a minute at 25 req/s)
+    ThreadingHTTPServer.request_queue_size = 512
     up = ThreadingHTTPServer((SELF, 9080), H); threading.Thread(target=up.serve_forever, daemon=True).start()
 
     env = {'vms': {n: {'ip': ip, 'zone': z, 'machine': 'e2-small'} for n, ip, z in RA}, 'gateways': {n: {'ip': ip, 'zone': z} for n, ip, z in GWS},
@@ -587,11 +641,16 @@ def prepare(extra=None):
 
     # install binaries, keys and gateway configs on every host
     for i, (n, ip, _) in enumerate(RA):
-        sh(ip, f'pkill -KILL -x aineb-ra; iptables -F INPUT; iptables -F OUTPUT; tc qdisc del dev $(ip -o route get 10.20.0.1 | sed -n "s/.* dev \\([^ ]*\\).*/\\1/p") root 2>/dev/null; rm -rf {R}/state {R}/ra.log; mkdir -p {R}')
+        sh(ip, f'pkill -KILL -x {RA_PROCS}; iptables -F INPUT; iptables -F OUTPUT; tc qdisc del dev $(ip -o route get 10.20.0.1 | sed -n "s/.* dev \\([^ ]*\\).*/\\1/p") root 2>/dev/null; rm -rf {R}/state {R}/ra.log; mkdir -p {R}')
         push(ip, os.path.join(BIN, 'aineb-ra'), f'{R}/aineb-ra', '0755')
+        if NEW_BIN:
+            push(ip, NEW_BIN, f'{R}/aineb-ra-new', '0755')
         for f in ('ra.sk', 'cluster.key', 'ra_admin.txt'):
             push(ip, f, f'{R}/{f}')
         push(ip, f'shares/share-{i + 1}.json', f'{R}/share-{i + 1}.json')
+    # every host on NTP time: an earlier run stopped mid clock-skew test leaves chrony stopped and the clock off
+    for _, ip, _ in RA + GWS:
+        unskew(ip)
     for g, (n, ip, _) in enumerate(GWS):
         d = f'{R}/{n}'
         sh(ip, f'kill -9 $(cat {d}/gw.pid 2>/dev/null) 2>/dev/null; rm -rf {d}; mkdir -p {d}')
@@ -610,7 +669,7 @@ if __name__ == '__main__':
 
     only = sys.argv[sys.argv.index('--only') + 1].split(',') if '--only' in sys.argv else None
     plan = [('setup', s_setup), ('propagation', s_propagation), ('sigkill', s_sigkill), ('crash', s_crash), ('partition_leader', s_partition_leader),
-            ('partition_gateway', s_partition_gateway), ('no_quorum', s_no_quorum), ('clock', s_clock), ('netem', s_netem), ('restart_all', s_restart_all), ('frost', s_frost)]
+            ('partition_gateway', s_partition_gateway), ('no_quorum', s_no_quorum), ('clock', s_clock), ('netem', s_netem), ('restart_all', s_restart_all), ('rolling_upgrade', s_rolling), ('frost', s_frost)]
     try:
         for name, fn in plan:
             if only and name not in only and name != 'setup':

@@ -1,0 +1,7 @@
+9080ba55950be4c212ad7426f9ca60f5c12eda4951a5d31a0e6be3892e8cc2c4  /opt/aineb-lab/bin-new/aineb-gateway
+a654b83a5dd9b2beb480f39b512c94d606100c075d19d7fb7e94927d3979cdaf  /opt/aineb-lab/bin-new/aineb-ra
+b683f71ec96ac64be6f28d1f3b5345af2accfc3bf1ccb9878227ed131753af25  /opt/aineb-lab/bin-new/aineb-tool
+== B: test 1, all nodes and gateways on the fixed build
+06:53:07 56 checks, 1 failed; results in /opt/aineb-lab/results/phase22_multivm_ra_results_fixed.json
+== C: test 3 (WAN) on the fixed build
+07:00:09 25 checks, 4 failed; results in /opt/aineb-lab/results/phase22_multivm_wan_results.json

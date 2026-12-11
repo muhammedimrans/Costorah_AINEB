@@ -12,6 +12,13 @@
 //!   approve-pending --admin http://HOST:PORT --admin-token-file F --id ID --sk F --approver NAME [--ttl N] [--deny REASON]
 //!                   fetch a held request from the gateway's approvals inbox, show it, sign it with the approver's key and
 //!                   submit it (or deny it). The gateway checks the signature; the admin token alone cannot approve.
+//!   load --sk F --tokens FILE --gw-id ID --url http://HOST:PORT/path --conns N --secs S [--rate R] [--method GET] [--body STR]
+//!                   closed-loop load: N threads, each with its own pass (one line of FILE per thread, so per-agent rate
+//!                   limits apply per thread), a fresh signature and a new connection per request. Prints a JSON summary:
+//!                   requests/s, latency percentiles (ms), status codes, connection errors.
+//!   exchange --idsvc http://HOST:PORT --iss NAME --sk F --subject-token-file F --actor-token-file F
+//!                   RFC 8693 token exchange at aineb-idsvc: a person's token (subject) + the agent workload's JWT-SVID
+//!                   (actor) + proof of possession of the agent key --sk. Prints the issued pass (or the refusal).
 //!   enroll --sk F --challenge HEX  -> "<public key hex> <signature hex>": proves to the setup wizard that this approver
 //!                   holds the key (Ed25519 over "aineb-approver-enroll-v1\0" || challenge). The key never leaves.
 use aineb_token::canary::hex;
@@ -201,6 +208,108 @@ fn main() {
             st.read_to_string(&mut out).ok();
             let (head, body) = out.split_once("\r\n\r\n").unwrap_or((&out, ""));
             println!("{}\n{}", head.lines().next().unwrap_or(""), body);
+        }
+        "load" => {
+            use std::io::Write;
+            use std::sync::{Arc, Mutex};
+            let f = flags(&a[2..]);
+            let g = |k: &str| f.get(k).unwrap_or_else(|| panic!("missing --{k}")).clone();
+            let sk = SigningKey::from_bytes(&unhex::<32>(&std::fs::read_to_string(g("sk")).unwrap()));
+            let tokens: Vec<String> = std::fs::read_to_string(g("tokens")).unwrap().lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
+            let url = g("url");
+            let rest = url.strip_prefix("http://").expect("http:// only").to_string();
+            let (hostport, target) = match rest.find('/') { Some(i) => (rest[..i].to_string(), rest[i..].to_string()), None => (rest.clone(), "/".to_string()) };
+            let conns: usize = g("conns").parse().unwrap();
+            let secs: u64 = g("secs").parse().unwrap();
+            let method = f.get("method").cloned().unwrap_or_else(|| "GET".into());
+            let body = f.get("body").cloned().unwrap_or_default();
+            let gw_id = g("gw-id");
+            assert!(tokens.len() >= conns, "need one pass per connection ({} passes for {conns})", tokens.len());
+            // --rate R: at most R requests a second in all (each thread waits for its next slot); default: as fast as possible
+            let gap = f.get("rate").map(|r| std::time::Duration::from_secs_f64(conns as f64 / r.parse::<f64>().expect("--rate N")));
+            let lat = Arc::new(Mutex::new(Vec::<u32>::new()));
+            let codes = Arc::new(Mutex::new(HashMap::<u16, u64>::new()));
+            let errs = Arc::new(Mutex::new(HashMap::<String, u64>::new()));
+            let start = std::time::Instant::now();
+            let end = start + std::time::Duration::from_secs(secs);
+            let mut th = Vec::new();
+            for i in 0..conns {
+                let (sk, tok, hp, tg, m, b, gid) = (sk.clone(), tokens[i].clone(), hostport.clone(), target.clone(), method.clone(), body.clone(), gw_id.clone());
+                let (lat, codes, errs) = (lat.clone(), codes.clone(), errs.clone());
+                th.push(std::thread::spawn(move || {
+                    let (mut l, mut c, mut e) = (Vec::new(), HashMap::<u16, u64>::new(), HashMap::<String, u64>::new());
+                    let mut n = 0u64;
+                    let mut next = std::time::Instant::now();
+                    while std::time::Instant::now() < end {
+                        if let Some(gap) = gap {
+                            let now = std::time::Instant::now();
+                            if next > now { std::thread::sleep(next - now); }
+                            next += gap;
+                            if std::time::Instant::now() >= end { break; }
+                        }
+                        n += 1;
+                        let t = format!("{tg}{}{i}-{n}", if tg.contains('?') { "&r=" } else { "?r=" });
+                        let hdrs = aineb_token::client::sign_request(&tok, &sk, &m, &t, &gid, b.as_bytes(), now());
+                        let mut req = format!("{m} {t} HTTP/1.1\r\nHost: {hp}\r\nConnection: close\r\n");
+                        for (k, v) in &hdrs { req.push_str(&format!("{k}: {v}\r\n")); }
+                        if !b.is_empty() { req.push_str(&format!("Content-Type: application/json\r\nContent-Length: {}\r\n", b.len())); }
+                        req.push_str("\r\n"); req.push_str(&b);
+                        let t0 = std::time::Instant::now();
+                        let r = (|| -> Result<u16, String> {
+                            let mut st = std::net::TcpStream::connect(&hp).map_err(|e| format!("connect: {}", e.kind()))?;
+                            st.set_read_timeout(Some(std::time::Duration::from_secs(10))).ok();
+                            st.write_all(req.as_bytes()).map_err(|e| format!("write: {}", e.kind()))?;
+                            let mut out = Vec::new();
+                            st.read_to_end(&mut out).map_err(|e| format!("read: {}", e.kind()))?;
+                            let line = String::from_utf8_lossy(&out[..out.len().min(16)]).to_string();
+                            line.split_whitespace().nth(1).and_then(|x| x.parse().ok()).ok_or_else(|| "no status".to_string())
+                        })();
+                        match r {
+                            Ok(code) => { l.push(t0.elapsed().as_micros() as u32); *c.entry(code).or_default() += 1; }
+                            Err(x) => *e.entry(x).or_default() += 1,
+                        }
+                    }
+                    lat.lock().unwrap().extend(l);
+                    for (k, v) in c { *codes.lock().unwrap().entry(k).or_default() += v; }
+                    for (k, v) in e { *errs.lock().unwrap().entry(k).or_default() += v; }
+                }));
+            }
+            for t in th { let _ = t.join(); }
+            let el = start.elapsed().as_secs_f64();
+            let mut l = lat.lock().unwrap().clone();
+            l.sort_unstable();
+            let p = |q: f64| if l.is_empty() { 0.0 } else { l[((l.len() - 1) as f64 * q).round() as usize] as f64 / 1000.0 };
+            let ok = *codes.lock().unwrap().get(&200).unwrap_or(&0);
+            println!("{}", serde_json::json!({
+                "conns": conns, "secs": (el * 10.0).round() / 10.0, "responses": l.len(), "rps": ((l.len() as f64 / el) * 10.0).round() / 10.0,
+                "ok_rps": ((ok as f64 / el) * 10.0).round() / 10.0, "p50_ms": p(0.5), "p90_ms": p(0.9), "p99_ms": p(0.99), "max_ms": p(1.0),
+                "codes": codes.lock().unwrap().iter().map(|(k, v)| (k.to_string(), *v)).collect::<HashMap<_, _>>(), "errors": *errs.lock().unwrap(),
+            }));
+        }
+        "exchange" => {
+            let f = flags(&a[2..]);
+            let g = |k: &str| f.get(k).unwrap_or_else(|| panic!("missing --{k}")).clone();
+            let sk = SigningKey::from_bytes(&unhex::<32>(&std::fs::read_to_string(g("sk")).unwrap()));
+            let rd = |k: &str| std::fs::read_to_string(g(k)).unwrap_or_else(|e| panic!("--{k}: {e}")).trim().to_string();
+            let form = aineb_token::idsvc::build_exchange_form(&g("iss"), &rd("subject-token-file"), &rd("actor-token-file"), &sk, now(), rnd::<16>());
+            let url = g("idsvc");
+            let rest = url.strip_prefix("http://").expect("http:// only (aineb-idsvc on a private network)");
+            let hostport = rest.trim_end_matches('/');
+            use std::io::Write;
+            let mut st = std::net::TcpStream::connect(hostport).expect("connect");
+            let req = format!("POST /token HTTP/1.1\r\nHost: {hostport}\r\nConnection: close\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\n\r\n{form}", form.len());
+            st.write_all(req.as_bytes()).unwrap();
+            let mut out = String::new();
+            st.read_to_string(&mut out).ok();
+            let (head, body) = out.split_once("\r\n\r\n").unwrap_or((&out, ""));
+            let status = head.split_whitespace().nth(1).unwrap_or("0");
+            match serde_json::from_str::<serde_json::Value>(body).ok().and_then(|v| v["access_token"].as_str().map(String::from)) {
+                Some(t) if status == "200" => println!("{t}"),
+                _ => {
+                    eprintln!("refused: HTTP {status} {body}");
+                    std::process::exit(1);
+                }
+            }
         }
         "enroll" => {
             use ed25519_dalek::Signer;

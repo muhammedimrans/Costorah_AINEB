@@ -1,0 +1,286 @@
+{
+  "suite": "Phase 22 test 1: revocation authority cluster on separate GCP VMs in three zones (real network, real faults)",
+  "environment": {
+    "vms": {
+      "aineb-ra1": {
+        "ip": "10.20.0.31",
+        "zone": "us-central1-a",
+        "machine": "e2-small"
+      },
+      "aineb-ra2": {
+        "ip": "10.20.0.32",
+        "zone": "us-central1-b",
+        "machine": "e2-small"
+      },
+      "aineb-ra4": {
+        "ip": "10.21.0.31",
+        "zone": "asia-south1-a (Mumbai)",
+        "machine": "e2-small"
+      }
+    },
+    "gateways": {
+      "gwA": {
+        "ip": "10.20.0.10",
+        "zone": "us-central1-a"
+      },
+      "gwM": {
+        "ip": "10.21.0.11",
+        "zone": "asia-south1-a (Mumbai)"
+      }
+    },
+    "driver": "aineb-gw (us-central1-a, e2-standard-2)",
+    "stale_ms": 6100,
+    "binaries": "release build, from the aineb image built on aineb-gw",
+    "kernel": {
+      "aineb-ra1": "6.1.0-57-cloud-amd64",
+      "aineb-ra2": "6.1.0-57-cloud-amd64",
+      "aineb-ra4": "6.1.0-57-cloud-amd64"
+    },
+    "rtt_ms_from_driver": {
+      "aineb-ra1": 0.506,
+      "aineb-ra2": 1.675,
+      "aineb-ra4": 271.083
+    },
+    "rtt_ms_between_nodes": {
+      "ra1-ra2": 1.23,
+      "ra1-ra3": 268.597,
+      "ra2-ra3": 264.979
+    },
+    "regions": "us-central1 (ra1 zone a, ra2 zone b, gateway A, driver) and asia-south1-a Mumbai (ra4, gateway M); upstream service in us-central1",
+    "rtt_ms_us_to_mumbai": 271.313
+  },
+  "metrics": {
+    "wan_propagation": {
+      "revoke_ack_ms": {
+        "n": 15,
+        "p50": 13.1,
+        "p95": 13.7,
+        "max": 13.8,
+        "min": 9.8
+      },
+      "ack_to_enforced_ms_gwA": {
+        "n": 15,
+        "p50": 5.2,
+        "p95": 9.5,
+        "max": 9.7,
+        "min": 3.6
+      },
+      "ack_to_enforced_ms_gwM": {
+        "n": 15,
+        "p50": 541.1,
+        "p95": 561.0,
+        "max": 561.8,
+        "min": 526.0
+      }
+    },
+    "us_node_down": {
+      "ack_ms_us_majority": {
+        "n": 10,
+        "p50": 13.2,
+        "p95": 13.6,
+        "max": 13.6,
+        "min": 9.9
+      },
+      "ack_ms_needing_mumbai": {
+        "n": 10,
+        "p50": 547.8,
+        "p95": 566.7,
+        "max": 566.7,
+        "min": 530.7
+      }
+    },
+    "leader_in_mumbai": {
+      "ack_ms_from_us_driver": {
+        "n": 10,
+        "p50": 1082.2,
+        "p95": 1104.2,
+        "max": 1104.2,
+        "min": 1058.2
+      },
+      "enforced_after_ack_ms": [
+        22,
+        530
+      ]
+    },
+    "region_partition": {
+      "partition_to_fenced_ms": 13615,
+      "heal_to_open_ms": 9478
+    },
+    "heartbeats_delayed 1000 ms": {
+      "enforced_after_ack_ms_mumbai": 1602
+    },
+    "rolling_restart": {
+      "ack_ms_before": {
+        "n": 5,
+        "p50": 12.2,
+        "p95": 12.8,
+        "max": 12.8,
+        "min": 11.8
+      },
+      "ack_ms_after": {
+        "n": 5,
+        "p50": 13.2,
+        "p95": 13.9,
+        "max": 13.9,
+        "min": 9.9
+      }
+    }
+  },
+  "summary": {
+    "total": 25,
+    "failed": 4,
+    "seconds": 422
+  },
+  "checks": [
+    {
+      "section": "setup",
+      "check": "3 authority nodes in 3 zones elect one ready leader",
+      "ok": true,
+      "observed": "leader node 1"
+    },
+    {
+      "section": "setup",
+      "check": "both gateways (zones a and b), each pointed at all 3 nodes, become healthy",
+      "ok": true,
+      "observed": "[200, 200]"
+    },
+    {
+      "section": "setup",
+      "check": "an agent is served by both gateways",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "wan_propagation",
+      "check": "15 revocations acknowledged by a majority across zones and enforced on BOTH gateways",
+      "ok": true,
+      "observed": "ack p50 13.1 ms p95 13.7; enforced after ack p50 gwA 5.2 / gwM 541.1 ms, max 562 ms"
+    },
+    {
+      "section": "wan_propagation",
+      "check": "bystander agents are still served on both gateways",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "wan_propagation",
+      "check": "the Mumbai gateway enforces within one WAN round trip of the acknowledgement (measured from us-central1: includes a request round trip)",
+      "ok": true,
+      "observed": "{'revoke_ack_ms': {'n': 15, 'p50': 13.1, 'p95': 13.7, 'max': 13.8, 'min': 9.8}, 'ack_to_enforced_ms_gwA': {'n': 15, 'p50': 5.2, 'p95': 9.5, 'max': 9.7, 'min': 3.6}, 'ack_to_enforced_ms_gwM': {'n': 15, 'p50': 541.1, 'p95': 561.0, 'max': 561.8, 'min': 526.0}}"
+    },
+    {
+      "section": "us_node_down",
+      "check": "one us-central1 node down: every revocation now needs the Mumbai node to commit, and still commits and is enforced on both gateways",
+      "ok": true,
+      "observed": "ack p50 13.2 ms with the US majority -> 547.8 ms (p95 566.7) across the WAN"
+    },
+    {
+      "section": "us_node_down",
+      "check": "gateways stayed healthy",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "us_node_down",
+      "check": "the US node restarts and catches up",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "leader_in_mumbai",
+      "check": "leadership moved to the Mumbai node (by killing US leaders)",
+      "ok": true,
+      "observed": "leader node 3 after 3 attempt(s)"
+    },
+    {
+      "section": "leader_in_mumbai",
+      "check": "with the leader in Mumbai, US clients still get revocations acknowledged and enforced on both gateways",
+      "ok": true,
+      "observed": "ack p50 1082.2 ms p95 1104.2 ms; enforced A 22 / M 530 ms after ack"
+    },
+    {
+      "section": "leader_in_mumbai",
+      "check": "heartbeats signed in Mumbai keep the us-central1 gateway healthy",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "region_partition",
+      "check": "before: the victim is served in Mumbai",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "region_partition",
+      "check": "Mumbai cut off from the us-central1 majority: the Mumbai gateway fences (its local node is a minority and signs nothing)",
+      "ok": false,
+      "observed": "13615 ms"
+    },
+    {
+      "section": "region_partition",
+      "check": "the us-central1 majority keeps acknowledging; the US gateway enforces at once",
+      "ok": false,
+      "observed": "ack p50 12.4 ms"
+    },
+    {
+      "section": "region_partition",
+      "check": "healed: the Mumbai gateway reopens and enforces what it missed before serving",
+      "ok": true,
+      "observed": "8931 ms"
+    },
+    {
+      "section": "region_partition",
+      "check": "the Mumbai node catches up",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "heartbeats_delayed",
+      "check": "authority traffic to the Mumbai gateway delayed 1000 ms (stale_ms 6100): stays open",
+      "ok": true,
+      "observed": "Mumbai health 200; revocation enforced in Mumbai 1602 ms after ack"
+    },
+    {
+      "section": "heartbeats_delayed",
+      "check": "scenario ran to completion",
+      "ok": false,
+      "observed": "RuntimeError: 10.20.0.31: tc qdisc del dev ens4 root 2>/dev/null; tc qdisc add dev ens4 root handle 1: pri: rc 255: Timeout, server 10.20.0.31 not responding.\n"
+    },
+    {
+      "section": "rolling_restart",
+      "check": "node 1 (us-central1-a) restarted and caught up; a revocation right after is acknowledged",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "rolling_restart",
+      "check": "node 3 (asia-south1-a (Mumbai)) restarted and caught up; a revocation right after is acknowledged",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "rolling_restart",
+      "check": "node 2 (us-central1-b) restarted and caught up; a revocation right after is acknowledged",
+      "ok": true,
+      "observed": ""
+    },
+    {
+      "section": "rolling_restart",
+      "check": "continuous traffic on both gateways during the whole roll: no request refused",
+      "ok": true,
+      "observed": "58 requests, refused []"
+    },
+    {
+      "section": "rolling_restart",
+      "check": "every revocation made during the roll is enforced on both gateways",
+      "ok": false,
+      "observed": ""
+    },
+    {
+      "section": "rolling_restart",
+      "check": "acknowledgement latency before -> after",
+      "ok": true,
+      "observed": "p50 12.2 -> 13.2 ms"
+    }
+  ]
+}

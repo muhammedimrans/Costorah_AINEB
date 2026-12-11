@@ -97,6 +97,11 @@ pub struct HumanIssuerCfg {
     pub subject_claim: String,
     /// scope a delegated token must carry in `scp`
     pub required_scope: String,
+    /// the issuer's tokens are OpenID Connect ID tokens (Google): they carry no delegated scope, so `required_scope`
+    /// is not checked. The person's consent is the sign-in to YOUR application: `audience` must be your own OAuth
+    /// client ID (never a shared one such as gcloud's). Off by default: access tokens must carry the scope.
+    #[serde(default)]
+    pub id_token: bool,
     /// optional exact-match claims, e.g. {"tid": "<tenant id>", "ver": "2.0"}
     #[serde(default)]
     pub required_claims: HashMap<String, String>,
@@ -624,11 +629,18 @@ impl Core {
         let keys = h.keys.keys_for(kid, now).map_err(|_| Refusal::Unavailable("issuer keys unavailable"))?;
         let pol = Policy { issuer: Some(&h.cfg.issuer), audience: &h.cfg.audience, single_audience: false, algs: &h.algs, leeway_secs: h.cfg.leeway_secs, max_lifetime_secs: h.cfg.max_lifetime_secs };
         let v = jose::verify(tok, &keys, &pol, now).map_err(|e| Refusal::Grant(format!("subject_token: {e}")))?;
-        if !jose::has_scope(&v.claims, &h.cfg.required_scope) {
+        if !h.cfg.id_token && !jose::has_scope(&v.claims, &h.cfg.required_scope) {
             return Err(Refusal::Grant("subject_token: missing delegated scope".into()));
         }
         for (k, want) in &h.cfg.required_claims {
-            if v.claims.get(k).and_then(|x| x.as_str()) != Some(want.as_str()) {
+            // strings exactly; booleans and numbers by their JSON text (Google: "email_verified": true)
+            let got = v.claims.get(k).and_then(|x| match x {
+                Value::String(s) => Some(s.clone()),
+                Value::Bool(b) => Some(b.to_string()),
+                Value::Number(n) => Some(n.to_string()),
+                _ => None,
+            });
+            if got.as_deref() != Some(want.as_str()) {
                 return Err(Refusal::Grant(format!("subject_token: claim {k}")));
             }
         }

@@ -305,7 +305,11 @@ def skew(ip, secs):
 
 
 def unskew(ip):
-    sh(ip, 'systemctl start chrony; sleep 1; chronyc -a makestep >/dev/null 2>&1; true')
+    # Google's metadata server is the time source (169.254.169.254): Debian's chrony defaults are public pools, which
+    # a VM without an external address cannot reach (it then never synchronises)
+    sh(ip, 'mkdir -p /etc/chrony/sources.d; echo "server metadata.google.internal iburst prefer" > /etc/chrony/sources.d/gce.sources; '
+           'systemctl start chrony; chronyc reload sources >/dev/null 2>&1; chronyc -a "burst 4/4" >/dev/null 2>&1; sleep 4; '
+           'chronyc -a makestep >/dev/null 2>&1; true', timeout=40)
 
 
 # ================================================================ scenarios

@@ -2,7 +2,8 @@
 //!   init-secrets <dir>                                  create the gateway's secret files, print the audit public key
 //!   keygen <file>                                       new Ed25519 seed (hex) written to <file>, prints the public key
 //!   mint   --sk F --kid N --iss S --aud S --tenant S --agent S --human S --cnf HEXPUB [--ttl N] [--policy-class N] [--net-class N] [--risk N]
-//!   request --sk F --token T --gw-id ID --url http://HOST:PORT/path [--method GET] [--body STR] [--approval HDR] [--content-type T]  (a body defaults to application/json)   -> signed request, prints status + body
+//!   request --sk F --token T --gw-id ID --url http://HOST:PORT/path [--method GET] [--body STR] [--approval HDR] [--content-type T]
+//!           [--header "K: V|K2: V2"]  (a body defaults to application/json)   -> signed request, prints status + body
 //!   frost-split --key F --out DIR [--n 3 --t 2]           split an existing revocation key into FROST shares (same public key)
 //!   frost-dkg --out DIR [--n 3 --t 2]                    new threshold key by distributed key generation (offline ceremony)
 //!   biscuit-mint --root F --human S --agent S --tenant S --aud S --holder HEXPUB --ttl N --right op:resource [--right ...]
@@ -195,6 +196,11 @@ fn main() {
             let body = f.get("body").cloned().unwrap_or_default();
             let mut hdrs = aineb_token::client::sign_request(&g("token"), &sk, &method, target, &g("gw-id"), body.as_bytes(), now());
             if let Some(ap) = f.get("approval") { hdrs.push(("x-aineb-approval".into(), ap.clone())); }
+            // --header "K: V|K2: V2": extra unsigned headers (proxy and spoofing tests)
+            for kv in f.get("header").map(|h| h.split('|').collect::<Vec<_>>()).unwrap_or_default() {
+                let (k, v) = kv.split_once(':').expect("--header K: V");
+                hdrs.push((k.trim().to_string(), v.trim().to_string()));
+            }
             let mut req = format!("{method} {target} HTTP/1.1\r\nHost: {hostport}\r\nConnection: close\r\n");
             for (k, v) in &hdrs { req.push_str(&format!("{k}: {v}\r\n")); }
             // a body without a declared type is suspicious to the WAF (OWASP CRS 920340 / 949110): say what it is

@@ -154,6 +154,12 @@ def ready_leader():
     return l[0] if len(l) == 1 else None
 
 
+def wait_leader(secs):
+    # not wait(ready_leader): node index 0 is falsy
+    r = wait(lambda: (ready_leader(),) if ready_leader() is not None else None, secs, 0.2)
+    return r[0] if r else None
+
+
 def revoke_at(i, subject, timeout=4):
     return http(f'http://{RA[i][1]}:7001/revoke', 'POST', json.dumps({'kind': 'agent', 'subject': subject}).encode(), tok=ADMIN, timeout=timeout)
 
@@ -300,7 +306,7 @@ def s_setup():
     for i in range(3):
         ra_start(i)
     t0 = time.time()
-    l = wait(ready_leader, 45, 0.3)
+    l = wait_leader(45)
     log('cluster after', round(time.time() - t0, 1), 's:', [(s.get('role'), s.get('term'), s.get('ready')) for s in (ra_status(i) for i in range(3))])
     check(S, '3 authority nodes in 3 zones elect one ready leader', l is not None, f'leader node {None if l is None else l + 1}')
     for g in (0, 1):
@@ -337,7 +343,7 @@ def s_propagation(S='propagation', n=20):
 def s_sigkill(S='leader_sigkill', rounds=3):
     times, unhealthy = [], 0
     for r in range(rounds):
-        l = wait(ready_leader, 20, 0.2)
+        l = wait_leader(20)
         if l is None:
             check(S, f'round {r + 1}: a ready leader exists', False); return
         w = Watch()
@@ -357,7 +363,7 @@ def s_sigkill(S='leader_sigkill', rounds=3):
 
 
 def s_crash(S='machine_crash'):
-    l = wait(ready_leader, 20, 0.2)
+    l = wait_leader(20)
     before = ra_status(l).get('commit')
     name, ip, zone = RA[l]
     w = Watch(); t0 = time.time()
@@ -381,13 +387,14 @@ def s_crash(S='machine_crash'):
 
 
 def s_partition_leader(S='partition_leader'):
-    l = wait(ready_leader, 20, 0.2)
+    l = wait_leader(20)
     peers = [RA[j][1] for j in range(3) if j != l]
     w = Watch(); t0 = time.time()
     partition(RA[l][1], peers)
     c, j = revoke_at(l, f'{S}-isolated-{os.urandom(3).hex()}', timeout=6)
     check(S, f'leader node {l + 1} cut off from both peers (iptables): a revocation sent to it is NOT acknowledged', c != 200, (c, j))
-    nl = wait(lambda: next((i for i in leaders()[0] if i != l), None), 20, 0.2)
+    nl = wait(lambda: next(((i,) for i in leaders()[0] if i != l), None), 20, 0.2)
+    nl = nl[0] if nl else None
     el = (time.time() - t0) * 1000
     check(S, 'the majority side elects a new ready leader', nl is not None, f'node {nl is not None and nl + 1} after {el:.0f} ms')
     v = f'{S}-{os.urandom(3).hex()}'; token(v)
@@ -425,7 +432,7 @@ def s_partition_gateway(S='partition_gateway'):
 
 
 def s_no_quorum(S='no_quorum'):
-    l = wait(ready_leader, 20, 0.2)
+    l = wait_leader(20)
     victims = [i for i in range(3) if i != l]
     t0 = time.time()
     for i in victims:
@@ -455,7 +462,7 @@ def s_clock(S='clock_skew'):
         wait(lambda: health(1) == 200, 20, 0.2)
     check(S, 'clock restored by chrony: gateway B healthy again', health(1) == 200)
     # the leader's clock: observed and reported, not asserted (the design compares wall clocks)
-    l = wait(ready_leader, 20, 0.2); obs = {}
+    l = wait_leader(20); obs = {}
     for secs in (-2, 2):
         skew(RA[l][1], secs)
         f = wait(lambda: health(0) == 503 or health(1) == 503, 6, 0.1)
@@ -493,7 +500,7 @@ def s_restart_all(S='restart_all'):
         ra_kill(i)
     for i in range(3):
         ra_start(i)
-    l = wait(ready_leader, 30, 0.3)
+    l = wait_leader(30)
     after = max(ra_status(i).get('commit') or 0 for i in range(3))
     check(S, 'all 3 nodes killed and restarted: a leader is elected, the log and epoch continue', l is not None and after >= before, f'commit {before} -> {after}')
     r = wait(lambda: health(0) == 200 and health(1) == 200, 30, 0.2)
@@ -511,7 +518,7 @@ def s_frost():
     mode['frost'] = True
     for i in range(3):
         ra_start(i)
-    l = wait(ready_leader, 30, 0.3)
+    l = wait_leader(30)
     check(S, 'threshold mode: 3 nodes holding FROST shares (no node has the key) elect a ready leader', l is not None)
     for g in (0, 1):
         sh(GWS[g][1], f'rm -rf {R}/{GWS[g][0]}/audit')
@@ -520,10 +527,10 @@ def s_frost():
     check(S, "gateways keep the same ra_pubkey and accept the group's 2-of-3 heartbeats", r is not None, [health(0), health(1)])
     s_propagation(f'{S}_propagation', 15)
     s_sigkill(f'{S}_leader_sigkill', 2)
-    st = ra_status(wait(ready_leader, 20, 0.2) or 0)
+    st = ra_status(wait_leader(20) or 0)
     metrics[S] = {k: st.get(k) for k in ('signatures', 'sign_p50_us', 'sign_p99_us', 'sign_max_us', 'cosign_ok', 'cosign_refused', 'sign_fail')}
     check(S, 'cross-zone threshold signing latency (leader + one cosigner per signature)', bool(st.get('signatures')), metrics[S])
-    l = wait(ready_leader, 20, 0.2)
+    l = wait_leader(20)
     for i in [i for i in range(3) if i != l]:
         ra_kill(i)
     f = wait(lambda: health(0) == 503 and health(1) == 503, 20, 0.05)

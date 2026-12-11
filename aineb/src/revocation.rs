@@ -588,9 +588,18 @@ impl Gw {
                     st.stale_beats.fetch_add(1, SeqCst); // replayed or delayed beat: do not refresh liveness
                     return;
                 }
+                let le = st.last_epoch.load(SeqCst);
+                if b.latest_epoch < le && b.term > 0 {
+                    // a CLUSTER member BEHIND what we already applied: normally a deposed leader that has not stepped
+                    // down yet (its term is still the highest we have seen, but the new leader's entries reached us
+                    // before the new leader's first beat; phase 22 on GCP: a ~100 ms false fence on both gateways).
+                    // It must not keep us alive: no liveness refresh, so if nothing current arrives we fence after
+                    // stale_ms (fail closed). A single authority (term 0) has no such race: it fences at once below.
+                    st.stale_beats.fetch_add(1, SeqCst);
+                    return;
+                }
                 st.last_beat_seq.store(b.seq, SeqCst);
                 st.last_beat_ns.store(now_ns(), SeqCst);
-                let le = st.last_epoch.load(SeqCst);
                 if b.latest_epoch < le {
                     // the authority is BEHIND what we already applied: log rollback or data loss. Fail closed and stay fenced.
                     if !st.fenced.load(SeqCst) {

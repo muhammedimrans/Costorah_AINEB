@@ -149,8 +149,14 @@ def s_hostd(S='hostd_discovery'):
         lap('install -m 0755 /usr/local/bin/aineb-hostd.new /usr/local/bin/aineb-hostd && systemctl restart aineb-hostd && sleep 2 && systemctl is-active aineb-hostd')
     # an unconfined "claude" that talks straight to a hosted model API, and the same name confined by aineb-run
     lap("pkill -f '[a]ineb-lab-holder' ; true")
-    put('holder.py', 'import socket, ssl, sys, time\nh = "api.anthropic.com"\n'
-                     'c = ssl.create_default_context().wrap_socket(socket.create_connection((h, 443)), server_hostname=h)\ntime.sleep(150)\n')
+    # like a busy agent it always has a live connection: a new one every 2 s, each closed after 10 s (the API's front end
+    # closes idle connections within seconds, and a socket in CLOSE-WAIT is not live, so the host agent skips it)
+    put('holder.py', 'import socket, ssl, time\nh = "api.anthropic.com"\nctx = ssl.create_default_context()\npool = []\n'
+                     'end = time.time() + 150\nwhile time.time() < end:\n'
+                     '    try:\n        pool.append((time.time(), ctx.wrap_socket(socket.create_connection((h, 443), timeout=5), server_hostname=h)))\n'
+                     '    except OSError:\n        pass\n'
+                     '    for t, c in [x for x in pool if time.time() - x[0] > 10]:\n        c.close()\n'
+                     '    pool = [x for x in pool if time.time() - x[0] <= 10]\n    time.sleep(2)\n')
     lap("su - priya -c 'setsid nohup bash -c \"exec -a claude python3 /opt/aineb-lab/holder.py aineb-lab-holder\" > /tmp/holder.log 2>&1 < /dev/null &'")
     lap("su - priya -c 'setsid nohup aineb-run --gateway 10.20.0.10:8443 -- bash -c \"exec -a claude sleep 150\" > /tmp/confined.log 2>&1 < /dev/null &'")
     time.sleep(3)

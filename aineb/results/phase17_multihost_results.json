@@ -8,35 +8,35 @@
       "id": "MH1",
       "label": "7 hosts on a bridge, real binaries: 3 FROST authority nodes (whole key deleted after splitting), 2 gateway replicas, Redis; links delayed 10 ms each way; leader elected, both gateways serve",
       "pass": true,
-      "observed": "(true, true, true, 200, 200, Some(2))"
+      "observed": "(true, true, true, 200, 200, Some(3))"
     },
     {
       "group": "lab",
       "id": "MH2",
       "label": "20 s at 10 ms one-way delay: gateways never fenced; leader's 2-of-3 signing p50 / p99 recorded (each signature needs a cosign round trip)",
       "pass": true,
-      "observed": "(0, Number(133), Number(23524), Number(24901), Number(0))"
+      "observed": "(0, Number(133), Number(23364), Number(44137), Number(0))"
     },
     {
       "group": "lab",
       "id": "MH3",
       "label": "revocation from the admin call to BOTH gateways' open connections closed and tokens refused, 12 agents each at 10 ms and 50 ms one-way delay",
       "pass": true,
-      "observed": "{\"10ms\": Object {\"n\": Number(12), \"p50_ms\": Number(61), \"p99_ms\": Number(69), \"max_ms\": Number(69)}, \"50ms\": Object {\"n\": Number(12), \"p50_ms\": Number(360), \"p99_ms\": Number(379), \"max_ms\": Number(379)}}"
+      "observed": "{\"10ms\": Object {\"n\": Number(12), \"p50_ms\": Number(62), \"p99_ms\": Number(104), \"max_ms\": Number(104)}, \"50ms\": Object {\"n\": Number(12), \"p50_ms\": Number(359), \"p99_ms\": Number(382), \"max_ms\": Number(382)}}"
     },
     {
       "group": "lab",
       "id": "MH4",
       "label": "leader host cut off: a new leader is ready, a revocation committed during the partition reaches both gateways, traffic keeps flowing; the isolated old leader steps down and cannot commit (503); after healing it rejoins as a follower with the same commit index",
       "pass": true,
-      "observed": "(2, 1620, Some(3), true, true, true, \"503\", true)"
+      "observed": "(3, 1245, Some(2), true, true, true, \"503\", true)"
     },
     {
       "group": "lab",
       "id": "MH5",
       "label": "gateway cut off from all authority nodes: fenced (503) within the 2.5 s stale window; the other replica serves; after healing it catches up BEFORE serving (the agent revoked while it was cut off is refused on its first request)",
       "pass": true,
-      "observed": "(true, 2543, 200, true, 401)"
+      "observed": "(true, 2547, 200, true, 401)"
     },
     {
       "group": "lab",
@@ -50,42 +50,42 @@
       "id": "MH7",
       "label": "two authority nodes killed: no 2-of-3 signature, no heartbeat, both gateways fence; restarted from their state and shares: cluster and gateways recover and earlier revocations still hold",
       "pass": true,
-      "observed": "(true, 2395, true, true)"
+      "observed": "(true, 2392, true, true)"
     },
     {
       "group": "lab",
       "id": "MH8",
       "label": "IdP account-disabled pushed to the identity service host: its live token is revoked through the authority cluster and its open connections on BOTH gateway hosts are closed; a new exchange is refused",
       "pass": true,
-      "observed": "(200, 202, true, 62, 403)"
+      "observed": "(200, 202, true, 82, 403)"
     },
     {
       "group": "lab",
       "id": "MH9",
       "label": "rolling upgrade phase 14 -> 17 (3 authority nodes, then 2 gateways, one at a time) under continuous load with the live attacker: no request lost (a failed one succeeded on the other replica), zero attacker alerts, a revocation made mid-upgrade holds everywhere",
       "pass": true,
-      "observed": "(true, 219, 13, 0, [], 47309, true)"
+      "observed": "(true, 430, 13, 0, [], 46208, true)"
     },
     {
       "group": "lab",
       "id": "MH10",
       "label": "soak 300 s: continuous load on both replicas, an attacker round and a fresh revocation every ~10 s: zero alerts, zero failed requests, every revocation enforced on both gateways, resident memory growth under 64 MiB per process",
       "pass": true,
-      "observed": "(30, 30, 0, 25163, 0, 0, [], [(\"gw1\", 9496), (\"gw2\", 9108), (\"ra1\", 32), (\"ra2\", 28), (\"ra3\", 216)])"
+      "observed": "(30, 30, 0, 25222, 0, 0, [], [(\"gw1\", 10460), (\"gw2\", 9116), (\"ra1\", 24), (\"ra2\", 20), (\"ra3\", 260)])"
     },
     {
       "group": "lab",
       "id": "MH11",
       "label": "after the soak, both gateways' audit logs (current process) verify: hash chain and signed checkpoints",
       "pass": true,
-      "observed": "[(13637, 69, true), (12651, 64, true)]"
+      "observed": "[(13663, 69, true), (12678, 64, true)]"
     },
     {
       "group": "lab",
       "id": "MH12",
       "label": "throughput, 16 concurrent clients, one gateway host (debug build, 2 CPUs, each request: PoP check, shared-Redis nonce 20 ms round trip, revocation lookup, audit append): recorded; p99 under 1 s",
       "pass": true,
-      "observed": "(669.2, 23822, 26819)"
+      "observed": "(661.4666666666667, 23914, 29759)"
     },
     {
       "group": "lab",
@@ -103,67 +103,67 @@
     }
   ],
   "signing_10ms": {
-    "p50_us": 23524,
-    "p99_us": 24901,
-    "max_us": 25512,
+    "p50_us": 23364,
+    "p99_us": 44137,
+    "max_us": 48503,
     "n": 133
   },
   "revocation_propagation": {
     "10ms": {
       "n": 12,
-      "p50_ms": 61,
-      "p99_ms": 69,
-      "max_ms": 69
+      "p50_ms": 62,
+      "p99_ms": 104,
+      "max_ms": 104
     },
     "50ms": {
       "n": 12,
-      "p50_ms": 360,
-      "p99_ms": 379,
-      "max_ms": 379
+      "p50_ms": 359,
+      "p99_ms": 382,
+      "max_ms": 382
     }
   },
-  "leader_isolation_to_new_leader_ms": 1620,
-  "gateway_partition_to_fenced_ms": 2543,
-  "ssf_event_to_connections_closed_ms": 62,
+  "leader_isolation_to_new_leader_ms": 1245,
+  "gateway_partition_to_fenced_ms": 2547,
+  "ssf_event_to_connections_closed_ms": 82,
   "rolling_upgrade": {
-    "requests_ok": 219,
+    "requests_ok": 430,
     "succeeded_on_retry": 13,
     "failed": 0
   },
   "soak": {
     "secs": 300,
-    "requests_ok": 25163,
+    "requests_ok": 25222,
     "retried": 0,
     "failed": 0,
-    "p50_us": 23758,
-    "p99_us": 27322,
+    "p50_us": 23654,
+    "p99_us": 27399,
     "attacker_rounds": 30,
     "revocations": 30,
     "rss_growth_kb": [
       [
         "gw1",
-        9496
+        10460
       ],
       [
         "gw2",
-        9108
+        9116
       ],
       [
         "ra1",
-        32
+        24
       ],
       [
         "ra2",
-        28
+        20
       ],
       [
         "ra3",
-        216
+        260
       ]
     ]
   },
   "throughput": {
     "clients": 16,
-    "rps": 669.2
+    "rps": 661.4666666666667
   }
 }

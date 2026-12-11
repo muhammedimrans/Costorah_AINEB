@@ -66,7 +66,7 @@ impl Cluster {
         ClusterCfg {
             id: i as u32 + 1, rpc_listen: format!("127.0.0.1:{}", self.rpc[i]), gw_listen: format!("127.0.0.1:{}", self.gw[i]),
             peers: (0..self.rpc.len()).filter(|j| *j != i).map(|j| (j as u32 + 1, format!("127.0.0.1:{}", self.rpc[j]))).collect(),
-            sk: self.sk.clone(), cluster_key: CKEY, dir: Some(self.dirs[i].clone()), election_ms: (250, 500), heartbeat_ms: 50,
+            sk: self.sk.clone(), cluster_key: CKEY, dir: Some(self.dirs[i].clone()), election_ms: (250, 500), heartbeat_ms: 50, peer_rtt_ms: 0,
         }
     }
     fn start(&mut self, i: usize) -> std::io::Result<()> {

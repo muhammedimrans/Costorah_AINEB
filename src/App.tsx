@@ -9,8 +9,9 @@ import { ProtocolExplorerView } from './components/ProtocolExplorerView';
 import { DeployView } from './components/DeployView';
 import { Logo, BRAND } from './components/Logo';
 import { StoryView } from './components/StoryView';
+import { SiteHome } from './components/SiteHome';
 
-type TabId = 'story' | 'flow' | 'protocols' | 'deploy' | 'strategy' | 'scale' | 'token' | 'failopen' | 'corpus';
+type TabId = 'home' | 'story' | 'flow' | 'protocols' | 'deploy' | 'strategy' | 'scale' | 'token' | 'failopen' | 'corpus';
 
 /** Pages for everyone first; the engineer and analyst tools after a divider. Each page has its own link (#slug). */
 const PRIMARY: { id: TabId; label: string; slug: string }[] = [
@@ -27,19 +28,28 @@ const TOOLS: { id: TabId; label: string; slug: string }[] = [
   { id: 'corpus', label: 'Research', slug: 'research' },
 ];
 const ALL = [...PRIMARY, ...TOOLS];
-const fromHash = (): TabId => ALL.find((t) => `#${t.slug}` === window.location.hash)?.id ?? 'story';
+/** No hash (or an anchor on the home page such as #login) opens the home page. */
+const fromHash = (): TabId => ALL.find((t) => `#${t.slug}` === window.location.hash)?.id ?? 'home';
 
 export function App() {
-  const [activeTab, setActiveTabState] = useState<TabId>(() => (typeof window === 'undefined' ? 'story' : fromHash()));
+  const [activeTab, setActiveTabState] = useState<TabId>(() => (typeof window === 'undefined' ? 'home' : fromHash()));
   const setActiveTab = (t: TabId) => {
     setActiveTabState(t);
+    if (t === 'home') {
+      if (window.location.hash) history.pushState(null, '', window.location.pathname + window.location.search);
+      return;
+    }
     const slug = ALL.find((x) => x.id === t)?.slug;
     if (slug && window.location.hash !== `#${slug}`) history.pushState(null, '', `#${slug}`);
   };
   useEffect(() => {
     const onPop = () => setActiveTabState(fromHash());
     window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+    window.addEventListener('hashchange', onPop);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener('hashchange', onPop);
+    };
   }, []);
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -51,6 +61,17 @@ export function App() {
     setActiveTab('corpus');
   };
 
+  if (activeTab === 'home') {
+    return (
+      <SiteHome
+        onOpen={(slug) => {
+          const t = ALL.find((x) => x.slug === slug)?.id;
+          if (t) setActiveTab(t);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-[#12101c] text-slate-100">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-md focus:bg-paper focus:px-3 focus:py-2 focus:text-[#12101c]">
@@ -60,10 +81,10 @@ export function App() {
       <header className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-8 sm:px-6 sm:py-3.5 border-b border-line bg-[#12101c]/90 backdrop-blur sticky top-0 z-30">
         {/* Zone 1: Single text element wordmark */}
         <a
-          href="#top"
+          href="./"
           onClick={(e) => {
             e.preventDefault();
-            setActiveTab('story');
+            setActiveTab('home');
           }}
           aria-label={`${BRAND.name} ${BRAND.product}: home`}
           className="whitespace-nowrap shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-tether"

@@ -95,7 +95,10 @@
   font-optical-sizing: auto;
   letter-spacing: -0.015em;
 }
-h1, h2, h3 { font-family: var(--font-display); }
+/* In the base layer so a page can set its own heading face with a utility (the home page does). */
+@layer base {
+  h1, h2, h3 { font-family: var(--font-display); }
+}
 
 /* The one orchestrated load moment: the logo ring draws itself, then the tether, then the node settles. */
 .logo-ring {

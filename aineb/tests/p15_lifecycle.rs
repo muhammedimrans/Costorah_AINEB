@@ -102,7 +102,7 @@ fn idsvc_cfg(idp: &Idp, dir: &std::path::PathBuf) -> (IdSvcConfig, IdSvcExt) {
         listen: "127.0.0.1:0".into(),
         tls: None,
         token_ttl_secs: 240,
-        human_issuers: vec![HumanIssuerCfg { name: "entra".into(), issuer: ENTRA_ISS.into(), audience: "api://aineb".into(), algs: vec!["RS256".into()], keys: ks(entra_file), subject_claim: "oid".into(), required_scope: "agent.delegate".into(), required_claims: HashMap::new(), leeway_secs: 60, max_lifetime_secs: 3600 }],
+        human_issuers: vec![HumanIssuerCfg { name: "entra".into(), issuer: ENTRA_ISS.into(), audience: "api://aineb".into(), algs: vec!["RS256".into()], keys: ks(entra_file), subject_claim: "oid".into(), required_scope: "agent.delegate".into(), id_token: false, required_claims: HashMap::new(), leeway_secs: 60, max_lifetime_secs: 3600 }],
         spiffe: SpiffeCfg { trust_domain: "example.org".into(), audience: SVC.into(), bundle: ks(bundle), leeway_secs: 30, max_lifetime_secs: 3600 },
         grants: vec![g("alice-oid"), g("bob-oid"), g("carol-oid"), g("dave-oid"), g("erin-oid"), g("frank-oid"), g("gina-oid")],
         audit_file: None,

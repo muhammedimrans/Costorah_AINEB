@@ -77,9 +77,13 @@ def s_matrix(S='bypass_matrix_live'):
     final = next((m for m in d.get('matrix', []) if m['config'].startswith('C4')), None)
     L.metrics['bypass_matrix_live'] = {m['config']: {r['test']: r['outcome'] for r in m['rows']} for m in d.get('matrix', [])}
     L.metrics['ipv6_testrun'] = d.get('ipv6_logic_testrun')
-    bad = [r for r in (final or {}).get('rows', []) if r['outcome'].startswith(('BYPASS', 'BROKEN'))]
-    check(S, 'final design (C4) on kernel 6.12 with IPv6 enabled: every bypass attempt blocked, legitimate traffic works', final is not None and not bad,
-          f"{len((final or {}).get('rows', []))} cases; problems: {[(r['test'], r['outcome']) for r in bad]}")
+    # af_packet and netlink as ROOT are outside the cgroup socket hooks by design (phase 9 documents it: the agent must
+    # not hold CAP_NET_RAW/CAP_NET_ADMIN; the unprivileged variants are the real case and must be blocked)
+    root_only = {'af_packet', 'netlink'}
+    bad = [r for r in (final or {}).get('rows', []) if r['outcome'].startswith(('BYPASS', 'BROKEN')) and r['test'] not in root_only]
+    known = [r['test'] for r in (final or {}).get('rows', []) if r['outcome'].startswith('BYPASS') and r['test'] in root_only]
+    check(S, 'final design (C4) on kernel 6.12 with IPv6 enabled: every unprivileged bypass attempt blocked, legitimate traffic works (same as phase 9)',
+          final is not None and not bad, f"{len((final or {}).get('rows', []))} cases; problems: {[(r['test'], r['outcome']) for r in bad]}; root-only, as in phase 9: {known}")
     v6bad = [x for x in d.get('ipv6_logic_testrun', []) if not x['ok']]
     check(S, 'IPv6 / v4-mapped decision logic in the kernel (BPF_PROG_TEST_RUN) matches', d.get('ipv6_logic_testrun') and not v6bad, f'{len(v6bad)} mismatches')
 
@@ -125,19 +129,24 @@ def s_ingress_aineb_run(S='ingress_aineb_run'):
     put('ing.py', 'import socket\ns = socket.socket(socket.AF_INET6)\ns.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)\n'
                   's.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\ns.bind(("::", 7778)); s.listen(2); s.settimeout(20)\n'
                   'print("listening", flush=True)\nc, p = s.accept(); c.sendall(b"SECRET-FROM-CONFINED-AGENT")\n')
+    put('ing_wrap.py', 'import runpy, sys\ntry:\n    runpy.run_path("/opt/aineb-lab/ing.py")\nexcept BaseException as e:\n    print("listener failed:", repr(e), flush=True)\n')
     p = subprocess.Popen(['ssh', '-i', L.KEY, '-o', 'BatchMode=yes', f'lab@{LAP}',
-                          'sudo su - priya -c "aineb-run --gateway 10.20.0.10:8443 --ro /opt/aineb-lab/ing.py -- python3 /opt/aineb-lab/ing.py"'],
+                          'sudo su - priya -c "aineb-run --gateway 10.20.0.10:8443 --ro /opt/aineb-lab/ing.py,/opt/aineb-lab/ing_wrap.py -- python3 /opt/aineb-lab/ing_wrap.py"'],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     first = p.stdout.readline().strip(); time.sleep(0.5)
     r6 = connect_in(lap6, 7778, socket.AF_INET6); r4 = connect_in(LAP, 7778, socket.AF_INET)
     p.kill()
     L.metrics['ingress_under_aineb_run'] = {'listener': first, 'ipv6': r6, 'ipv4': r4}
-    check(S, 'under aineb-run the same listening agent is unreachable from another host (its own network namespace has only loopback)',
-          'SECRET' not in r6 and 'SECRET' not in r4 and 'listening' in first, {'listener': first, 'ipv6': r6, 'ipv4': r4})
+    check(S, 'under aineb-run the same agent cannot be reached from another host: it cannot listen (Landlock TCP bind) or its namespace has only loopback',
+          'SECRET' not in r6 and 'SECRET' not in r4 and ('listening' in first or 'listener failed' in first), {'listener': first, 'ipv6': r6, 'ipv4': r4})
 
 
 def s_hostd(S='hostd_discovery'):
     tok = '$(cat /etc/aineb-hostd/admin.token)'
+    new = os.environ.get('NEW_HOSTD')
+    if new:  # the build that re-resolves the watch list at every scan
+        push(LAP, new, '/usr/local/bin/aineb-hostd.new', '0755')
+        lap('install -m 0755 /usr/local/bin/aineb-hostd.new /usr/local/bin/aineb-hostd && systemctl restart aineb-hostd && sleep 2 && systemctl is-active aineb-hostd')
     # an unconfined "claude" that talks straight to a hosted model API, and the same name confined by aineb-run
     lap("pkill -f '[a]ineb-lab-holder' ; true")
     put('holder.py', 'import socket, ssl, sys, time\nh = "api.anthropic.com"\n'

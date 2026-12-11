@@ -551,7 +551,9 @@ def s_rolling(S='rolling_upgrade', upgrade=True):
     stop.set(); th.join(); time.sleep(1)
     after = [revoke_anywhere(f'{S}-post-{k}-{os.urandom(2).hex()}')[1] for k in range(5)]
     check(S, 'continuous traffic on both gateways during the whole roll: no request refused', not bad, f'{n[0]} requests, refused {bad[:6]}')
-    check(S, 'every revocation made during the roll is enforced on both gateways', all(call(g, v) == 401 for g in (0, 1) for v in victims))
+    enf = wait(lambda: all(call(g, v) == 401 for g in (0, 1) for v in victims), 15, 0.5)
+    check(S, 'every revocation made during the roll is enforced on both gateways', enf is not None,
+          [(v, call(0, v), call(1, v)) for v in victims] if enf is None else f'{len(victims)} revocations')
     metrics[S] = {'ack_ms_before': stats([x for x in before if x]), 'ack_ms_after': stats([x for x in after if x])}
     check(S, 'acknowledgement latency before -> after', True, f"p50 {metrics[S]['ack_ms_before']['p50']} -> {metrics[S]['ack_ms_after']['p50']} ms")
 

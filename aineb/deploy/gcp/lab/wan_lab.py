@@ -28,7 +28,7 @@ GWM = L.GWS[1][1]
 def delay_to(ip, dst, spec):
     """netem only on ip's packets to dst (a prio qdisc whose third band is netem, selected by a u32 filter)."""
     d = L.iface(ip)
-    sh(ip, f'tc qdisc del dev {d} root 2>/dev/null; tc qdisc add dev {d} root handle 1: prio && tc qdisc add dev {d} parent 1:3 handle 30: netem {spec} && '
+    sh(ip, f'tc qdisc del dev {d} root 2>/dev/null; tc qdisc add dev {d} root handle 1: prio bands 3 priomap 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 && tc qdisc add dev {d} parent 1:3 handle 30: netem {spec} && '
            f'tc filter add dev {d} protocol ip parent 1:0 prio 3 u32 match ip dst {dst}/32 flowid 1:3', check_rc=True)
 
 
@@ -86,7 +86,18 @@ def s_leader_in_mumbai(S='leader_in_mumbai'):
     ra_kill(MUM); wait(lambda: L.ready_leader() not in (None, MUM), 30, 0.2); ra_start(MUM); wait(converged, 40, 0.3)
 
 
+def us_leader():
+    for _ in range(6):
+        l = wait_leader(30)
+        if l is not None and l != MUM:
+            return l
+        ra_kill(MUM); wait(lambda: L.ready_leader() not in (None, MUM), 30, 0.2); ra_start(MUM); wait(converged, 40, 0.3)
+    return wait_leader(30)
+
+
 def s_region_partition(S='region_partition'):
+    l = us_leader()
+    check(S, 'precondition: the leader is in us-central1', l is not None and l != MUM, f'leader node {l is not None and l + 1}')
     us_nodes = [L.RA[0][1], L.RA[1][1]]
     v = f'{S}-{os.urandom(3).hex()}'; token(v)
     check(S, 'before: the victim is served in Mumbai', call(1, v) == 200)

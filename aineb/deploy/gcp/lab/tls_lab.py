@@ -51,6 +51,8 @@ def metrics():
 def client(groups, cert='client', send=True):
     """openssl s_client on aineb-pq; returns (negotiated group or None, HTTP status line or None, raw tail)."""
     certargs = f'-cert /opt/aineb-lab/pki/{cert}.pem -key /opt/aineb-lab/pki/{cert}.key' if cert else ''
+    if send:
+        capture_request(f'tls-{time.time_ns()}')
     inp = '/opt/aineb-lab/req.raw' if send else '/dev/null'
     rc, out = sh(PQ, f'timeout 10 openssl s_client -connect {GWB}:9443 -tls1_3 -groups {groups} -CAfile /opt/aineb-lab/pki/ca.pem {certargs} '
                      f'-verify_return_error -ign_eof < {inp} 2>&1', timeout=20)
@@ -76,7 +78,7 @@ def capture_request(agent='tls-agent'):
     RL.rec = rec
     try:
         subprocess.run([L.T, 'request', '--sk', f'{L.WORK}/agent.sk', '--token', L.token(agent), '--gw-id', 'gw-lab', '--url', 'http://127.0.0.1:9555/api/tls'],
-                       capture_output=True, text=True, timeout=5)
+                       capture_output=True, text=True, timeout=3)
     except Exception:
         pass
     raw = rec.last
@@ -104,9 +106,9 @@ def run():
     g, st, raw = client('X25519MLKEM768')
     check(S, 'OpenSSL 3.5 offering only X25519MLKEM768: the hybrid is negotiated and the signed request is served', g == 'X25519MLKEM768' and st == 200, f'group {g}, HTTP {st}')
     g2, st2, raw2 = client('X25519MLKEM768:X25519')
-    check(S, "OpenSSL's usual offer (hybrid first, X25519 as well): the hybrid is chosen", g2 == 'X25519MLKEM768' and st2 in (200, 401), f'group {g2}, HTTP {st2}')
+    check(S, "OpenSSL's usual offer (hybrid first, X25519 as well): the hybrid is chosen and served", g2 == 'X25519MLKEM768' and st2 == 200, f'group {g2}, HTTP {st2}')
     g3, st3, _ = client('X25519')
-    check(S, 'a classical-only client still works (X25519)', g3 == 'X25519' and st3 in (200, 401), f'group {g3}, HTTP {st3}')
+    check(S, 'a classical-only client still works (X25519) and is served', g3 == 'X25519' and st3 == 200, f'group {g3}, HTTP {st3}')
     m1 = metrics()
     dh = (m1['tls_hybrid_handshakes'] or 0) - (m0['tls_hybrid_handshakes'] or 0); dc = (m1['tls_classical_handshakes'] or 0) - (m0['tls_classical_handshakes'] or 0)
     check(S, "the gateway's own counters agree with the client (2 hybrid, 1 classical)", dh == 2 and dc == 1, f'hybrid +{dh}, classical +{dc}')

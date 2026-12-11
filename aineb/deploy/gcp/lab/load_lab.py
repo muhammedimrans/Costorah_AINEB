@@ -68,7 +68,8 @@ def run():
     push(LOADER, f'{L.WORK}/agent.sk', '/opt/aineb-lab/agent.sk', '0600')
     for g in (0, 1):
         L.gw_kill(g)
-        L.gw_config(g, {**RL.redis_cfg(), 'upstream': '127.0.0.1:8081', 'limits': {'per_agent_rps': 0, 'max_conns': 4096}})
+        # an internal passthrough load balancer delivers packets still addressed to the VIP: listen on every address
+        L.gw_config(g, {**RL.redis_cfg(), 'upstream': '127.0.0.1:8081', 'listen': '0.0.0.0:9443', 'limits': {'per_agent_rps': 0, 'max_conns': 4096}})
         L.gw_start(g)
     check(S, 'both load-test gateways healthy on the shared Redis store, local nginx upstream', wait(lambda: health(0) == 200 and health(1) == 200, 30, 0.3) is not None)
     wait(lambda: sh(LOADER, f'curl -s -o /dev/null -w "%{{http_code}}" http://{VIP}:9443/api/x')[1].strip() == '401', 90, 3)  # health checks pass first

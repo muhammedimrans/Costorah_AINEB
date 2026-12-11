@@ -67,14 +67,19 @@ class Recorder:
     def one(self, c):
         req = read_http(c)
         self.last = req
-        u = socket.create_connection(self.target, timeout=5); u.sendall(req)
-        resp = b''
-        while True:
-            b = u.recv(65536)
-            if not b:
-                break
-            resp += b
-        c.sendall(resp); c.close(); u.close()
+        try:
+            u = socket.create_connection(self.target, timeout=5); u.sendall(req)
+            resp = b''
+            while True:
+                b = u.recv(65536)
+                if not b:
+                    break
+                resp += b
+            c.sendall(resp); u.close()
+        except OSError:
+            pass  # capture only: nothing behind us
+        finally:
+            c.close()
 
 
 def read_http(s):

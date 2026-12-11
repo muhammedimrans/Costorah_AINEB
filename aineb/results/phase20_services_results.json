@@ -15,7 +15,7 @@
       "id": "AS2",
       "label": "health: target, schedule (on demand), nothing run yet",
       "pass": true,
-      "observed": "Object {\"target\": String(\"127.0.0.1:45485\"), \"gw_id\": String(\"gw-p20a\"), \"interval_secs\": Number(0), \"running\": Bool(false), \"agentic\": Bool(false), \"last\": Null, \"runs\": Number(0)}"
+      "observed": "Object {\"target\": String(\"127.0.0.1:42315\"), \"gw_id\": String(\"gw-p20a\"), \"interval_secs\": Number(0), \"running\": Bool(false), \"agentic\": Bool(false), \"last\": Null, \"runs\": Number(0)}"
     },
     {
       "group": "attack",
@@ -29,7 +29,7 @@
       "id": "AS4",
       "label": "a round on demand against a correct gateway: control request passes, every attack denied, no alerts",
       "pass": true,
-      "observed": "Object {\"id\": Number(1), \"started\": Number(1796933371), \"ms\": Number(60), \"trigger\": String(\"on demand\"), \"control_ok\": Bool(true), \"control_status\": Number(200), \"denied\": Number(27), \"allowed\": Number(0), \"errors\": Number(0), \"alerts\": Array [], \"attacks\": Number(28)}"
+      "observed": "Object {\"id\": Number(1), \"started\": Number(1796973564), \"ms\": Number(61), \"trigger\": String(\"on demand\"), \"control_ok\": Bool(true), \"control_status\": Number(200), \"denied\": Number(27), \"allowed\": Number(0), \"errors\": Number(0), \"alerts\": Array [], \"attacks\": Number(28)}"
     },
     {
       "group": "attack",
@@ -71,7 +71,7 @@
       "id": "AS10",
       "label": "aineb-attack --serve runs the same service",
       "pass": true,
-      "observed": "(\"aineb-attack serving on 127.0.0.1:34833\", Bool(true))"
+      "observed": "(\"aineb-attack serving on 127.0.0.1:40123\", Bool(true))"
     },
     {
       "group": "hostd",
@@ -85,28 +85,28 @@
       "id": "HD2",
       "label": "an agent started without aineb-run is unconfined, with every missing layer named, and the command that would confine it",
       "pass": true,
-      "observed": "Object {\"pid\": Number(12156), \"start\": Number(359098), \"label\": String(\"claude\"), \"exe\": String(\"/usr/bin/sleep\"), \"cmdline\": String(\"claude 301\"), \"uid\": Number(0), \"netns\": Number(4026531833), \"own_netns\": Bool(false), \"seccomp\": Number(0), \"no_new_privs\": Bool(false), \"launcher_pid\": Null, \"confined\": Bool(false), \"missing\": Array [String(\"own network namespace\"), String(\"seccomp filter\"), String(\"no_new_privs\"), String(\"aineb-run launcher\")], \"routed\": Bool(false), \"bypass\": Array [], \"sugge..."
+      "observed": "Object {\"pid\": Number(1520), \"start\": Number(25041), \"label\": String(\"claude\"), \"exe\": String(\"/usr/bin/sleep\"), \"cmdline\": String(\"claude 301\"), \"uid\": Number(0), \"netns\": Number(4026531833), \"own_netns\": Bool(false), \"seccomp\": Number(0), \"no_new_privs\": Bool(false), \"launcher_pid\": Null, \"confined\": Bool(false), \"missing\": Array [String(\"own network namespace\"), String(\"seccomp filter\"), String(\"no_new_privs\"), String(\"aineb-run launcher\")], \"routed\": Bool(false), \"bypass\": Array [], \"suggest..."
     },
     {
       "group": "hostd",
       "id": "HD3",
       "label": "an agent started under aineb-run is confined: own network namespace, seccomp, no_new_privs, launcher found",
       "pass": true,
-      "observed": "Object {\"pid\": Number(12160), \"start\": Number(359099), \"label\": String(\"claude\"), \"exe\": String(\"/usr/bin/sleep\"), \"cmdline\": String(\"claude 302\"), \"uid\": Number(0), \"netns\": Number(4026532264), \"own_netns\": Bool(true), \"seccomp\": Number(2), \"no_new_privs\": Bool(true), \"launcher_pid\": Number(12157), \"confined\": Bool(true), \"missing\": Array [], \"routed\": Bool(false), \"bypass\": Array [], \"suggest\": Null, \"connections\": Number(0)}"
+      "observed": "Object {\"pid\": Number(1525), \"start\": Number(25042), \"label\": String(\"claude\"), \"exe\": String(\"/usr/bin/sleep\"), \"cmdline\": String(\"claude 302\"), \"uid\": Number(0), \"netns\": Number(4026532264), \"own_netns\": Bool(true), \"seccomp\": Number(2), \"no_new_privs\": Bool(true), \"launcher_pid\": Number(1521), \"confined\": Bool(true), \"missing\": Array [], \"routed\": Bool(false), \"bypass\": Array [], \"suggest\": Null, \"connections\": Number(0)}"
     },
     {
       "group": "hostd",
       "id": "HD4",
       "label": "the launcher itself is not listed as an agent",
       "pass": true,
-      "observed": "12157"
+      "observed": "1521"
     },
     {
       "group": "hostd",
       "id": "HD5",
       "label": "an agent talking to a hosted model API directly is flagged as a bypass",
       "pass": true,
-      "observed": "(Array [Object {\"pid\": Number(12158), \"exe\": String(\"/usr/local/bin/python3.13\"), \"cmdline\": String(\"codex -c import socket,time; s=socket.create_connection((\\\"127.0.0.2\\\",45111)); time.sleep(300) --agent\"), \"uid\": Number(0), \"netns\": Number(4026531833), \"remote\": String(\"127.0.0.2:45111\"), \"host\": String(\"api.openai.com\"), \"category\": String(\"llm_api\"), \"agent_like\": String(\"codex\")}], Object {\"agents\": Number(5), \"confined\": Number(1), \"unconfined\": Number(4), \"bypass\": Number(1), \"routed\": Nu..."
+      "observed": "(Array [Object {\"pid\": Number(1522), \"exe\": String(\"/usr/local/bin/python3.13\"), \"cmdline\": String(\"codex -c import socket,time; s=socket.create_connection((\\\"127.0.0.2\\\",45051)); time.sleep(300) --agent\"), \"uid\": Number(0), \"netns\": Number(4026531833), \"remote\": String(\"127.0.0.2:45051\"), \"host\": String(\"api.openai.com\"), \"category\": String(\"llm_api\"), \"agent_like\": String(\"codex\")}], Object {\"agents\": Number(5), \"confined\": Number(1), \"unconfined\": Number(4), \"bypass\": Number(1), \"routed\": Num..."
     },
     {
       "group": "hostd",
@@ -120,7 +120,7 @@
       "id": "HD7",
       "label": "ordinary processes are not listed",
       "pass": true,
-      "observed": "12163"
+      "observed": "1524"
     },
     {
       "group": "hostd",

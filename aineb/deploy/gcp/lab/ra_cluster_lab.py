@@ -334,9 +334,10 @@ def s_propagation(S='propagation', n=20):
                 missed += 1
             else:
                 enf[g].append(x)
-    metrics[S] = {'revoke_ack_ms': stats(acks), 'ack_to_enforced_ms_gwA_zone_a': stats(enf[0]), 'ack_to_enforced_ms_gwB_zone_b': stats(enf[1])}
+    kA, kB = f'ack_to_enforced_ms_{GWS[0][0]}', f'ack_to_enforced_ms_{GWS[1][0]}'
+    metrics[S] = {'revoke_ack_ms': stats(acks), kA: stats(enf[0]), kB: stats(enf[1])}
     check(S, f'{n} revocations acknowledged by a majority across zones and enforced on BOTH gateways', missed == 0 and len(acks) == n,
-          f"ack p50 {metrics[S]['revoke_ack_ms']['p50']} ms p95 {metrics[S]['revoke_ack_ms']['p95']}; enforced after ack p50 A {metrics[S]['ack_to_enforced_ms_gwA_zone_a']['p50']} / B {metrics[S]['ack_to_enforced_ms_gwB_zone_b']['p50']} ms, max {max(enf[0] + enf[1] or [0]):.0f} ms")
+          f"ack p50 {metrics[S]['revoke_ack_ms']['p50']} ms p95 {metrics[S]['revoke_ack_ms']['p95']}; enforced after ack p50 {GWS[0][0]} {metrics[S][kA]['p50']} / {GWS[1][0]} {metrics[S][kB]['p50']} ms, max {max(enf[0] + enf[1] or [0]):.0f} ms")
     check(S, 'bystander agents are still served on both gateways', call(0, 'bystander-1') == 200 and call(1, 'bystander-1') == 200)
 
 

@@ -238,6 +238,19 @@ The config file's `grants` keep working unchanged. They are listed with `source:
 | `GET /v1/people` | who exchanged tokens: agents, groups from their last token, overage, issued and refused counts, last result and grant, plus suspended people |
 | `GET /v1/events`, `GET /v1/events/stream` | `kind: exchange` events (`issued` or `refused`, with reason and `grant`) and `kind: admin` events (`grant.add`, `grant.remove`) |
 
+## Phase 21: traffic
+
+Every answered request is counted: bytes in from the agent (request line, headers, body), bytes out to it, bytes the gateway sends to and receives from the protected service, the decision, the route, the agent and the person it acts for, and how long the answer took. Per-agent figures are kept for at most 500 agents (the rest are summed as "other") and per-route figures for at most 256 routes, so new identities cannot grow memory or the number of Prometheus series without bound. Counters start at zero when the gateway starts.
+
+| Call | Who | What |
+|---|---|---|
+| `GET /v1/traffic?top=50` | viewer | `requests`, `bytes_in`, `bytes_out`, `upstream_sent`, `upstream_received`, `open_connections`, `decisions` (count per decision), `routes` and the `top` busiest `agents` (each `requests`, `bytes_in`, `bytes_out`, `refused`; agents with their `human`), `agents_tracked`, `other_agents`, `latency_ms` (`p50`, `p95`, `p99` as bucket upper bounds, `mean`, `count`, cumulative `buckets`) |
+| `GET /v1/metrics/prometheus` | viewer | the same in the Prometheus text format (0.0.4), every series labelled `gw`: `aineb_traffic_requests_total`, `aineb_traffic_bytes_total{direction="in"\|"out"}`, `aineb_upstream_bytes_total{direction="sent"\|"received"}`, `aineb_decisions_total{decision}`, `aineb_route_requests_total{route}`, `aineb_route_refused_total{route}`, `aineb_route_bytes_total{route,direction}`, `aineb_agent_requests_total{agent,human}`, `aineb_agent_refused_total{agent,human}`, `aineb_agent_bytes_total{agent,human,direction}`, the histogram `aineb_request_duration_seconds`, every counter of `GET /v1/metrics` as `aineb_<name>_total`, and the gauges `aineb_open_connections`, `aineb_blocks`, `aineb_approvals_pending`, `aineb_fenced` |
+
+`GET /v1/metrics` also returns `bytes_in`, `bytes_out`, `upstream_bytes_sent` and `upstream_bytes_received`, and each request event carries `bytes_in`, `bytes_out` and `ms`.
+
+Scrape with the viewer token (Prometheus `authorization.credentials_file`). The Compose trial runs Prometheus and Grafana with a provisioned "AINEB traffic" dashboard (`deploy/compose/observability/`).
+
 ## Phase 20: releases and rollback
 
 Every configuration a gateway runs is a **release**: the one it started with, each apply, each rollback, each signed bundle. Releases are kept in `<state_dir>/releases/` (the newest `keep_releases`, default 30, each with its full configuration, mode 0600). An unreadable release index stops the gateway from starting, because it holds the anti-rollback version for signed bundles.

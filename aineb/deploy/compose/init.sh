@@ -13,12 +13,13 @@ S=${AINEB_SECRETS:-/secrets}
 C=${AINEB_CONFIG:-/config}
 D=${AINEB_DATA:-/data}
 A=${AINEB_ATTACK:-/attack}          # the attack runner's own files: never the identity service's key
+M=${AINEB_METRICS:-/metrics-secrets} # what Prometheus may read: the gateway's read-only viewer token, nothing else
 : "${REDIS_PASSWORD:?REDIS_PASSWORD is not set (./trial.sh up creates .env with a random one)}"
 case "$REDIS_PASSWORD" in
   *[!A-Za-z0-9._-]*) echo "REDIS_PASSWORD: use letters, digits, '.', '_' and '-' only" >&2; exit 1 ;;
 esac
 
-mkdir -p "$S" "$C" "$D/audit" "$A"
+mkdir -p "$S" "$C" "$D/audit" "$A" "$M"
 hex32() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 
 if [ ! -f "$S/svc.key" ]; then
@@ -32,6 +33,8 @@ if [ ! -f "$S/svc.key" ]; then
 fi
 # phase 18: a read-only token for dashboards (GET /v1/... on the admin port)
 [ -f "$S/gateway/viewer_token.txt" ] || hex32 > "$S/gateway/viewer_token.txt"
+# phase 21: Prometheus scrapes /v1/metrics/prometheus with the viewer token (read-only), from its own volume
+cp "$S/gateway/viewer_token.txt" "$M/viewer_token.txt" && chmod 0444 "$M/viewer_token.txt"
 # the console's sign-in passwords (administrator, and read-only)
 pw() { head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 [ -f "$S/console_password.txt" ] || pw > "$S/console_password.txt"

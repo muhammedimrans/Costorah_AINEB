@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, Me } from '../api.ts';
 import { usePoll } from '../hooks.ts';
 import { Bot, ShieldAlert, ShieldCheck, Unplug } from 'lucide-react';
-import { ago, Button, Card, Drawer, Empty, Field, IconDot, inputCls, Problem, Status, Title, useNow } from '../ui.tsx';
+import { ago, Button, Card, Chips, Drawer, Empty, Export, Field, IconDot, inputCls, Problem, SearchBox, Status, Title, Updated, useNow } from '../ui.tsx';
 
 interface Bypass {
   remote: string;
@@ -184,6 +184,8 @@ export default function Hosts({ me, onSignedOut }: { me: Me; onSignedOut: () => 
   const health = usePoll(() => (h ? api<{ allow_stop: boolean; interval_secs: number }>('GET', hp(h, '/v1/health')) : Promise.resolve(null)), [h], 30000, onSignedOut);
   const events = usePoll(() => (h ? api<{ events: HostEvent[] }>('GET', hp(h, '/v1/events')) : Promise.resolve({ events: [] })), [h], 10000, onSignedOut);
   const [stopping, setStopping] = useState<HostAgentRow | null>(null);
+  const [q, setQ] = useState('');
+  const [show, setShow] = useState<'all' | 'unconfined' | 'bypass' | 'confined'>('all');
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -211,14 +213,17 @@ export default function Hosts({ me, onSignedOut }: { me: Me; onSignedOut: () => 
       setBusy(false);
     }
   };
-  const unconfined = s?.agents.filter((a) => !a.confined).sort((a, b) => b.bypass.length - a.bypass.length) || [];
-  const confined = s?.agents.filter((a) => a.confined) || [];
+  const visible = (s?.agents || []).filter((a) => (show === 'bypass' ? a.bypass.length > 0 : show === 'unconfined' ? !a.confined : show === 'confined' ? a.confined : true)).filter((a) => !q || `${a.label} ${a.cmdline} ${a.exe} ${a.pid} ${a.uid}`.toLowerCase().includes(q.toLowerCase()));
+  const unconfined = visible.filter((a) => !a.confined).sort((a, b) => b.bypass.length - a.bypass.length);
+  const confined = visible.filter((a) => a.confined);
   return (
     <>
       <Title
         sub="Which agents on each machine are confined by aineb-run (their own network namespace, seccomp, no new privileges), and which reach AI services without the gateway."
         right={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <Updated at={scan.at} onRefresh={() => (scan.reload(), events.reload())} />
+            {s && <Export name={`aineb-host-${h}`} rows={() => s.agents.map((a) => ({ host: s.host, pid: a.pid, agent: a.label, user: a.uid, command: a.cmdline, confined: a.confined, missing: a.missing.join('; '), own_netns: a.own_netns, seccomp: a.seccomp, no_new_privs: a.no_new_privs, routed: a.routed, bypass: a.bypass.map((b) => `${b.host} ${b.remote}`).join('; '), suggest: a.suggest || '' }))} />}
             {me.hosts.length > 1 && (
               <select aria-label="Host" className="rounded-full bg-ink-2 px-4 py-2 text-paper ring-1 ring-line" value={h} onChange={(e) => setH(e.target.value)}>
                 {me.hosts.map((x) => (
@@ -280,6 +285,23 @@ export default function Hosts({ me, onSignedOut }: { me: Me; onSignedOut: () => 
               <p className="mt-2 text-sm opacity-70">own network namespace, seccomp, no new privileges</p>
             </Card>
           </div>
+          {s.agents.length > 0 && (
+            <div className="mb-6 flex flex-wrap items-center gap-3">
+              <SearchBox value={q} onChange={setQ} placeholder="Find an agent, command, process or user" />
+              <Chips
+                label="Show"
+                items={[
+                  { id: 'all', label: 'All', count: s.agents.length },
+                  { id: 'unconfined', label: 'Not confined', count: s.counts.unconfined },
+                  { id: 'bypass', label: 'Around the gateway', count: s.agents.filter((a) => a.bypass.length).length },
+                  { id: 'confined', label: 'Confined', count: s.counts.confined },
+                ]}
+                value={show}
+                onChange={setShow}
+              />
+            </div>
+          )}
+          {s.agents.length > 0 && visible.length === 0 && <Empty title="No agent matches">Try another filter or search.</Empty>}
           {s.agents.length === 0 && <Empty title="No agents running here">The host agent looks for Claude Code, Cursor, Codex, Aider, Gemini CLI, MCP servers and agent frameworks.</Empty>}
           {unconfined.length > 0 && (
             <section className="mb-8">

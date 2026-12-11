@@ -1,8 +1,8 @@
 import { ReactNode } from 'react';
 import { api, Me } from '../api.ts';
 import { usePoll } from '../hooks.ts';
-import { Crosshair, Fingerprint, Laptop, Router, ShieldOff } from 'lucide-react';
-import { IconDot, Problem, Status, Title } from '../ui.tsx';
+import { Crosshair, Download, Fingerprint, Laptop, Router, ShieldOff } from 'lucide-react';
+import { Button, download, IconDot, Problem, Status, Title, Updated } from '../ui.tsx';
 
 interface Overview {
   gateways: Array<{ name: string; status: number; body: any }>;
@@ -49,10 +49,22 @@ function Card({ kind, name, state, children }: { kind: keyof typeof KINDS; name:
 }
 
 export default function Health({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
-  const { data, error } = usePoll(() => api<Overview>('GET', '/api/overview'), [], 5000, onSignedOut);
+  const { data, error, reload, at } = usePoll(() => api<Overview>('GET', '/api/overview'), [], 5000, onSignedOut);
   return (
     <>
-      <Title sub="Every part of the checkpoint. A gateway cut off from the revocation authority refuses everything until it is back; that is on purpose.">Health</Title>
+      <Title
+        sub="Every part of the checkpoint. A gateway cut off from the revocation authority refuses everything until it is back; that is on purpose."
+        right={
+          <>
+            <Updated at={at} onRefresh={reload} />
+            <Button onClick={() => data && download(`aineb-health-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`, JSON.stringify({ taken: new Date().toISOString(), console_user: me.user, ...data }, null, 2), 'application/json')}>
+              <Download size={15} aria-hidden /> Download for support
+            </Button>
+          </>
+        }
+      >
+        Health
+      </Title>
       <Problem error={error} />
       {data && (
         <div className="stagger grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">

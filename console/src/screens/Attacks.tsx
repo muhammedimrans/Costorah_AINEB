@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, Me } from '../api.ts';
 import { usePoll } from '../hooks.ts';
 import { Check, Crosshair, ListChecks, Timer, X } from 'lucide-react';
-import { ago, Button, Card, Drawer, Empty, IconDot, Problem, Title, useNow } from '../ui.tsx';
+import { ago, Button, Card, Drawer, Empty, Export, IconDot, Problem, Title, useNow } from '../ui.tsx';
 
 interface RunSummary {
   id: number;
@@ -56,7 +56,10 @@ function RunDetail({ id, onClose }: { id: number; onClose: () => void }) {
       <Problem error={error} />
       {data && (
         <>
-          <p className={`font-medium ${TONE[state(data)[0]]}`}>{state(data)[1]}.</p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className={`font-medium ${TONE[state(data)[0]]}`}>{state(data)[1]}.</p>
+            <Export name={`aineb-attack-round-${id}`} label="Download" rows={() => data.outcomes.map((o) => ({ round: id, id: o.id, attack: o.name, answer: o.status, result: o.verdict }))} />
+          </div>
           <p className="mt-1 text-sm text-quiet">
             Against {data.target}, {new Date(data.started * 1000).toLocaleString()}, took {data.ms} ms. Started {data.trigger === 'schedule' ? 'by the schedule' : 'by hand'}.
           </p>
@@ -140,11 +143,14 @@ export default function Attacks({ me, onSignedOut }: { me: Me; onSignedOut: () =
       <Title
         sub="A synthetic attacker that holds only a canary pass and tries forged, replayed, stolen, cancelled and malformed passes, and requests no route allows. Every attempt must be refused, and the normal request must pass."
         right={
-          me.role === 'admin' && (
+          <>
+            <Export name="aineb-attack-rounds" rows={() => (runs.data?.runs || []).map((r) => ({ id: r.id, started: new Date(r.started * 1000).toISOString(), trigger: r.trigger, control_ok: r.control_ok, attacks: r.attacks, refused: r.denied, got_through: r.allowed, unexpected: r.errors, alerts: r.alerts.join(' | '), ms: r.ms }))} />
+            {me.role === 'admin' && (
             <Button kind="go" size="lg" disabled={busy || h?.running} onClick={run}>
               {busy || h?.running ? 'Running…' : 'Run a round now'}
             </Button>
-          )
+            )}
+          </>
         }
       >
         Attacks

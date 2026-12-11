@@ -1,0 +1,126 @@
+{
+  "suite": "Phase 21 traffic: bytes in and out, per agent and route, Prometheus",
+  "total": 17,
+  "passed": 17,
+  "checks": [
+    {
+      "group": "counting",
+      "id": "T1",
+      "label": "a new gateway has counted nothing",
+      "pass": true,
+      "observed": "Number(0)"
+    },
+    {
+      "group": "counting",
+      "id": "T2",
+      "label": "every answered request is counted, with or without a valid pass",
+      "pass": true,
+      "observed": "(Number(9), [200, 200, 200, 200, 200, 200, 200, 404], 401)"
+    },
+    {
+      "group": "counting",
+      "id": "T3",
+      "label": "inbound counts what the agent sent (the 4000-byte body included); outbound what came back",
+      "pass": true,
+      "observed": "Object {\"requests\": Number(6), \"bytes_in\": Number(6886), \"bytes_out\": Number(515), \"refused\": Number(0), \"agent\": String(\"spiffe://acme/agent/21\"), \"human\": String(\"entra:priya\")}"
+    },
+    {
+      "group": "counting",
+      "id": "T4",
+      "label": "per-agent bytes add up to the gateway's total",
+      "pass": true,
+      "observed": "(7870, Number(7870))"
+    },
+    {
+      "group": "counting",
+      "id": "T5",
+      "label": "per route: /files, /notes, and refusals without a route",
+      "pass": true,
+      "observed": "(Object {\"requests\": Number(6), \"bytes_in\": Number(2830), \"bytes_out\": Number(517), \"refused\": Number(0), \"route\": String(\"/files\")}, Object {\"requests\": Number(2), \"bytes_in\": Number(519), \"bytes_out\": Number(150), \"refused\": Number(2), \"route\": String(\"(no route)\")})"
+    },
+    {
+      "group": "counting",
+      "id": "T6",
+      "label": "decisions are counted",
+      "pass": true,
+      "observed": "Object {\"allow\": Number(7), \"deny\": Number(1), \"unauthenticated\": Number(1)}"
+    },
+    {
+      "group": "counting",
+      "id": "T7",
+      "label": "bytes with the protected service are counted for requests that reached it",
+      "pass": true,
+      "observed": "(Number(5126), Number(723))"
+    },
+    {
+      "group": "counting",
+      "id": "T8",
+      "label": "request durations: a histogram and quantiles",
+      "pass": true,
+      "observed": "Number(1)"
+    },
+    {
+      "group": "counting",
+      "id": "T9",
+      "label": "GET /v1/metrics carries the byte totals too",
+      "pass": true,
+      "observed": "(Number(7870), Number(723))"
+    },
+    {
+      "group": "events",
+      "id": "E1",
+      "label": "each request event carries its size in and out, and how long it took",
+      "pass": true,
+      "observed": "Object {\"bytes_in\": Number(4521), \"bytes_out\": Number(80), \"ms\": Number(0)}"
+    },
+    {
+      "group": "prometheus",
+      "id": "P1",
+      "label": "the viewer token reads the Prometheus text format",
+      "pass": true,
+      "observed": "(200, Some(\"text/plain; version=0.0.4; charset=utf-8\"))"
+    },
+    {
+      "group": "prometheus",
+      "id": "P2",
+      "label": "traffic in and out, matching /v1/traffic",
+      "pass": true,
+      "observed": "Some(7870.0)"
+    },
+    {
+      "group": "prometheus",
+      "id": "P3",
+      "label": "per agent (with the person), per route, per decision",
+      "pass": true,
+      "observed": "[\"aineb_agent_requests_total{gw=\\\"gw-p21\\\",agent=\\\"(no valid pass)\\\",human=\\\"\\\"} 1\", \"aineb_agent_requests_total{gw=\\\"gw-p21\\\",agent=\\\"spiffe://acme/agent/21\\\",human=\\\"entra:priya\\\"} 6\", \"aineb_agent_requests_total{gw=\\\"gw-p21\\\",agent=\\\"spiffe://acme/agent/22\\\",human=\\\"entra:sam\\\"} 2\"]"
+    },
+    {
+      "group": "prometheus",
+      "id": "P4",
+      "label": "a duration histogram with +Inf equal to the count",
+      "pass": true,
+      "observed": "Some(9.0)"
+    },
+    {
+      "group": "prometheus",
+      "id": "P5",
+      "label": "the gateway's other counters and gauges are there",
+      "pass": true,
+      "observed": "[\"aineb_fenced_total{gw=\\\"gw-p21\\\"} 0\", \"aineb_open_connections{gw=\\\"gw-p21\\\"} 0\", \"aineb_fenced{gw=\\\"gw-p21\\\"} 0\"]"
+    },
+    {
+      "group": "prometheus",
+      "id": "P6",
+      "label": "every line is valid exposition format",
+      "pass": true,
+      "observed": "[]"
+    },
+    {
+      "group": "prometheus",
+      "id": "P7",
+      "label": "without a token: 401",
+      "pass": true,
+      "observed": "401"
+    }
+  ]
+}

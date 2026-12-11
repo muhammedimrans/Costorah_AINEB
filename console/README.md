@@ -9,6 +9,9 @@ It is built only on the engine's management API ([aineb/docs/management-api.md](
 | Screen | What it is for |
 |---|---|
 | Overview | The start page: decisions over the last hour, 6 hours or day; gateways and the signed audit log; requests waiting for a person; request load; the busiest agents; the attack runner's last rounds; how many agents on people's machines are confined. |
+| Traffic | Bytes in from agents and out to them, bytes with the protected services, requests and their rate, time to answer (p50 / p95 / p99), and the same per agent, person and route, sortable and exportable. A link to the Grafana dashboard when `CONSOLE_GRAFANA_URL` is set. |
+| Map | People → agents → destinations, drawn from the decisions the console holds; line thickness is traffic, red lines include refusals. Point at a name to follow its links. |
+| Audit log | Who changed what: the console's own trail (signed-in person, action, result; never passwords, tokens or signatures), the gateways' administrator events and the identity service's, with filters, search and export. |
 | Live | Every decision on every gateway as it happens: allowed, held, refused, blocked, sent to the decoy. Shows the last 15 minutes in one bar and what is waiting for a person. Filter, pause, open a decision, block its agent. |
 | Agents | Every agent seen: who it works for, its last request, what was decided, and its session state (clean, read outside content, quarantined). Block or unblock it, cancel it everywhere, clear its session. |
 | People | The people agents work for. Blocking or cancelling a person stops every agent acting for them. |
@@ -19,6 +22,19 @@ It is built only on the engine's management API ([aineb/docs/management-api.md](
 | Releases | Every configuration each gateway has run: what changed, who did it, how it differs from what runs now. Roll back to any of them, apply a signed `aineb-deploy` bundle, and see an automatic-rollback watch while it runs. |
 | Health | Each gateway (revocation link, replay protection, WAF, audit, blocks, approvals, config version), the identity service, the revocation authority, the attack runner and each host agent. |
 | Setup | The setup wizard, in order: (1) connect Entra ID, Okta or another OpenID Connect provider and test it with a real token; (2) map groups to agents, with a preview of who gains access; (3) key fingerprints, a check that every gateway trusts the identity service's key, and approver enrollment with proof of possession; (4) live dependency checks with fixes; (5) route templates; (6) watch-only rollout; (7) console sign-in with your organisation accounts. |
+
+## Working with every page
+
+- **Search** on every list; **filters** with counts; **sort** where order matters; Agents as cards or a table (remembered).
+- **Export** any list as CSV (safe for spreadsheets: values starting with = + - @ are quoted) or JSON. Health downloads a support bundle.
+- **Details** open in a side panel: Live shows the raw event (copy it), the request size and time, and jumps to the agent, the person, or every request by the agent. Agents shows each agent's recent requests. Releases downloads a release's configuration.
+- **Links that keep their filter**: `#/live?filter=refused`, `#/live?q=<agent>`, `#/agents?q=<agent>` open straight on what was asked for; Overview's chips and tiles use them.
+- **Recommendations** on Overview: what to fix first, from what every service reports (gateway not answering or cut off, no revocation authority, replay protection in memory with several gateways, no WAF, no identity service, shared password sign-in, no attack runner or host agent, failed attack rounds, unconfined agents).
+- **Notifications** (the bell): held requests, gateways down or cut off, failed attack rounds, unconfined or bypassing agents, administrator actions; mark as read.
+- **Changes that cannot be taken back ask once more** in place (removing a grant, a provider, an approver, a route).
+- **Keyboard**: ⌘K / Ctrl+K search, `?` for the list, `g` then a letter to go to a page.
+- **Updated n s ago** and a refresh button on every page that polls.
+- **Setup** shows how many steps are done, with a link to each, copy buttons for keys and commands, and checks paths and names before they are sent.
 
 ## Look and feel
 
@@ -73,6 +89,7 @@ On its own, configuration comes from the environment. Secrets are always read fr
 | `CONSOLE_RA` | `[{"name":"ra-1","url":"http://10.0.0.11:7001","token_file":"/secrets/ra_admin.txt"}, ...]` (optional; enables cancelling) |
 | `CONSOLE_ATTACK` | `{"url":"http://10.0.0.31:9480","token_file":"/secrets/attack_admin.txt"}` (optional; enables Attacks) |
 | `CONSOLE_HOSTS` | `[{"name":"laptop-7","url":"http://10.0.0.7:9470","token_file":"/secrets/host_laptop-7.txt"}, ...]` (optional; enables Hosts) |
+| `CONSOLE_GRAFANA_URL` | address of the Grafana traffic dashboard (optional; shown as "Open in Grafana" on Traffic) |
 | `CONSOLE_LISTEN` | default `0.0.0.0:8080` |
 | `CONSOLE_SECURE_COOKIE` | `1` when the console is served over HTTPS (put a TLS proxy in front) |
 | `CONSOLE_OIDC` | sign-in with Entra ID / Okta / OpenID Connect (above) |
@@ -90,7 +107,7 @@ Checks:
 - `npm test`: the server's security rules, sign-in against a fake identity provider, and the wizard against fake gateways
 - `npm run build`
 
-`e2e/` holds the end-to-end browser tests against the real engine binaries: the wizard and sign-in with a stand-in Entra ID (`e2e.cjs`), and releases, attacks and hosts (`e2e-p20.cjs`).
+`e2e/` holds the end-to-end browser tests against the real engine binaries: the wizard and sign-in with a stand-in Entra ID (`e2e.cjs`), releases, attacks and hosts (`e2e-p20.cjs`), and `audit.cjs`, which signs in as administrator and as read-only and works every tab, filter, sort, layout switch, search, export, side panel, menu and shortcut on every page, recording script errors and failed API calls (`last-run-audit.json`).
 
 ## Image
 

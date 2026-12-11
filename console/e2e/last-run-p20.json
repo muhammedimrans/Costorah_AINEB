@@ -79,37 +79,37 @@
       "id": "H1",
       "label": "an agent started without aineb-run: not confined, every missing layer named, and the command that confines it",
       "ok": true,
-      "seen": "claudeprocess 29757, user 0claude 3000Not confinedMissing: own network namespace, seccomp filter, no_new_privs, aineb-run launcher. To confine it, start it like this:aineb-run --gateway 127.30.77.13:8"
+      "seen": "claudeprocess 2640, user 0claude 3000Not confinedMissing: own network namespace, seccomp filter, no_new_privs, aineb-run launcher. To confine it, start it like this:aineb-run --gateway 127.30.77.13:84"
     },
     {
       "id": "H2",
       "label": "an agent talking to a model API directly is flagged",
       "ok": true,
-      "seen": "codexprocess 29759, user 0codex -c import socket,time; s=socket.create_connection((\"127.0.0.2\",47001)); time.sleep(3000) --model gptNot confinedTalking straight to api.openai.com (127.0.0.2:47001), no"
+      "seen": "codexprocess 2642, user 0codex -c import socket,time; s=socket.create_connection((\"127.0.0.2\",47001)); time.sleep(3000) --model gptNot confinedTalking straight to api.openai.com (127.0.0.2:47001), not"
     },
     {
       "id": "H3",
       "label": "an agent started under aineb-run is listed as confined",
       "ok": true,
-      "seen": "claudeprocess 29761, user 0claude 3001Confined by aineb-run (launcher 29758)"
+      "seen": "claudeprocess 2644, user 0claude 3001Confined by aineb-run (launcher 2641)"
     },
     {
       "id": "H4",
       "label": "stop needs a reason, then ends exactly that process",
       "ok": true,
-      "seen": "pid 29757 gone=true"
+      "seen": "pid 2640 gone=true"
     },
     {
       "id": "H5",
       "label": "the stop is in the host's audit file with the reason and who asked",
       "ok": true,
-      "seen": "{\"ts\":1796934320717,\"action\":\"stop\",\"pid\":29757,\"result\":\"signalled\",\"signal\":\"TERM\",\"agent\":{\"label\":\"claude\",\"exe\":\"/usr/bin/sleep\",\"cmdline\":\"claude 3000\",\"uid\":0},\"reason\":\"unconfined agent on a s"
+      "seen": "{\"ts\":1796936330361,\"action\":\"stop\",\"pid\":2640,\"result\":\"signalled\",\"signal\":\"TERM\",\"agent\":{\"label\":\"claude\",\"exe\":\"/usr/bin/sleep\",\"cmdline\":\"claude 3000\",\"uid\":0},\"reason\":\"unconfined agent on a sh"
     },
     {
       "id": "H6",
       "label": "the console session (this Claude Code process) and the confined agent are untouched",
       "ok": true,
-      "seen": "29761"
+      "seen": "2644"
     },
     {
       "id": "H7",

@@ -85,7 +85,18 @@ pub struct Event {
     /// identity service: the grant that allowed (or would have allowed) a token exchange
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub grant: String,
+    /// phase 21, requests: bytes from the agent, bytes back to it, time to answer
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub bytes_in: u64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub bytes_out: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ms: Option<u32>,
 }
+fn is_zero(v: &u64) -> bool {
+    *v == 0
+}
+
 
 #[derive(Default, Clone, Debug)]
 pub struct Filter {

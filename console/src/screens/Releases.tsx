@@ -2,7 +2,7 @@ import { ChangeEvent, useState } from 'react';
 import { api, gw, Me } from '../api.ts';
 import { usePoll } from '../hooks.ts';
 import { FileSignature, GitCommitHorizontal, History } from 'lucide-react';
-import { ago, Button, Card, CardHead, Drawer, Empty, Field, IconDot, inputCls, Problem, Title, useNow } from '../ui.tsx';
+import { ago, Button, Card, CardHead, CopyButton, download, Drawer, Empty, Export, Field, IconDot, inputCls, Problem, Title, Updated, useNow } from '../ui.tsx';
 
 export interface Release {
   seq: number;
@@ -185,6 +185,10 @@ function Detail({ me, g, r, data, onClose, onDone }: { me: Me; g: string; r: Rel
       {d.data && (
         <details className="mt-6">
           <summary className="cursor-pointer text-sm text-quiet hover:text-paper">The configuration (secrets removed)</summary>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <CopyButton text={JSON.stringify(d.data.config, null, 2)} label="Copy JSON" />
+            <Button onClick={() => download(`gateway-${g}-release-${r.seq}.json`, JSON.stringify(d.data!.config, null, 2), 'application/json')}>Download</Button>
+          </div>
           <pre className="mono mt-2 max-h-[50vh] overflow-auto rounded-2xl bg-ink-3 p-4 text-xs">{JSON.stringify(d.data.config, null, 2)}</pre>
         </details>
       )}
@@ -195,7 +199,7 @@ function Detail({ me, g, r, data, onClose, onDone }: { me: Me; g: string; r: Rel
 export default function ReleasesScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const [g, setG] = useState(me.gateways[0]);
   const [open, setOpen] = useState<Release | null>(null);
-  const { data, error, reload } = usePoll(() => api<Releases>('GET', gw(g, '/v1/releases')), [g], 5000, onSignedOut);
+  const { data, error, reload, at } = usePoll(() => api<Releases>('GET', gw(g, '/v1/releases')), [g], 5000, onSignedOut);
   const now = useNow();
   const w = data?.watching;
   return (
@@ -203,7 +207,10 @@ export default function ReleasesScreen({ me, onSignedOut }: { me: Me; onSignedOu
       <Title
         sub="Every configuration a gateway has run, newest first. Roll back to any of them; a new configuration applied with a watch window goes back by itself if it breaks traffic."
         right={
-          me.gateways.length > 1 && (
+          <>
+            <Updated at={at} onRefresh={reload} />
+            {data && <Export name={`aineb-releases-${g}`} rows={() => data.releases.map((r) => ({ release: r.seq, version: r.version, previous: r.previous || '', when: new Date(r.ts * 1000).toISOString(), source: r.source, by: r.actor, note: r.note, signed_version: r.signed_version ?? '', changes: changeText(r.changes), live: r.version === data.current_version }))} />}
+            {me.gateways.length > 1 && (
             <label className="text-sm text-quiet">
               Gateway{' '}
               <select className="ml-2 rounded-full bg-ink-2 px-4 py-2 text-paper ring-1 ring-line" value={g} onChange={(e) => setG(e.target.value)}>
@@ -212,7 +219,8 @@ export default function ReleasesScreen({ me, onSignedOut }: { me: Me; onSignedOu
                 ))}
               </select>
             </label>
-          )
+          )}
+          </>
         }
       >
         Releases

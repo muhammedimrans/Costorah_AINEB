@@ -395,6 +395,10 @@ struct AuditOut {
     /// checkpoints signed by THIS process. Each process starts a new chain at seq 1 (appended to the same files), so
     /// checkpoints of an earlier process do not belong to the records this process exports.
     own_cps: Vec<crate::audit::SignedCheckpoint>,
+    /// audit.jsonl as opened by this process, and its length then: this process's records start there (the export
+    /// reads them back from the file, because the in-memory log forgets persisted records)
+    audit_path: String,
+    start_offset: u64,
 }
 
 struct Bound {
@@ -903,10 +907,15 @@ impl Server {
         let audit_sk = SigningKey::from_bytes(&sec.audit_sk);
         let receipt_sk = audit_sk.clone();
         let audit_vk = audit_sk.verifying_key();
-        let engine = Engine::new(approvers, sec.canary_key, Log::new(audit_sk, sec.mac_key), sec.honey_key, Box::new(|_| Vec::new()));
+        let mut log = Log::new(audit_sk, sec.mac_key);
+        log.set_retain_all(false); // persisted records are dropped from memory (bounded memory for long runs)
+        let engine = Engine::new(approvers, sec.canary_key, log, sec.honey_key, Box::new(|_| Vec::new()));
         std::fs::create_dir_all(&cfg.audit_dir).map_err(|e| format!("audit_dir: {e}"))?;
         let open = |n: &str| OpenOptions::new().create(true).append(true).open(format!("{}/{}", cfg.audit_dir, n)).map_err(|e| format!("{n}: {e}"));
-        let out = AuditOut { audit: open("audit.jsonl")?, cps: open("checkpoints.jsonl")?, persisted: 0, last_cp: 0, own_cps: Vec::new() };
+        let audit_path = format!("{}/audit.jsonl", cfg.audit_dir);
+        let audit_file = open("audit.jsonl")?;
+        let start_offset = audit_file.metadata().map(|m| m.len()).unwrap_or(0);
+        let out = AuditOut { audit: audit_file, cps: open("checkpoints.jsonl")?, persisted: 0, last_cp: 0, own_cps: Vec::new(), audit_path, start_offset };
         let upstream: SocketAddr = cfg.upstream.parse().map_err(|e| format!("upstream: {e}"))?;
         let l = TcpListener::bind(&cfg.listen).map_err(|e| format!("listen: {e}"))?;
         let al = TcpListener::bind(&cfg.admin_listen).map_err(|e| format!("admin_listen: {e}"))?;
@@ -1142,16 +1151,17 @@ impl St {
 
     fn persist_audit(&self, force_checkpoint: bool) {
         let mut out = self.out.lock().unwrap();
-        let log = self.engine.audit.lock().unwrap();
-        let recs = log.records();
+        let mut log = self.engine.audit.lock().unwrap();
+        let n = log.len();
         let mut wrote = false;
-        while out.persisted < recs.len() {
-            let line = serde_json::to_string(&recs[out.persisted]).unwrap();
+        for r in log.pending_from(out.persisted) {
+            let line = serde_json::to_string(r).unwrap();
             let _ = writeln!(out.audit, "{line}");
-            out.persisted += 1;
             wrote = true;
         }
-        let due = recs.len() - out.last_cp >= self.cfg.checkpoint_every || (force_checkpoint && recs.len() > out.last_cp);
+        out.persisted = n;
+        log.forget_through(n); // written (unbuffered File writes): no longer needed in memory
+        let due = n - out.last_cp >= self.cfg.checkpoint_every || (force_checkpoint && n > out.last_cp);
         if due {
             let cp = log.checkpoint();
             let _ = writeln!(out.cps, "{}", serde_json::to_string(&cp).unwrap());
@@ -1159,7 +1169,7 @@ impl St {
             if let Some(tx) = self.anchor_tx.lock().unwrap().as_ref() {
                 let _ = tx.send(cp.clone());
             }
-            out.last_cp = recs.len();
+            out.last_cp = n;
             let _ = out.audit.sync_data();
             let _ = out.cps.sync_data();
         } else if wrote {
@@ -2333,7 +2343,18 @@ impl St {
                 ("GET", "/audit/checkpoint") => jr(200, serde_json::to_value(self.engine.audit.lock().unwrap().checkpoint()).unwrap()),
                 ("GET", "/audit/export") => {
                     self.persist_audit(true);
-                    let recs: Vec<Value> = self.engine.audit.lock().unwrap().records().iter().map(|r| serde_json::to_value(r).unwrap()).collect();
+                    // this process's records, read back from audit.jsonl (memory holds only unpersisted ones)
+                    let recs: Vec<Value> = {
+                        let o = self.out.lock().unwrap();
+                        File::open(&o.audit_path)
+                            .map(|mut f| {
+                                let _ = std::io::Seek::seek(&mut f, std::io::SeekFrom::Start(o.start_offset));
+                                let mut s = String::new();
+                                let _ = std::io::Read::read_to_string(&mut f, &mut s);
+                                s.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).collect()
+                            })
+                            .unwrap_or_default()
+                    };
                     // phase 17 fix: only this process's checkpoints (they sign this process's chain). Before, every
                     // checkpoint in the file was exported, so after a restart past a checkpoint an intact log failed
                     // verification against an earlier process's checkpoints.

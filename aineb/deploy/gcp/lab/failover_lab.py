@@ -59,6 +59,14 @@ def healthy(g):
     return L.http(f'http://{GWS[g][1]}:9444/healthz', tok=admin_tok(g), timeout=2)[0] == 200
 
 
+def fresh_tokens():
+    # passes live at most 300 s: mint new ones for every run
+    agent_pub = open(f'{D}/agent.pub').read().strip()
+    toks = [run(TOOL, 'mint', '--sk', f'{D}/svc.sk', '--kid', '1', '--iss', 'idp', '--aud', 'gw-fo', '--tenant', 'acme', '--agent', f'fo-{i}',
+                '--human', 'h@acme', '--cnf', agent_pub, '--ttl', '280') for i in range(CONNS)]
+    open(f'{D}/tokens.txt', 'w').write('\n'.join(toks) + '\n'); push(LOADER, f'{D}/tokens.txt', '/opt/aineb-lab/tokens.txt')
+
+
 def setup():
     os.makedirs(D, exist_ok=True); os.chdir(D)
     for f in ('svc.sk', 'agent.sk'):
@@ -87,9 +95,7 @@ def setup():
         gw_start(g)
     push(LOADER, TOOL, '/opt/aineb-lab/aineb-tool', '0755'); push(LOADER, 'agent.sk', '/opt/aineb-lab/agent.sk')
     sh(LOADER, 'sysctl -qw net.ipv4.ip_local_port_range="10000 65000" net.ipv4.tcp_tw_reuse=1; true')
-    toks = [run(TOOL, 'mint', '--sk', 'svc.sk', '--kid', '1', '--iss', 'idp', '--aud', 'gw-fo', '--tenant', 'acme', '--agent', f'fo-{i}',
-                '--human', 'h@acme', '--cnf', agent_pub, '--ttl', '3500') for i in range(CONNS)]
-    open('tokens.txt', 'w').write('\n'.join(toks) + '\n'); push(LOADER, 'tokens.txt', '/opt/aineb-lab/tokens.txt')
+    fresh_tokens()
     ok = wait(lambda: healthy(0) and healthy(1), 30, 0.5)
     vip = wait(lambda: sh(LOADER, f'curl -s -o /dev/null -w "%{{http_code}}" http://{VIP}:9443/api/x')[1].strip() == '401', 120, 3)
     log('setup: gateways healthy', bool(ok), '; load balancer answers', bool(vip))
@@ -103,6 +109,7 @@ def variant(name, mode, retry, hc):
             gw_start(g)
     sh(GWS[1][1], 'iptables -F INPUT; true')
     wait(lambda: healthy(0) and healthy(1), 30, 0.5)
+    fresh_tokens()
     time.sleep(8)  # both back in the load balancer's rotation (healthy threshold)
     out, ev = {}, {}
 

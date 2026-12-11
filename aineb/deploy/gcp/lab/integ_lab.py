@@ -527,9 +527,16 @@ def s_envoy(S='envoy'):
                        '--conns', '4', '--secs', '25', '--rate', '40', timeout=90).stdout)
     m = L.http(f'http://127.0.0.1:{GWN[2]}/v1/metrics', tok=open(f'{I}/gwN/secrets/admin_token.txt').read().strip())[1]
     metrics['per_agent_default_idle'] = {'load': o, 'gateway_conns_rejected': (m.get('counters') or m).get('conns_rejected') if isinstance(m, dict) else m}
-    check(S, "FINDING: a pool per agent connection with Envoy's default upstream idle timeout (1 h) piles up idle connections until the gateway's "
-             "max_conns (512) refuses new ones (503 too_many_connections); set the cluster's idle_timeout well below the gateway's 15 s",
-          int(o['codes'].get('503', 0)) > 0, metrics['per_agent_default_idle'])
+    flags = {}
+    for line in open(f'{I}/envoy/access.log'):
+        if f'"{SELF}:{FRONTS["per_agent_default_idle"]}"' in line:
+            p = line.split('"')[2].split()   # status, response flags, bytes received, bytes sent, ...
+            flags[f'{p[0]} {p[1]}'] = flags.get(f'{p[0]} {p[1]}', 0) + 1
+    metrics['per_agent_default_idle']['envoy_status_and_flags'] = flags
+    check(S, "FINDING: a pool per agent connection with Envoy's default upstream idle timeout (1 h) fails part of the traffic at 40 new agent "
+             "connections a second (idle upstream connections pile up against the gateway's idle timeout and connection limit); the same front with "
+             "idle_timeout 1 s had no errors",
+          sum(int(v) for k, v in o['codes'].items() if k != '200') > 0, metrics['per_agent_default_idle'])
 
 
 if __name__ == '__main__':

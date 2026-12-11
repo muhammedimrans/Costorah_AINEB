@@ -171,7 +171,7 @@ Each request carries a new signature and uses a new TCP connection. It is fully 
 | **Phase-9 bypass matrix** (13 eBPF programs, 5 designs) on a kernel with IPv6 ENABLED | Final design (C4): every unprivileged attempt is blocked and legitimate traffic works. `af_packet` and `netlink` as root are outside the cgroup socket hooks, exactly as phase 9 documents (the agent must not hold those capabilities). Their unprivileged variants are blocked. |
 | **Live IPv6** (phase 9 could only run these through `BPF_PROG_TEST_RUN`) | `::1` to the gateway port works. Other ports, the host's own ULA address, UDP6 sendto and connected UDP6 are all blocked. v4-mapped `::ffff:127.0.0.1` follows the IPv4 allowlist. |
 | **IPv6 across hosts** | The allowlisted gateway address on `aineb-gw`'s IPv6 receives the agent; another port on the same host receives nothing. |
-| **Finding: ingress** | The cgroup policy has connect and sendmsg hooks but no ingress hook. A confined agent that *listens* was reached from `aineb-gw` over IPv6 and IPv4 and sent data back on the accepted connection. |
+| **Finding: ingress** (since closed, see "Kernel policy: the ingress gap from test 5, closed") | The cgroup policy has connect and sendmsg hooks but no ingress hook. A confined agent that *listens* was reached from `aineb-gw` over IPv6 and IPv4 and sent data back on the accepted connection. |
 | **The same agent under `aineb-run`** | It cannot even listen (Landlock ABI 6 restricts TCP bind), and its namespace has only loopback, so it is unreachable from another host. Use `aineb-run` (or add a `cgroup/sock_ops` or ingress `cgroup_skb` rule) where inbound matters. |
 | **`aineb-hostd`** (final build) | It finds the unconfined "claude" and its direct connections to api.anthropic.com (`bypass.detected`), and suggests the `aineb-run` command to confine it. The same agent started under `aineb-run` is reported confined, with no bypass. The console gets `agent.unconfined`, `bypass.detected` and `agent.confined`. The first run missed the bypass, because the watch list was stale (fixed above). |
 
@@ -224,6 +224,81 @@ The trial console on `aineb-gw` signs in with the same Google OAuth client.
   - An `http://` redirect is now accepted for loopback hosts only (RFC 8252 §7.3).
   - `CONSOLE_TRUSTED_ORIGINS` lists exact https origins of a proxy that rewrites Host. Without it, Web Preview's Origin header made the console refuse its own changes as cross-site.
 - **Result (2026-12-11 10:48 UTC):** sign-in worked end to end. The console audit has `{"event":"sign_in","via":"sso","user":"0protocolnetwork@gmail.com","role":"admin"}`. With SSO on, the password sign-in became emergency-only, as designed.
+
+## Integration: AuthZEN with a real policy engine (Open Policy Agent)
+
+`results/phase22_integrations_results.json` (section `authzen`), `deploy/gcp/lab/integ_lab.py`. **30 of 30 checks pass** in the file: 3 setup, 14 AuthZEN and 13 Envoy.
+
+The run is on `aineb-gw`, next to the soak test, with its own keys, ports, upstream and directory.
+- **Policy engine:** OPA v1.23.2, the release binary. Its SHA-256 matched the published checksum: `287fd405…c025c5b`.
+- **How OPA answers AuthZEN:** OPA serves the gateway's AuthZEN evaluation through its default-decision endpoint (`POST /`, `default_decision=/authzen/response`). The answer is exactly `{"decision": <bool>}`.
+- **What the Rego policy uses:** everything the gateway sends.
+  - Registered agents of tenant `acme` may read.
+  - Writes to `/api` need a person on the writers list, no untrusted input in the session, and at most one delegation hop.
+- **Gateways:** gateway `gwP` asks OPA (200 ms deadline). `gwN` is the same gateway without a policy engine.
+
+| Check | Result |
+|---|---|
+| Registered agent reads | 200 |
+| Agent not in the policy data | 403 `pdp_denied` |
+| A pass for another tenant | 401: the gateway refuses it before asking the engine |
+| Write by a person on the writers list | 200 |
+| Same write by another person | 403 `pdp_denied` |
+| **Policy bug:** OPA answers `{"decision": "true"}` (a string) | 403. Only a JSON `true` allows |
+| **Context:** write, then read a web page with planted instructions (`response_untrusted` route), then the same write | 200, 200, then **403**. OPA's decision log shows `untrusted_input_seen: true` → `false` |
+| What OPA received (decision log) | `subject {id, properties {human, tenant}}`, `action {name}`, `resource {type: route, id: /api}`, `context {method, path, untrusted_input_seen, sensitive_data_seen, delegation_depth}` |
+| **Live policy change:** agent added to `blocked` in OPA's data file (OPA `--watch`) | Refused within 0.02 s, with no gateway restart or config release. Allowed again 0.03 s after the change was reverted |
+| OPA killed | 403 `pdp_unavailable` (fails closed). OPA restarted: 200, with nothing to do on the gateway |
+| **Latency** at 40 req/s, best of two 15 s runs | Without the engine: p50 4.9 ms, p99 13.8 ms. With OPA: p50 8.4 ms, p99 18.2 ms. **About 3.5 ms per request for the AuthZEN round trip** on a VM shared with the soak; every request was 200 |
+
+The latency cost comes from the gateway's AuthZEN client, which opens a new HTTP/1.0 connection for every decision. A pooled keep-alive connection, or the in-process Cedar engine, would cut most of it.
+
+## Integration: Envoy in front of the gateway
+
+Same results file (section `envoy`): 13 of 13 checks pass.
+- **Binary:** Envoy 1.31.0, SHA-256 pinned in `tools/fetch-envoy.sh`.
+- **Path settings:** `normalize_path` and `merge_slashes` are on, as many front proxies (and Istio) set them.
+- **Four fronts on one Envoy**, the same routes on each, differing only in how Envoy reuses upstream connections to the gateway:
+  - `per_agent`: `connection_pool_per_downstream_connection`, idle timeout 1 s.
+  - `shared`: Envoy's default single pool, idle timeout 1 s.
+  - `no_reuse`: `max_requests_per_connection: 1`.
+  - `per_agent_default_idle`: per-agent pools with Envoy's default 1 h idle timeout.
+
+| Check | Result |
+|---|---|
+| Signed request through Envoy | 200. The upstream gets the gateway-asserted `X-Aineb-Agent: research-bot` |
+| **FINDING: Envoy's default shared pool**, two agents taking turns | **6 of 20 refused** with `ConnectionIdentityMismatch`. The gateway pins one identity to each TCP connection (so that a revocation can cut it), and the shared pool hands one agent's connection to another |
+| The same traffic through `per_agent` or `no_reuse` | 20 of 20 served |
+| Two agents behind one proxy address (`per_agent` and `no_reuse`): block one at the gateway | The blocked agent is refused (`BlockedAgent`) and the other is served. After the unblock, the blocked agent is served again. Identity is per pass and key, not per IP, so NAT and shared egress make no difference |
+| Forged `X-Aineb-Agent`, `X-Aineb-Human`, `Txn-Token`, `X-Forwarded-For` from the client | None reaches the upstream. It sees only what the gateway asserts |
+| No pass, or a junk bearer | 401 |
+| **FINDING: `merge_slashes`** | A request signed over `/api//items` reaches the gateway as `/api/items`. Refused with `BadPop`: the request fails closed. Sent directly, it is 200 |
+| Envoy retries a signed POST that got 503 (`retry_on: 5xx`) | The retry is refused as a **replay**, so the upstream ran the action **exactly once**. The client receives the retry's 401 rather than the 503 |
+| **Latency** at 40 req/s | p50 / p99: direct 4.8 / 9.7 ms; `shared` 4.8 / 11.6 ms; `no_reuse` 5.6 / 13.7 ms; `per_agent` 6.1 / 16.9 ms. Every request was 200 |
+| **FINDING: `per_agent_default_idle`**, 40 new agent connections a second | 12% failed: 105 × 503 `UC` (Envoy: the upstream connection was terminated) and 14 × 502. The same front with a 1 s idle timeout had none. In the earlier local run the failures were the gateway's own `503 too_many_connections`. The check's label names that cause; on GCP the access log shows `UC` instead, and the driver now records Envoy's response flags |
+
+**Deployment guidance for a proxy in front of the gateway:**
+- **Never share an upstream connection between agents.** Use `connection_pool_per_downstream_connection` with a short upstream `idle_timeout`, or `max_requests_per_connection: 1`.
+- **Do not rewrite paths.** Turn off `merge_slashes` and `normalize_path` for agent routes, or normalize on the agent before signing.
+- **Expect retries of signed requests to come back as replays.** That is the safe outcome; a retry that is meant to succeed must be re-signed by the agent.
+- **Do not trust identity headers from in front of the gateway.** The gateway already ignores them.
+
+## Kernel policy: the ingress gap from test 5, closed
+
+`results/phase22_endpoint_ingress_results.json`: **13 of 13 checks pass**. Run on `aineb-laptop`: kernel 6.12.95, the bpf LSM active (`lockdown,capability,landlock,yama,apparmor,tomoyo,bpf,ipe,ima,evm`), dual-stack.
+
+The policy has two new layers in `kernel-bypass/`:
+- **C5 = C4 + `cgroup_skb/ingress`** (`ingt`). A TCP packet for a *listening* socket of a confined cgroup is dropped, so no handshake completes. Replies on the agent's own outbound connections are not listener traffic and pass; those connections can only go to allowlisted peers anyway. This layer needs no bpf LSM.
+- **C6 = C5 + `agent_lsm.bpf.c`.** Task-aware `lsm/socket_listen` and `lsm/socket_accept` return EPERM for a confined task. This also covers a listener the agent opened *before* it was confined. `cgroup_skb` runs in softirq context and decides by the socket's cgroup, so it cannot see that case.
+
+| Check | Result |
+|---|---|
+| Bypass matrix, now with three ingress cases, on the laptop's kernel | C4: every egress bypass blocked, but all three ingress cases get in (the test-5 finding, now reproduced in the matrix). **C5:** listen, and listen as an unprivileged user, blocked; a listener created before confinement still gets in. **C6:** all three blocked, and every other case unchanged (21 cases) |
+| Across hosts, from `aineb-gw`: a confined agent listens on `[::]` (IPv4 and IPv6) | C6: `listen()` is refused (EPERM) and the connections are refused |
+| A listener opened before confinement, `accept()` after | The connection reaches the kernel queue and `accept()` is refused. The client is reset (IPv6) or refused (IPv4), and nothing is served |
+| Live IPv6, v4-mapped and UDP6 cases, and across hosts to the allowlisted gateway | Unchanged: all as in test 5 |
+
+`af_packet` and `netlink` *as root* remain outside the cgroup socket hooks, as phase 9 documented; the agent must not hold those capabilities. Where the bpf LSM is not enabled, C5 is the fallback. In that case the confining launcher must not hand the agent a listening socket, which `aineb-run` does not.
 
 ## Incident: the WAF sidecar after a gateway container restart
 

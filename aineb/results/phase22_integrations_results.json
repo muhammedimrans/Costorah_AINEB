@@ -1,0 +1,537 @@
+{
+  "suite": "Phase 22 integrations: AuthZEN with Open Policy Agent, Envoy in front of the gateway (real binaries, aineb-gw)",
+  "environment": {
+    "opa": {
+      "version": "Version: 1.23.2",
+      "sha256": "287fd4055e516c612d6beaf04d29413cdea2c3bcbac57d8e0b385f83ec025c5b",
+      "source": "https://github.com/open-policy-agent/opa/releases/download/v1.23.2/opa_linux_amd64_static"
+    },
+    "host": "aineb-gw (e2-standard-2, Debian 12), shared with the running soak test",
+    "gateway_binary": "/opt/aineb-lab/bin-new/aineb-gateway",
+    "tool": "/opt/aineb-lab/bin-int/aineb-tool",
+    "envoy": "/opt/aineb/aineb/tools/envoy/envoy  version: 7b8baff1758f0a584dcc3cb657b5032000bcb3d7/1.31.0/Clean/RELEASE/BoringSSL"
+  },
+  "metrics": {
+    "taint": {
+      "write_before": 200,
+      "web_read": 200,
+      "write_after": [
+        403,
+        "{\"error\":\"pdp_denied\"}"
+      ]
+    },
+    "authzen_request_seen_by_opa": {
+      "action": {
+        "name": "GET"
+      },
+      "context": {
+        "delegation_depth": 0,
+        "method": "GET",
+        "path": "/api/items",
+        "sensitive_data_seen": false,
+        "untrusted_input_seen": false
+      },
+      "resource": {
+        "id": "/api",
+        "type": "route"
+      },
+      "subject": {
+        "id": "research-bot",
+        "properties": {
+          "human": "alice@acme",
+          "tenant": "acme"
+        },
+        "type": "agent"
+      }
+    },
+    "policy_change_s": {
+      "block": 0.02,
+      "unblock": 0.03
+    },
+    "gwP_counters": {
+      "pdp_denied": 4,
+      "pdp_errors": 2
+    },
+    "latency": {
+      "gwN": [
+        {
+          "conns": 4,
+          "secs": 15.0,
+          "responses": 600,
+          "rps": 40.0,
+          "ok_rps": 40.0,
+          "p50_ms": 4.936,
+          "p90_ms": 9.001,
+          "p99_ms": 13.817,
+          "max_ms": 18.705,
+          "codes": {
+            "200": 600
+          },
+          "errors": {}
+        },
+        {
+          "conns": 4,
+          "secs": 15.0,
+          "responses": 600,
+          "rps": 40.0,
+          "ok_rps": 40.0,
+          "p50_ms": 5.051,
+          "p90_ms": 8.148,
+          "p99_ms": 14.122,
+          "max_ms": 23.295,
+          "codes": {
+            "200": 600
+          },
+          "errors": {}
+        }
+      ],
+      "gwP": [
+        {
+          "conns": 4,
+          "secs": 15.0,
+          "responses": 600,
+          "rps": 40.0,
+          "ok_rps": 40.0,
+          "p50_ms": 8.408,
+          "p90_ms": 12.522,
+          "p99_ms": 18.246,
+          "max_ms": 28.64,
+          "codes": {
+            "200": 600
+          },
+          "errors": {}
+        },
+        {
+          "conns": 4,
+          "secs": 15.0,
+          "responses": 600,
+          "rps": 40.0,
+          "ok_rps": 40.0,
+          "p50_ms": 8.44,
+          "p90_ms": 12.724,
+          "p99_ms": 18.937,
+          "max_ms": 23.776,
+          "codes": {
+            "200": 600
+          },
+          "errors": {}
+        }
+      ]
+    },
+    "two_agents_alternating": {
+      "per_agent": {
+        "requests": 20,
+        "non_200": 0,
+        "mismatch_refusals": 0,
+        "reasons": []
+      },
+      "shared": {
+        "requests": 20,
+        "non_200": 6,
+        "mismatch_refusals": 6,
+        "reasons": [
+          "deny:ConnectionIdentityMismatch"
+        ]
+      },
+      "no_reuse": {
+        "requests": 20,
+        "non_200": 0,
+        "mismatch_refusals": 0,
+        "reasons": []
+      }
+    },
+    "block_unblock_per_agent": {
+      "research-bot": 200,
+      "billing-bot (not blocked)": 200,
+      "billing-bot (blocked)": 401,
+      "research-bot again": 200,
+      "billing-bot (unblocked)": 200,
+      "gateway refusal reasons": [
+        "deny:BlockedAgent"
+      ]
+    },
+    "block_unblock_no_reuse": {
+      "research-bot": 200,
+      "billing-bot (not blocked)": 200,
+      "billing-bot (blocked)": 401,
+      "research-bot again": 200,
+      "billing-bot (unblocked)": 200,
+      "gateway refusal reasons": [
+        "deny:BlockedAgent"
+      ]
+    },
+    "merge_slashes": {
+      "through_envoy": [
+        401,
+        "{\"error\":\"unauthorized\"}"
+      ],
+      "direct": 200,
+      "gateway_reasons": [
+        "deny:BadPop"
+      ]
+    },
+    "retry": {
+      "client_status": 401,
+      "client_body": "{\"error\":\"unauthorized\"}",
+      "upstream_hits": 1,
+      "envoy_retry_stat": [
+        {
+          "stats": [
+            {
+              "name": "cluster.gw_per_agent.upstream_rq_retry",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "stats": [
+            {
+              "name": "cluster.gw_per_agent.upstream_rq_retry",
+              "value": 1
+            }
+          ]
+        }
+      ],
+      "gateway_reasons": [
+        "deny:Replay"
+      ]
+    },
+    "envoy_latency": {
+      "direct": [
+        {
+          "conns": 4,
+          "secs": 15.0,
+          "responses": 600,
+          "rps": 40.0,
+          "ok_rps": 40.0,
+          "p50_ms": 4.828,
+          "p90_ms": 7.042,
+          "p99_ms": 9.679,
+          "max_ms": 13.319,
+          "codes": {
+            "200": 600
+          },
+          "errors": {}
+        },
+        {
+          "conns": 4,
+          "secs": 15.0,
+          "responses": 600,
+          "rps": 40.0,
+          "ok_rps": 40.0,
+          "p50_ms": 4.984,
+          "p90_ms": 7.305,
+          "p99_ms": 10.821,
+          "max_ms": 14.62,
+          "codes": {
+            "200": 600
+          },
+          "errors": {}
+        }
+      ],
+      "per_agent": [
+        {
+          "conns": 4,
+          "secs": 15.0,
+          "responses": 600,
+          "rps": 40.0,
+          "ok_rps": 40.0,
+          "p50_ms": 6.849,
+          "p90_ms": 10.466,
+          "p99_ms": 19.57,
+          "max_ms": 24.837,
+          "codes": {
+            "200": 600
+          },
+          "errors": {}
+        },
+        {
+          "conns": 4,
+          "secs": 15.0,
+          "responses": 600,
+          "rps": 40.0,
+          "ok_rps": 40.0,
+          "p50_ms": 6.093,
+          "p90_ms": 10.802,
+          "p99_ms": 16.857,
+          "max_ms": 29.499,
+          "codes": {
+            "200": 600
+          },
+          "errors": {}
+        }
+      ],
+      "no_reuse": [
+        {
+          "conns": 4,
+          "secs": 15.0,
+          "responses": 600,
+          "rps": 40.0,
+          "ok_rps": 40.0,
+          "p50_ms": 6.178,
+          "p90_ms": 10.217,
+          "p99_ms": 14.536,
+          "max_ms": 22.563,
+          "codes": {
+            "200": 600
+          },
+          "errors": {}
+        },
+        {
+          "conns": 4,
+          "secs": 15.0,
+          "responses": 600,
+          "rps": 40.0,
+          "ok_rps": 40.0,
+          "p50_ms": 5.582,
+          "p90_ms": 8.229,
+          "p99_ms": 13.655,
+          "max_ms": 19.667,
+          "codes": {
+            "200": 600
+          },
+          "errors": {}
+        }
+      ],
+      "shared": [
+        {
+          "conns": 4,
+          "secs": 15.0,
+          "responses": 600,
+          "rps": 40.0,
+          "ok_rps": 40.0,
+          "p50_ms": 5.43,
+          "p90_ms": 9.306,
+          "p99_ms": 12.52,
+          "max_ms": 13.098,
+          "codes": {
+            "200": 600
+          },
+          "errors": {}
+        },
+        {
+          "conns": 4,
+          "secs": 15.0,
+          "responses": 600,
+          "rps": 40.0,
+          "ok_rps": 40.0,
+          "p50_ms": 4.787,
+          "p90_ms": 8.405,
+          "p99_ms": 11.6,
+          "max_ms": 13.069,
+          "codes": {
+            "200": 600
+          },
+          "errors": {}
+        }
+      ]
+    },
+    "per_agent_default_idle": {
+      "load": {
+        "conns": 4,
+        "secs": 25.0,
+        "responses": 1000,
+        "rps": 40.0,
+        "ok_rps": 35.2,
+        "p50_ms": 6.444,
+        "p90_ms": 12.905,
+        "p99_ms": 32.381,
+        "max_ms": 42.175,
+        "codes": {
+          "503": 105,
+          "502": 14,
+          "200": 881
+        },
+        "errors": {}
+      },
+      "gateway_conns_rejected": 0
+    }
+  },
+  "summary": {
+    "total": 30,
+    "failed": 0,
+    "seconds": 212
+  },
+  "checks": [
+    {
+      "section": "setup",
+      "check": "Open Policy Agent v1.23.2 release binary downloaded and its SHA-256 matches the published checksum",
+      "ok": true,
+      "observed": "{'version': 'Version: 1.23.2', 'sha256': '287fd4055e516c612d6beaf04d29413cdea2c3bcbac57d8e0b385f83ec025c5b', 'source': 'https://github.com/open-policy-agent/opa/releases/download/v1.23.2/opa_linux_amd64_static'}"
+    },
+    {
+      "section": "setup",
+      "check": "OPA serves the Rego policy (POST / = default decision authzen/response)",
+      "ok": true,
+      "observed": "health 200"
+    },
+    {
+      "section": "setup",
+      "check": "two gateways on aineb-gw: gwP (AuthZEN to OPA on 127.0.0.1:8181) and gwN (no policy engine)",
+      "ok": true,
+      "observed": "gwP True, gwN True"
+    },
+    {
+      "section": "authzen",
+      "check": "registered agent reads (GET /api) -> OPA allows -> 200",
+      "ok": true,
+      "observed": "(200, '{\"ok\":true}')"
+    },
+    {
+      "section": "authzen",
+      "check": "agent not registered in the policy data -> OPA denies -> 403 pdp_denied",
+      "ok": true,
+      "observed": "(403, '{\"error\":\"pdp_denied\"}')"
+    },
+    {
+      "section": "authzen",
+      "check": "a pass for the same agent name in another tenant is refused (the gateway checks the tenant before asking the engine)",
+      "ok": true,
+      "observed": "(401, '{\"error\":\"unauthorized\"}')"
+    },
+    {
+      "section": "authzen",
+      "check": "write (POST /api) for a person on the writers list -> 200",
+      "ok": true,
+      "observed": "(200, '{\"ok\":true}')"
+    },
+    {
+      "section": "authzen",
+      "check": "the same write for a person not on the list -> 403 pdp_denied",
+      "ok": true,
+      "observed": "(403, '{\"error\":\"pdp_denied\"}')"
+    },
+    {
+      "section": "authzen",
+      "check": "policy bug: OPA answers {\"decision\": \"true\"} (a string) -> the gateway refuses (only a JSON boolean true allows)",
+      "ok": true,
+      "observed": "(403, '{\"error\":\"pdp_unavailable\"}')"
+    },
+    {
+      "section": "authzen",
+      "check": "context: a write is allowed, then the session reads untrusted web content, then the same write is refused by the OPA rule on context.untrusted_input_seen",
+      "ok": true,
+      "observed": "{'write_before': 200, 'web_read': 200, 'write_after': (403, '{\"error\":\"pdp_denied\"}')}"
+    },
+    {
+      "section": "authzen",
+      "check": "OPA decision log: the AuthZEN request carries subject (agent, human, tenant), action, resource (type, id) and context (method, path, taint, delegation)",
+      "ok": true,
+      "observed": "{'action': {'name': 'GET'}, 'context': {'delegation_depth': 0, 'method': 'GET', 'path': '/api/items', 'sensitive_data_seen': False, 'untrusted_input_seen': False}, 'resource': {'id': '/api', 'type': 'route'}, 'subject': {'id': 'research-bot', 'properties': {'human': 'alice@acme', 'tenant': 'acme'}, 'type': 'agent'}}"
+    },
+    {
+      "section": "authzen",
+      "check": "OPA saw untrusted_input_seen=true for the tainted session and decided false",
+      "ok": true,
+      "observed": "[('POST', {'decision': False})]"
+    },
+    {
+      "section": "authzen",
+      "check": "policy data changed on disk (agent blocked) -> OPA reloads (--watch) -> refused, with no gateway restart or config release",
+      "ok": true,
+      "observed": "0.02 s"
+    },
+    {
+      "section": "authzen",
+      "check": "... and allowed again after the change is reverted",
+      "ok": true,
+      "observed": "0.03 s"
+    },
+    {
+      "section": "authzen",
+      "check": "OPA down -> 403 pdp_unavailable (fail closed)",
+      "ok": true,
+      "observed": "(403, '{\"error\":\"pdp_unavailable\"}')"
+    },
+    {
+      "section": "authzen",
+      "check": "OPA back -> 200, no gateway action needed",
+      "ok": true,
+      "observed": "200"
+    },
+    {
+      "section": "authzen",
+      "check": "latency at 40 req/s (under the per-agent rate limit): every request 200 with and without the engine; the AuthZEN round trip to OPA adds little (p50/p99 in observed)",
+      "ok": true,
+      "observed": "{'gwN': {'p50_ms': 4.936, 'p99_ms': 13.817, 'rps': 40.0}, 'gwP': {'p50_ms': 8.408, 'p99_ms': 18.246, 'rps': 40.0}}"
+    },
+    {
+      "section": "envoy",
+      "check": "Envoy 1.31.0 release binary, SHA-256 pinned in tools/fetch-envoy.sh",
+      "ok": true,
+      "observed": "envoy/envoy.part: OK\nok: tools/envoy/envoy"
+    },
+    {
+      "section": "envoy",
+      "check": "Envoy listens on 10.20.0.10:[10000, 10001, 10002, 10003] (one front per upstream connection policy) and forwards to gateway gwN",
+      "ok": true,
+      "observed": "/opt/aineb/aineb/tools/envoy/envoy  version: 7b8baff1758f0a584dcc3cb657b5032000bcb3d7/1.31.0/Clean/RELEASE/BoringSSL"
+    },
+    {
+      "section": "envoy",
+      "check": "signed request through Envoy -> 200; the upstream gets the gateway-asserted agent",
+      "ok": true,
+      "observed": "(200, ['research-bot'])"
+    },
+    {
+      "section": "envoy",
+      "check": "FINDING: with Envoy's default shared upstream pool, two agents taking turns land on each other's connections and the gateway refuses the second identity on a connection (ConnectionIdentityMismatch): a front proxy must not share upstream connections between agents",
+      "ok": true,
+      "observed": "{'requests': 20, 'non_200': 6, 'mismatch_refusals': 6, 'reasons': ['deny:ConnectionIdentityMismatch']}"
+    },
+    {
+      "section": "envoy",
+      "check": "with a pool per agent connection, or no connection reuse, the same alternating traffic is all served",
+      "ok": true,
+      "observed": "{'per_agent': {'requests': 20, 'non_200': 0, 'mismatch_refusals': 0, 'reasons': []}, 'no_reuse': {'requests': 20, 'non_200': 0, 'mismatch_refusals': 0, 'reasons': []}}"
+    },
+    {
+      "section": "envoy",
+      "check": "per_agent (connection_pool_per_downstream_connection): two agents from the same proxy address are told apart: both served, the blocked one refused (BlockedAgent), served again after the unblock",
+      "ok": true,
+      "observed": "{'research-bot': 200, 'billing-bot (not blocked)': 200, 'billing-bot (blocked)': 401, 'research-bot again': 200, 'billing-bot (unblocked)': 200, 'gateway refusal reasons': ['deny:BlockedAgent']}"
+    },
+    {
+      "section": "envoy",
+      "check": "no_reuse (max_requests_per_connection: 1): two agents from the same proxy address are told apart: both served, the blocked one refused (BlockedAgent), served again after the unblock",
+      "ok": true,
+      "observed": "{'research-bot': 200, 'billing-bot (not blocked)': 200, 'billing-bot (blocked)': 401, 'research-bot again': 200, 'billing-bot (unblocked)': 200, 'gateway refusal reasons': ['deny:BlockedAgent']}"
+    },
+    {
+      "section": "envoy",
+      "check": "forged X-Aineb-Agent / X-Aineb-Human / Txn-Token / X-Forwarded-For never reach the upstream; it sees only what the gateway asserts",
+      "ok": true,
+      "observed": "(200, [('x-aineb-agent', 'research-bot'), ('x-aineb-human', 'alice@acme')])"
+    },
+    {
+      "section": "envoy",
+      "check": "no pass, or a junk bearer, through Envoy -> 401",
+      "ok": true,
+      "observed": "(401, 401)"
+    },
+    {
+      "section": "envoy",
+      "check": "FINDING: with merge_slashes on, Envoy sends /api/items for a request signed over /api//items -> the gateway refuses it (fails closed); direct it is 200",
+      "ok": true,
+      "observed": "{'through_envoy': (401, '{\"error\":\"unauthorized\"}'), 'direct': 200, 'gateway_reasons': ['deny:BadPop']}"
+    },
+    {
+      "section": "envoy",
+      "check": "Envoy retries a signed POST that got 503: the retry is refused as a replay, so the upstream runs the action exactly once",
+      "ok": true,
+      "observed": "{'client_status': 401, 'client_body': '{\"error\":\"unauthorized\"}', 'upstream_hits': 1, 'envoy_retry_stat': [{'stats': [{'name': 'cluster.gw_per_agent.upstream_rq_retry', 'value': 0}]}, {'stats': [{'name': 'cluster.gw_per_agent.upstream_rq_retry', 'value': 1}]}], 'gateway_reasons': ['deny:Replay']}"
+    },
+    {
+      "section": "envoy",
+      "check": "latency at 40 req/s (one agent), direct vs through each Envoy front: all 200 (p50/p99 in observed)",
+      "ok": true,
+      "observed": "{'direct': {'p50_ms': 4.828, 'p99_ms': 9.679, 'rps': 40.0}, 'per_agent': {'p50_ms': 6.093, 'p99_ms': 16.857, 'rps': 40.0}, 'no_reuse': {'p50_ms': 5.582, 'p99_ms': 13.655, 'rps': 40.0}, 'shared': {'p50_ms': 4.787, 'p99_ms': 11.6, 'rps': 40.0}}"
+    },
+    {
+      "section": "envoy",
+      "check": "FINDING: a pool per agent connection with Envoy's default upstream idle timeout (1 h) piles up idle connections until the gateway's max_conns (512) refuses new ones (503 too_many_connections); set the cluster's idle_timeout well below the gateway's 15 s",
+      "ok": true,
+      "observed": "{'load': {'conns': 4, 'secs': 25.0, 'responses': 1000, 'rps': 40.0, 'ok_rps': 35.2, 'p50_ms': 6.444, 'p90_ms': 12.905, 'p99_ms': 32.381, 'max_ms': 42.175, 'codes': {'503': 105, '502': 14, '200': 881}, 'errors': {}}, 'gateway_conns_rejected': 0}"
+    }
+  ]
+}

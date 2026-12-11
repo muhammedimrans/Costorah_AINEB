@@ -1,0 +1,58 @@
+{
+ "test": "phase 22 integration: Google ID token + SPIRE JWT-SVID -> aineb-idsvc pass -> gateway",
+ "run_utc": "2026-12-11T10:05Z",
+ "setup": {
+  "human_idp": "Google (accounts.google.com), real sign-in, OAuth code flow with PKCE, client 179773683009-amjn1qtq99clu0cl08tp07d628itgmo1",
+  "workload_idp": "SPIRE 1.11: server on aineb-gw (join_token node attestation), agent on aineb-laptop (unix workload attestor); entry spiffe://aineb.lab/agent/research-bot for uid 1000 (priya), JWT-SVID TTL 300 s",
+  "idsvc": "aineb-idsvc on aineb-gw 10.20.0.10:7400, config deploy/gcp/lab/idsvc-google-spire.json; passes signed with the lab gateways' service key (kid 1)",
+  "gateway": "lab gateway A on aineb-gw 10.20.0.10:9443 (the one under the soak test)"
+ },
+ "checks": [
+  {
+   "name": "priya (uid 1000) on the laptop gets a JWT-SVID for audience idp",
+   "ok": true,
+   "evidence": "sub spiffe://aineb.lab/agent/research-bot, aud [idp], iss https://spire.aineb.lab, ttl 300"
+  },
+  {
+   "name": "exchange: Google ID token + JWT-SVID + proof of possession -> pass",
+   "ok": true,
+   "evidence": "aineb-tool exchange rc=0; idsvc audit: issued human google:0protocolnetwork@gmail.com agent spiffe://aineb.lab/agent/research-bot grant cfg-1, 300 s"
+  },
+  {
+   "name": "request through gateway A with the pass",
+   "ok": true,
+   "evidence": "HTTP/1.1 200 OK"
+  },
+  {
+   "name": "N1 another user on the same laptop (lab, uid 1002) gets no identity from SPIRE",
+   "ok": true,
+   "evidence": "rpc error: code = PermissionDenied desc = no identity issued"
+  },
+  {
+   "name": "N2 JWT-SVID for another audience is refused",
+   "ok": true,
+   "evidence": "HTTP 400 invalid_grant actor_token: Audience"
+  },
+  {
+   "name": "N3 Google ID token with a broken signature is refused",
+   "ok": true,
+   "evidence": "HTTP 400 invalid_grant subject_token: BadSignature"
+  },
+  {
+   "name": "N4 Google access token in place of the ID token is refused",
+   "ok": true,
+   "evidence": "HTTP 400 invalid_grant subject_token: Format"
+  },
+  {
+   "name": "N5 priya's pass used by another user with a different key is refused by the gateway",
+   "ok": true,
+   "evidence": "HTTP/1.1 401 Unauthorized"
+  }
+ ],
+ "passed": 8,
+ "total": 8,
+ "notes": [
+  "The pass is not a JWT, so its claims are shown from the idsvc audit rather than decoded.",
+  "Tokens were moved through the job runner and deleted from the laptop and from the workspace after the run; the job metadata was overwritten."
+ ]
+}

@@ -1,0 +1,15 @@
+{
+  "iss": "idp", "aud": "gw-lab", "kid": 1,
+  "signing_key_file": "/opt/aineb-lab/run/svc.sk",
+  "listen": "10.20.0.10:7400",
+  "token_ttl_secs": 300,
+  "audit_file": "/opt/aineb-lab/idsvc/audit.jsonl",
+  "human_issuers": [{
+    "name": "google", "issuer": "https://accounts.google.com",
+    "audience": "179773683009-amjn1qtq99clu0cl08tp07d628itgmo1.apps.googleusercontent.com",
+    "algs": ["RS256"], "keys": {"url": "https://www.googleapis.com/oauth2/v3/certs"},
+    "subject_claim": "email", "required_scope": "", "id_token": true, "required_claims": {"email_verified": "true"}
+  }],
+  "spiffe": {"trust_domain": "aineb.lab", "audience": "idp", "bundle": {"file": "/opt/aineb-lab/spire/bundle.spiffe.json"}},
+  "grants": [{"issuer": "google", "subject": "0protocolnetwork@gmail.com", "agent": "spiffe://aineb.lab/agent/research-bot", "tenant": "acme"}]
+}

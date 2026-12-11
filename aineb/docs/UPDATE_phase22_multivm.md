@@ -194,6 +194,27 @@ Final run: **12 of 12 checks pass**.
 | **Cost** | Full mutual-TLS handshake across zones a and b (`openssl s_client`, process start included): hybrid p50 18 ms, classical p50 19 ms. No measurable difference. |
 
 
+## Integration: a real Google sign-in and SPIRE workload identity, end to end
+
+`results/phase22_integration_google_spire_results.json`: **8 of 8 checks pass**.
+
+- **Person:** a real Google account signs in through an OAuth code flow (PKCE) to the project's own OAuth client. The resulting **ID token** is the person token. `aineb-idsvc` gained `id_token: true` for this: no scope check, the audience is the client ID, and `email_verified` must be `true`.
+- **Workload:** SPIRE 1.11. The server runs on `aineb-gw` with join-token node attestation; the agent runs on `aineb-laptop` with the unix workload attestor. `spiffe://aineb.lab/agent/research-bot` is registered for uid 1000 (`priya`), with 5-minute JWT-SVIDs.
+- **Exchange:** `aineb-idsvc` on `aineb-gw` (config `deploy/gcp/lab/idsvc-google-spire.json`) takes the Google ID token, the JWT-SVID and a proof-of-possession signature, and issues a 5-minute pass bound to the agent's key. The pass is signed with the key the lab gateways already trust.
+
+| Check | Result |
+|---|---|
+| `priya` gets a JWT-SVID for audience `idp` | `sub spiffe://aineb.lab/agent/research-bot`, `iss https://spire.aineb.lab`, TTL 300 s |
+| Exchange (`aineb-tool exchange`) | Pass issued. The audit names the Google account and the SPIFFE ID, grant `cfg-1` |
+| Request through gateway A with the pass | **200** |
+| Another user on the same laptop asks SPIRE for the identity | `no identity issued` |
+| JWT-SVID minted for another audience | `invalid_grant: actor_token: Audience` |
+| Google ID token with a broken signature | `invalid_grant: subject_token: BadSignature` |
+| Google *access* token in place of the ID token | `invalid_grant: subject_token: Format` |
+| `priya`'s pass presented by another user with a different key | **401** at the gateway |
+
+Two harness fixes came out of this run. The SPIRE server is now its own systemd unit, because it had been killed together with the setup unit's cgroup. The job runner now returns output through guest attributes rather than the serial console, because serial writes could stall and block the runner.
+
 ## Incident: the WAF sidecar after a gateway container restart
 
 The first version of the test-1 driver killed processes named `aineb-gateway`. On `aineb-gw` that included the trial's gateway container, which Docker restarted. The WAF sidecar shares that container's network namespace, so it was left without a network. The trial then refused the WAF-inspected routes with `503 waf_unavailable`: safe, but down for those routes until the WAF container was recreated.

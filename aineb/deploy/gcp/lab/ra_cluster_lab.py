@@ -628,6 +628,9 @@ def prepare(extra=None):
     subprocess.run(['rm', '-rf', 'shares'])  # aineb-tool never overwrites a secret file
     run(T, 'frost-split', '--key', 'ra.sk', '--out', 'shares', '--n', '3', '--t', '2')
     open('ra_admin.txt', 'w').write(ADMIN)
+    # listen backlog 5 (the socketserver default) drops SYNs under steady load: the gateway then waits its 1 s
+    # upstream connect timeout and answers 502 (seen in the soak: one 502 a minute at 25 req/s)
+    ThreadingHTTPServer.request_queue_size = 512
     up = ThreadingHTTPServer((SELF, 9080), H); threading.Thread(target=up.serve_forever, daemon=True).start()
 
     env = {'vms': {n: {'ip': ip, 'zone': z, 'machine': 'e2-small'} for n, ip, z in RA}, 'gateways': {n: {'ip': ip, 'zone': z} for n, ip, z in GWS},

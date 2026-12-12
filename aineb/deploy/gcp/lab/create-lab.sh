@@ -8,10 +8,14 @@
 # With LOAD=1, the capacity lab for test 4: aineb-gwl1 (zone a, 10.20.0.61) and aineb-gwl2 (zone b, 10.20.0.62),
 #   e2-standard-2 gateways, behind an internal passthrough load balancer at 10.20.0.70:9443 (TCP health check), and a
 #   load generator aineb-load (zone a, 10.20.0.60, e2-standard-4).
+# With PROJECTS=1, the v2 projects lab (milestone M7) on three VMs of its own, apart from the core lab, so its faults never touch
+#   anything else running there: aineb-pj0 (zone a, 10.20.0.51: aineb-projects, the identity service, the two protected services, the
+#   attack runner), aineb-pj1 (zone a, 10.20.0.52) and aineb-pj2 (zone b, 10.20.0.53): one gateway each.
 # The regional quota for in-use external addresses is 8 on a trial account: once the lab VMs have installed their
 # packages, drop the external addresses they no longer need (gcloud compute instances delete-access-config).
 # e2-small, Debian 12, no service account. About $0.02/hour each; ./teardown-lab.sh removes them.
-# Usage: PROJECT=my-project [WAN=1] ./create-lab.sh
+# The lab drivers reach the VMs over SSH as user "lab": LAB_SSH_KEYS=file puts that file ("lab:ssh-ed25519 AAAA… lab") in their metadata.
+# Usage: PROJECT=my-project [WAN=1] [PROJECTS=1] [LAB_SSH_KEYS=file] ./create-lab.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 : "${PROJECT:?set PROJECT}"; REGION=${REGION:-us-central1}
@@ -24,9 +28,13 @@ mk() { # name zone-suffix ip [region subnet image-family machine-type]
   g compute instances create "$1" --zone="$region-$2" --machine-type="$mt" --image-family="$family" --image-project=debian-cloud \
     --boot-disk-size=10GB --boot-disk-type=pd-balanced --subnet="$subnet" --private-network-ip="$3" --tags=aineb-lab \
     --no-service-account --no-scopes --shielded-secure-boot --shielded-vtpm --shielded-integrity-monitoring \
-    --metadata-from-file=startup-script="$T/s.sh",aineb-jobd=../jobd.sh --format='value(name,zone.basename(),networkInterfaces[0].networkIP)'
+    --metadata-from-file=startup-script="$T/s.sh",aineb-jobd=../jobd.sh${LAB_SSH_KEYS:+,ssh-keys=$LAB_SSH_KEYS} --format='value(name,zone.basename(),networkInterfaces[0].networkIP)'
 }
-mk aineb-ra1 a 10.20.0.31 & mk aineb-ra2 b 10.20.0.32 & mk aineb-ra3 c 10.20.0.33 & mk aineb-gw2 b 10.20.0.11 &
+if [ "${PROJECTS:-0}" = 1 ]; then
+  mk aineb-pj0 a 10.20.0.51 & mk aineb-pj1 a 10.20.0.52 & mk aineb-pj2 b 10.20.0.53 &
+else
+  mk aineb-ra1 a 10.20.0.31 & mk aineb-ra2 b 10.20.0.32 & mk aineb-ra3 c 10.20.0.33 & mk aineb-gw2 b 10.20.0.11 &
+fi
 if [ "${WAN:-0}" = 1 ]; then
   g compute networks subnets describe aineb-subnet-mumbai --region asia-south1 >/dev/null 2>&1 || \
     g compute networks subnets create aineb-subnet-mumbai --network=aineb-vpc --region=asia-south1 --range=10.21.0.0/24

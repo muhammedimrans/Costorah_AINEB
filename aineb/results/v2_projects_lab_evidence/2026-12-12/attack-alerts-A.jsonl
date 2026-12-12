@@ -1,0 +1,1 @@
+{"ts":1797047328,"alert":"CONTROL FAILED: the legitimate canary request got 502 (gateway down, misrouted or canary credential bad) — no attack result can be trusted this round"}

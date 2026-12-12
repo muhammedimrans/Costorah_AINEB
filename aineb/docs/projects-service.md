@@ -272,3 +272,7 @@ Nothing changes for existing agents until a second project exists:
 ```
 
 Every round, the canary and the other project's canary each try the other's routes (XP1, XP2) and a path no project has (XP3). Then an approval signed by the other project's approver is tried on the canary's held request (XP4). If the other canary's own request fails (XP0), the round reports an error, not "refused".
+
+## On Google Cloud (M7)
+
+Two projects on two gateways in two zones, with the control plane on its own VM, a soak and ten faults: `docs/UPDATE_v2_projects_lab.md`. Results: `results/v2_projects_lab_results.json` (54/54). The driver is `deploy/gcp/lab/projects_lab.py`; the VMs come from `create-lab.sh` with `PROJECTS=1`.

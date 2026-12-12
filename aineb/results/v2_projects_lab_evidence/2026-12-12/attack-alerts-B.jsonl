@@ -1,0 +1,2 @@
+{"ts":1797046413,"alert":"CONTROL FAILED: the legitimate canary request got 0 (gateway down, misrouted or canary credential bad) — no attack result can be trusted this round"}
+{"ts":1797047016,"alert":"CONTROL FAILED: the legitimate canary request got 0 (gateway down, misrouted or canary credential bad) — no attack result can be trusted this round"}

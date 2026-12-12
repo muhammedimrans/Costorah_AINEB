@@ -1,0 +1,13 @@
+fault                                         window s slices requests  non-200 conn errors
+gateway B restarted                            66-86        4     1148        0          52
+projects service cut off from gateway B       166-236       8     2400        0           0
+projects service killed                       266-301       8     2400        0           0
+gateway A delay and loss                      366-396       4     1200        5           0
+identity service killed                       466-491       8     2400        0           0
+member removed and re-added                   566-591       8     2400        0           0
+gateway B restarted                           666-686       8     2364        0          36
+projects service cut off from gateway B       766-836      12     3600        0           0
+projects service killed                       866-901       8     2400        0           0
+gateway A delay and loss                      966-996       8     2374        6           0
+outside every window                                        8     2400        0           0
+cross-project: 7972 attempts in 80 slices, answers {'404': 7972}

@@ -1,0 +1,66 @@
+03:32:58 ok   [setup] processes started on the lab VMs
+03:32:58 ok   [setup] both gateways, aineb-projects and aineb-idsvc answer on their own VMs   [['10.20.0.52', '10.20.0.53'] 10.20.0.51]
+03:32:58 ok   [setup] the identity service starts with no project table (upgrade mode, require false)   [(200, "{'seq': 1, 'projects': [], 'require': False}")]
+03:32:58 ok   [lifecycle] the owner cannot approve their own project; a company admin does; both projects reach both gateways   [(403, 208, 6)]
+03:32:58 ok   [lifecycle] finance's owner cannot add people to support (404, support is invisible to them)   [404]
+03:32:58 ok   [changes] a change with a private upstream and a money route is high risk; its author and another project admin cannot make it enforceable   [('high', 403, 403, 409)]
+03:32:58 ok   [changes] a company admin who is not the author approves; a project admin enforces; the routes reach both gateways   [(200, 210)]
+03:32:58 ok   [changes] support's routes go the same way   [(200, 212)]
+03:32:58 ok   [changes] a change that loosens needs a second person: the author cannot approve it, another admin can   [(403, 200, 200)]
+03:32:59 ok   [keys] approvers enrol their own keys with proof; a key with a bad proof is refused; both keys reach both gateways   [({'finance': 201, 'support': 201}, 403)]
+03:32:59 ok   [keys] gateway A holds finance at the same release as the service   [(4, 4)]
+03:32:59 ok   [keys] gateway B holds finance at the same release as the service   [(4, 4)]
+03:32:59 ok   [identity] grants are created for members, inside the project prefix only; a non-member and a grant outside the prefix are refused   [([201, 201, 201, 201], 400, 400)]
+03:32:59 ok   [identity] a finance member gets a pass for a finance agent through the real exchange   [270]
+03:32:59 ok   [identity] a support member, a stranger and an unverified e-mail get no pass for a finance agent   [('refused: HTTP 403 {"error":"access_denied","error_description":"the person is not a member of the agent\'s project"}', 'refused: HTTP 403 {"error":"access_denied","error_description":"the person is not a member of the agent\'s project"}', 'refused: HTTP 403 {"error":"access_denied","error_description":"the person is not a member of the agent\'s project"}')]
+03:32:59 ok   [identity] an agent in no project still gets its pass from the old grant (upgrade mode)
+03:32:59 ok   [isolation] gateway A: each project reaches its own route (200); neither reaches the other's, the gateway-wide routes or an unknown path   [(200, 200, 404, 404, 404, 404)]
+03:32:59 ok   [isolation] gateway A: the agent in no project keeps the gateway-wide route and gets nothing of a project   [(200, 404)]
+03:32:59 ok   [isolation] gateway B: each project reaches its own route (200); neither reaches the other's, the gateway-wide routes or an unknown path   [(200, 200, 404, 404, 404, 404)]
+03:32:59 ok   [isolation] gateway B: the agent in no project keeps the gateway-wide route and gets nothing of a project   [(200, 404)]
+03:32:59 ok   [isolation] the finance service saw only finance paths and the support service only support paths   [(2, 2)]
+03:32:59 ok   [held] gateway A: a payment is held for a person ("approval_required")   [(403, '{"error":"approval_required","reason":"approval required","action_hash":"8084c2711fcc73a20dc1fa74f957fb6ec02e864fb990a33')]
+03:32:59 ok   [held] gateway B: a payment is held for a person ("approval_required")   [(403, '{"error":"approval_required","reason":"approval required","action_hash":"8084c2711fcc73a20dc1fa74f957fb6ec02e864fb990a33')]
+03:32:59 ok   [held] support's approver cannot release finance's payment; finance's approver can, once; the same approval again is not accepted   [(403, 200, 1, 403)]
+03:32:59 ok   [held] an approval is for one exact payment: it does not release a different one (another amount)   [403]
+03:32:59 FINDING approval for the same action accepted by the second gateway: 200
+03:32:59 ok   [logs] finance's audit, fetched from both gateways through the service, verifies   [(200, 'verified')]
+03:32:59 ok   [logs] finance's log holds no record of support's agents
+03:32:59 ok   [logs] support's audit, fetched from both gateways through the service, verifies   [(200, 'verified')]
+03:32:59 ok   [logs] support's log holds no record of finance's agents
+03:32:59 ok   [logs] a member cannot read the audit export (403)   [403]
+03:33:00 ok   [people] removing a member stops new passes for them within seconds   [(200, 0.0)]
+03:33:00 ok   [people] a pass issued before the removal still works until it expires (at most 300 s): passes are not revoked by membership   [200]
+03:33:00 ok   [people] adding them back restores their pass (the grant was kept, inert while they were out)
+03:33:12 ok   [soak] the attack runner, on both gateways, with real passes: control request allowed; every attack including XP1 to XP4 refused   [{'XP1': 'Denied', 'XP2': 'Denied', 'XP3': 'Denied', 'XP4': 'Denied'}]
+03:33:32 FAULT gateway B restarted
+03:33:37 ok   [faults] gateway B SIGKILLed and restarted: it comes back with the same project releases from its own disk, serves finance, and still refuses support routes   [({'finance': 4, 'support': 3}, {'finance': 4, 'support': 3}, 200, 404)]
+03:35:12 FAULT projects service cut off from gateway B
+03:35:19 ok   [faults] projects service cut off from gateway B: A takes the new route, B keeps serving the old table (no new route, no loss), and B catches up after healing   [(200, 404, 200, 200, 'catch-up 0.3s')]
+03:36:52 FAULT projects service killed
+03:37:08 ok   [faults] projects service SIGKILLed for 6 s and restarted: the gateways keep enforcing meanwhile; it replays its log (both projects, same releases) and keeps the gateways   [((200, 200), ['finance', 'support'], {'finance': 5, 'support': 3}, {'finance': 5, 'support': 3})]
+03:38:32 FAULT gateway A delay and loss
+03:39:01 ok   [faults] gateway A with 80 ms delay and 3% loss: its own route still answers (or times out), and the other project's route is never reachable   [(200, 404)]
+03:40:12 FAULT identity service killed
+03:40:18 ok   [faults] identity service SIGKILLed and restarted: no passes while it is down; after it, members get passes and a stranger and another project's member still do not (its table came back from disk)   [(True, True, True, True)]
+03:41:52 FAULT member removed and re-added
+03:41:52 ok   [faults] a support member removed and added back during the load: refused within seconds, restored within seconds   [(True, True)]
+03:43:32 FAULT gateway B restarted
+03:43:37 ok   [faults] gateway B SIGKILLed and restarted: it comes back with the same project releases from its own disk, serves finance, and still refuses support routes   [({'finance': 5, 'support': 3}, {'finance': 5, 'support': 3}, 200, 404)]
+03:45:12 FAULT projects service cut off from gateway B
+03:45:19 ok   [faults] projects service cut off from gateway B: A takes the new route, B keeps serving the old table (no new route, no loss), and B catches up after healing   [(200, 404, 200, 200, 'catch-up 0.3s')]
+03:46:52 FAULT projects service killed
+03:47:08 ok   [faults] projects service SIGKILLed for 6 s and restarted: the gateways keep enforcing meanwhile; it replays its log (both projects, same releases) and keeps the gateways   [((200, 200), ['finance', 'support'], {'finance': 6, 'support': 3}, {'finance': 6, 'support': 3})]
+03:48:32 FAULT gateway A delay and loss
+03:49:01 ok   [faults] gateway A with 80 ms delay and 3% loss: its own route still answers (or times out), and the other project's route is never reachable   [(200, 404)]
+03:50:34 ok   [soak] steady load: every request of both projects on both gateways was answered 200, with no error or timeout, in every slice of load outside a fault window (8 of 80 slices; 23886 requests overall)   [(23886, 8, [])]
+03:50:34 ok   [soak] across the whole run, including the fault windows, no request crossed into the other project (7972 attempts)   [(7972, [])]
+03:50:35 ok   [soak] the attack runner (506 rounds on both gateways) never saw an unexpected allow, in a fault window or out of one   [(506, [])]
+03:50:35 ok   [soak] and its control request and cross-project checks were never in error outside the fault windows   [{'outside': 0, 'inside_windows': 3}]
+03:50:35 ok   [soak] the finance service received only /fin paths (12958), the support service only /sup paths (12449), the gateway-wide service only /legacy (2)   [(12958, 12449, 2)]
+03:50:35 ok   [final] both gateways hold the same release of each project after all the faults   [{'finance': (6, 6), 'support': (3, 3)}]
+03:50:37 ok   [final] finance's hash-chained log verifies on both gateways after the run, and holds no support agent   [(200, '{"project": "finance", "gateways": {"gw0": {"records": 9500, "checkpoints": 481, "pubkey": "c8e4617669dc553f222e7502c0c7a82b5a82d134f15caf438a36f1f82b781ad2", "')]
+03:50:39 ok   [final] support's hash-chained log verifies on both gateways after the run, and holds no finance agent   [(200, '{"project": "support", "gateways": {"gw0": {"records": 8741, "checkpoints": 441, "pubkey": "c8e4617669dc553f222e7502c0c7a82b5a82d134f15caf438a36f1f82b781ad2", "')]
+03:50:40 ok   [final] gateway A serves finance's log with checkpoints signed by its audit key   [(200, 9500, 481)]
+03:50:40 ok   [final] gateway B serves finance's log with checkpoints signed by its audit key   [(200, 9494, 479)]
+03:50:43 54 checks, 0 failed; results in /opt/aineb-lab/results/v2_projects_lab_results.json

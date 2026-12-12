@@ -1,6 +1,6 @@
 # Costorah v2: projects
 
-**Status:** approved; M1 to M6 are built on `v2`; M7 (the Google Cloud lab) is next. The open questions in section 13 use this doc's defaults until answered.
+**Status:** approved; M1 to M7 are built and tested on `v2`; the merge into `main` is a pull request for review. The open questions in section 13 use this doc's defaults until answered.
 **Branch:** `v2`. Merges into `main` only once everything in [Tests that prove isolation](#9-tests-that-prove-isolation) passes on the Google Cloud lab.
 **Date:** 11 December 2026
 
@@ -472,7 +472,7 @@ Phones: the switcher and every new screen follow the rules from the phone fixes 
 | M4 | Identity service grants with a project; platform agent mapping | Passes are only issued inside a person's projects. **Done**: `aineb-projects` signs a project table (projects, prefixes, members) with the project release key and pushes it to the identity service, which issues a pass for a project's agent only to a member; project grants by verified e-mail or group, managed from the console's Access tab; platform agents name their project, and project routes admit platform tiers. Tests: `v2_project_grants` 18/18, `v2_platform_projects` 8/8 |
 | M5 | Console screens (section 10) | Test 22 passes, desktop and phone. **Done**: the Projects screen and switcher (`console/src/screens/Projects.tsx`), project-only sign-in, `console/e2e/e2e-projects.cjs` 24/24 |
 | M6 | Upgrade path (section 11) and the attack runner's cross-project round | An upgraded trial behaves exactly as before. **Done**: `v2_upgrade` 7/7 (same answers and audit with and without projects; a second project changes nothing for existing agents; the cross-project round refuses routes both ways and another project's approval, and reports a broken setup as an error) |
-| M7 | Google Cloud lab: two projects across two gateways, a soak with faults, the cross-project attack round running | All tests pass on the lab; results committed; merge `v2` into `main` |
+| M7 | Google Cloud lab: two projects across two gateways, a soak with faults, the cross-project attack round running | All tests pass on the lab; results committed; merge `v2` into `main`. **Done**: `v2_projects_lab` 54/54 on three VMs in two zones (`aineb/docs/UPDATE_v2_projects_lab.md`): the change flow and identity through the real APIs, held payments, 7,972 cross-project attempts and 506 attack rounds with no allow, and ten faults (gateway SIGKILL, projects service cut off or killed, identity service killed, delay and loss, member removed) with no error in the data plane from the control-plane faults. Finding: an approval is single-use per gateway process (recorded, not fixed) |
 
 ## 13. Open questions for Khan
 

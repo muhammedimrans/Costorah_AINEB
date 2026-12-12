@@ -2,6 +2,7 @@ import React from 'react';
 import { LoginPanel } from '../LoginPanel';
 import { Link } from '../router';
 import { focus, link, pill } from '../ui';
+import { Compare } from '../Compare';
 
 const ACCENT = '#CFF26A';
 
@@ -112,5 +113,7 @@ export const Home: React.FC = () => (
             </div>
           </div>
         </section>
+
+        <Compare />
   </>
 );

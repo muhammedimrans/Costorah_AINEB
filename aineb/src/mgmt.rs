@@ -79,6 +79,9 @@ pub struct Event {
     pub peer: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval_id: Option<String>,
+    /// v2: the agent's project (empty for agents in no project and for admin events)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub project: String,
     /// admin events: which role acted ("admin")
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub actor: String,
@@ -104,6 +107,8 @@ pub struct Filter {
     pub agent: Option<String>,
     pub human: Option<String>,
     pub decisions: Vec<String>,
+    /// v2: one project's events only
+    pub project: Option<String>,
 }
 impl Filter {
     pub fn from_query(q: &HashMap<String, String>) -> Filter {
@@ -112,6 +117,7 @@ impl Filter {
             agent: q.get("agent").cloned().filter(|s| !s.is_empty()),
             human: q.get("human").cloned().filter(|s| !s.is_empty()),
             decisions: q.get("decision").map(|d| d.split(',').filter(|s| !s.is_empty()).map(String::from).collect()).unwrap_or_default(),
+            project: q.get("project").cloned().filter(|s| !s.is_empty()),
         }
     }
     pub fn matches(&self, e: &Event) -> bool {
@@ -119,6 +125,7 @@ impl Filter {
             && self.agent.as_ref().is_none_or(|a| *a == e.agent)
             && self.human.as_ref().is_none_or(|h| *h == e.human)
             && (self.decisions.is_empty() || self.decisions.iter().any(|d| *d == e.decision))
+            && self.project.as_ref().is_none_or(|p| *p == e.project)
     }
 }
 
@@ -256,12 +263,21 @@ impl Block {
     }
 }
 
+/// v2 adds project-scoped blocks: "project" (subject: the project id: all its agents), "project_agent" and
+/// "project_human" (subject: "<project id> <agent or human id>": only inside that project).
 pub fn valid_block_kind(k: &str) -> bool {
-    matches!(k, "agent" | "human" | "credential")
+    matches!(k, "agent" | "human" | "credential" | "project" | "project_agent" | "project_human")
 }
 pub fn valid_subject(kind: &str, s: &str) -> bool {
     if s.is_empty() || s.len() > 512 || s.bytes().any(|b| b < 0x20 || b == 0x7f) {
         return false;
+    }
+    match kind {
+        "project" => return crate::projects::valid_project_id(s),
+        "project_agent" | "project_human" => {
+            return s.split_once(' ').is_some_and(|(p, rest)| crate::projects::valid_project_id(p) && !rest.is_empty() && !rest.contains(' '));
+        }
+        _ => {}
     }
     kind != "credential" || (s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()))
 }
@@ -371,6 +387,9 @@ pub struct Pending {
     pub status: String,
     pub agent: String,
     pub human: String,
+    /// v2: the agent's project; only its approvers can approve
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     pub method: String,
     pub path: String,
     pub route: String,
@@ -576,6 +595,7 @@ mod tests {
     fn pend(epoch: u64) -> Pending {
         Pending {
             id: String::new(), created: 10, expires: 100, status: String::new(), agent: "a".into(), human: "h".into(), method: "POST".into(), path: "/pay".into(), route: "/pay".into(), effect: "money".into(),
+            project: None,
             tool: None, arguments: None, body_preview: "{}".into(), body_len: 2, body_sha256: String::new(), session: String::new(), action_hash: String::new(), taint_epoch: epoch, decided_by: None, decided_at: None, note: None,
         }
     }

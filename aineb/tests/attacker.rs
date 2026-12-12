@@ -133,7 +133,7 @@ fn start(cfg: Config) -> Server {
     s
 }
 fn acfg(e: &Env, target: String, replicas: Vec<String>) -> AttackConfig {
-    AttackConfig { target, replicas, gw_id: "gw-stage".into(), allowed_path: "/echo/canary".into(), unrouted_path: "/no-such-route".into(), canary: e.canary.clone(), revoked: e.revoked.clone(), tls_ca_file: None, tls_server_name: "localhost".into(), timeout_ms: 3000 }
+    AttackConfig { cross_project: None, target, replicas, gw_id: "gw-stage".into(), allowed_path: "/echo/canary".into(), unrouted_path: "/no-such-route".into(), canary: e.canary.clone(), revoked: e.revoked.clone(), tls_ca_file: None, tls_server_name: "localhost".into(), timeout_ms: 3000 }
 }
 fn allowed(r: &aineb_token::attack::Round) -> Vec<&str> {
     r.outcomes.iter().filter(|o| o.verdict == Verdict::Allowed).map(|o| o.id).collect()

@@ -41,15 +41,30 @@ export interface ConsoleConfig {
   oidc?: OidcConfig;
   /** the console passwords: always usable, emergency only (shown behind a link, every use logged), or off */
   passwordMode: 'always' | 'emergency' | 'off';
+  /** v2: the projects service (aineb-projects) */
+  projects?: ProjectsConfig;
 }
 
-type Role = 'admin' | 'viewer';
+export interface ProjectsConfig {
+  svc: Service; // its token is the console's service token on aineb-projects
+  /** who a password sign-in acts as on the projects service (a trial without single sign-on) */
+  passwordActors: { admin?: string; viewer?: string };
+  /** verified e-mail domains whose people may sign in only to request a project */
+  requestDomains: string[];
+}
+
+/** admin and viewer: the whole console. project: someone with no console role who belongs to a project (or may
+ *  request one): only /api/me and the projects screens. */
+type Role = 'admin' | 'viewer' | 'project';
 interface Session {
   role: Role;
   created: number;
   last: number;
   user: string;
   via: 'password' | 'sso';
+  /** v2: the verified e-mail address and groups ("issuer:id") the projects service sees */
+  email?: string;
+  groups?: string[];
 }
 
 const COOKIE = 'aineb_console';
@@ -98,8 +113,19 @@ export function configFromEnv(env = process.env): ConsoleConfig {
   const passwordMode = (env.CONSOLE_PASSWORD_MODE || (oidc ? 'emergency' : 'always')) as ConsoleConfig['passwordMode'];
   if (!['always', 'emergency', 'off'].includes(passwordMode)) throw new Error('CONSOLE_PASSWORD_MODE: always | emergency | off');
   if (passwordMode === 'off' && !oidc) throw new Error('CONSOLE_PASSWORD_MODE=off needs CONSOLE_OIDC (otherwise nobody can sign in)');
+  let projects: ProjectsConfig | undefined;
+  if (env.CONSOLE_PROJECTS) {
+    const j = JSON.parse(env.CONSOLE_PROJECTS);
+    const email = (x: unknown) => (typeof x === 'string' && /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(x) ? x.toLowerCase() : undefined);
+    projects = {
+      svc: svc({ name: 'projects', url: j.url, token_file: j.token_file }, 0, 'projects'),
+      passwordActors: { admin: email(j.password_actors?.admin), viewer: email(j.password_actors?.viewer) },
+      requestDomains: Array.isArray(j.request_domains) ? j.request_domains.map((d: string) => String(d).toLowerCase()) : [],
+    };
+  }
   return {
     oidc,
+    projects,
     passwordMode,
     adminPassword,
     viewerPassword,
@@ -218,11 +244,11 @@ export function createConsole(cfg: ConsoleConfig) {
     }
   }
 
-  async function call(s: Service, method: string, p: string, b?: unknown): Promise<{ status: number; body: any }> {
+  async function call(s: Service, method: string, p: string, b?: unknown, extra: Record<string, string> = {}): Promise<{ status: number; body: any }> {
     try {
       const r = await fetch(s.url + p, {
         method,
-        headers: { authorization: `Bearer ${s.token}`, 'content-type': 'application/json' },
+        headers: { authorization: `Bearer ${s.token}`, 'content-type': 'application/json', ...extra },
         body: b === undefined ? undefined : JSON.stringify(b),
         signal: AbortSignal.timeout(8000),
       });
@@ -270,6 +296,23 @@ export function createConsole(cfg: ConsoleConfig) {
     res.end(readFileSync(f));
   }
 
+  /** v2: who the projects service sees: the verified e-mail of a single sign-on, or the configured actor for a
+   *  password sign-in (trials without single sign-on). Nobody else. */
+  function actorOf(se: Session): string | undefined {
+    if (se.via === 'sso') return se.email;
+    if (se.role === 'admin' || se.role === 'viewer') return cfg.projects?.passwordActors[se.role];
+    return undefined;
+  }
+  function projectGroups(groups: string[] | undefined): string[] {
+    const iss = cfg.oidc?.issuer || '';
+    return (groups || []).filter((g) => /^[A-Za-z0-9._@:-]{1,200}$/.test(g)).slice(0, 200).map((g) => (g.includes(':') && g.startsWith(iss) ? g : `${iss}:${g}`));
+  }
+  function projectHeaders(actor: string, groups: string[]): Record<string, string> {
+    const h: Record<string, string> = { 'x-aineb-actor': actor };
+    if (groups.length) h['x-aineb-groups'] = groups.join(',');
+    return h;
+  }
+
   async function handle(req: IncomingMessage, res: ServerResponse) {
     res.setHeader('content-security-policy', CSP);
     res.setHeader('x-content-type-options', 'nosniff');
@@ -300,11 +343,23 @@ export function createConsole(cfg: ConsoleConfig) {
       const cs = /(?:^|;\s*)aineb_sso=([A-Za-z0-9_-]+)/.exec(req.headers.cookie || '')?.[1];
       try {
         if (u.searchParams.get('error')) throw new SsoError('provider', `the provider said: ${u.searchParams.get('error')}`);
-        const who = await oidc.finish(u.searchParams.get('code') || '', u.searchParams.get('state') || '', cs);
+        let who: { role: Role; user: string; email?: string; groups?: string[] };
+        try {
+          who = await oidc.finish(u.searchParams.get('code') || '', u.searchParams.get('state') || '', cs);
+        } catch (e: any) {
+          // v2: no console role, but a project member (or someone from a domain that may request a project)
+          if (!(e instanceof SsoError) || e.code !== 'no_role' || !cfg.projects || !e.who?.email) throw e;
+          const groups = projectGroups(e.who.groups);
+          const r = await call(cfg.projects.svc, 'GET', '/v1/projects', undefined, projectHeaders(e.who.email, groups));
+          const member = r.status === 200 && Array.isArray(r.body?.projects) && r.body.projects.length > 0;
+          const domain = cfg.projects.requestDomains.includes(e.who.email.split('@')[1] || '');
+          if (!member && !domain) throw e;
+          who = { role: 'project', user: e.who.user, email: e.who.email, groups: e.who.groups };
+        }
         const sid = randomBytes(32).toString('hex');
-        sessions.set(sid, { role: who.role, created: Date.now(), last: Date.now(), user: who.user, via: 'sso' });
+        sessions.set(sid, { role: who.role, created: Date.now(), last: Date.now(), user: who.user, via: 'sso', email: who.email, groups: projectGroups(who.groups) });
         log('sign_in', { via: 'sso', user: who.user, role: who.role, ip: req.socket.remoteAddress });
-        res.writeHead(302, { location: '/#/live', 'cache-control': 'no-store', 'set-cookie': [cookie(sid, Math.floor(cfg.sessionMaxMs / 1000)), clear] });
+        res.writeHead(302, { location: who.role === 'project' ? '/#/projects' : '/#/live', 'cache-control': 'no-store', 'set-cookie': [cookie(sid, Math.floor(cfg.sessionMaxMs / 1000)), clear] });
         return res.end();
       } catch (e: any) {
         const code = e instanceof SsoError ? e.code : 'error';
@@ -352,9 +407,12 @@ export function createConsole(cfg: ConsoleConfig) {
     }
     if (!s) return send(res, 401, { error: 'signed_out' });
     const role = s[1].role;
+    // v2: the projects service decides what anyone may do in a project; the console only names who is asking
+    const projPath = p === '/api/baseline' || p === '/api/projects' || p.startsWith('/api/projects/');
+    if (role === 'project' && !projPath && p !== '/api/me') return send(res, 403, { error: 'forbidden', detail: 'you can use the projects you belong to' });
     if (m !== 'GET') {
       if (!sameOrigin(req)) return send(res, 403, { error: 'forbidden', detail: 'cross-site request' });
-      if (role !== 'admin') return send(res, 403, { error: 'forbidden', detail: 'you are signed in read-only' });
+      if (role !== 'admin' && !projPath) return send(res, 403, { error: 'forbidden', detail: 'you are signed in read-only' });
     }
     let b: any = null;
     if (m !== 'GET') {
@@ -376,7 +434,18 @@ export function createConsole(cfg: ConsoleConfig) {
     // ---- console-level calls
     if (p === '/api/me' && m === 'GET') {
       const se = s[1];
-      return send(res, 200, { role, user: se.user, via: se.via, emergency: se.via === 'password' && cfg.passwordMode === 'emergency', sso: !!oidc, gateways: cfg.gateways.map((g) => g.name), idsvc: !!cfg.idsvc, ra: cfg.ra.length > 0, attack: !!cfg.attack, hosts: (cfg.hosts || []).map((h) => h.name), grafana: cfg.grafanaUrl || null });
+      const console_ = role !== 'project';
+      return send(res, 200, { role, user: se.user, via: se.via, emergency: se.via === 'password' && cfg.passwordMode === 'emergency', sso: !!oidc, gateways: console_ ? cfg.gateways.map((g) => g.name) : [], idsvc: console_ && !!cfg.idsvc, ra: console_ && cfg.ra.length > 0, attack: console_ && !!cfg.attack, hosts: console_ ? (cfg.hosts || []).map((h) => h.name) : [], grafana: console_ ? cfg.grafanaUrl || null : null, projects: !!cfg.projects, email: actorOf(se) || null });
+    }
+    // ---- v2: projects, through aineb-projects, as the signed-in person
+    if (projPath) {
+      if (!cfg.projects) return send(res, 501, { error: 'projects_not_configured' });
+      const actor = actorOf(s[1]);
+      if (!actor) return send(res, 403, { error: 'projects_need_identity', detail: 'sign in with your organisation account to use projects' });
+      const sub = '/v1' + p.slice('/api'.length);
+      if (!['GET', 'POST', 'DELETE'].includes(m) || !/^\/v1\/(baseline|projects(\/[A-Za-z0-9._@:~-]+){0,6})$/.test(sub)) return send(res, 404, { error: 'not_available_in_console' });
+      const r = await call(cfg.projects.svc, m, sub + u.search, m === 'POST' ? b || {} : undefined, projectHeaders(actor, s[1].groups || []));
+      return send(res, r.status, r.body);
     }
     if (p.startsWith('/api/wizard/')) {
       const r = await wizard.handle(p, m, b, s[0]);

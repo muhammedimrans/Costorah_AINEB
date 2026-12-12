@@ -1,0 +1,98 @@
+{
+  "suite": "v2 M3: one log per project (separate files, verified, across restarts)",
+  "total": 13,
+  "passed": 13,
+  "checks": [
+    {
+      "group": "files",
+      "id": "F1",
+      "label": "finance and support each have their own log file",
+      "pass": true,
+      "observed": "(11, 5)"
+    },
+    {
+      "group": "files",
+      "id": "F2",
+      "label": "finance's file holds only finance: its release, 9 requests (allowed, held, refused) and its block",
+      "pass": true,
+      "observed": "(9, 11)"
+    },
+    {
+      "group": "files",
+      "id": "F3",
+      "label": "support's file holds only support's 4 requests and its release",
+      "pass": true,
+      "observed": "4"
+    },
+    {
+      "group": "files",
+      "id": "F4",
+      "label": "query strings never reach a project log (only as a MAC)",
+      "pass": true,
+      "observed": "false"
+    },
+    {
+      "group": "verify",
+      "id": "V1",
+      "label": "finance's export verifies with the gateway's audit key, ending on a signed checkpoint",
+      "pass": true,
+      "observed": "(11, 3)"
+    },
+    {
+      "group": "verify",
+      "id": "V2",
+      "label": "an edited record fails verification",
+      "pass": true,
+      "observed": "Some(BrokenChain(4))"
+    },
+    {
+      "group": "verify",
+      "id": "V3",
+      "label": "a removed last record fails verification against the checkpoint",
+      "pass": true,
+      "observed": "Some(Truncated { checkpoint: 11, have: 10 })"
+    },
+    {
+      "group": "verify",
+      "id": "V4",
+      "label": "support's export verifies on its own and is a different chain",
+      "pass": true,
+      "observed": "(5, 2)"
+    },
+    {
+      "group": "verify",
+      "id": "V5",
+      "label": "the gateway's own log records each project checkpoint (the company chain vouches for the project files)",
+      "pass": true,
+      "observed": "5"
+    },
+    {
+      "group": "restart",
+      "id": "R1",
+      "label": "after a restart finance's chain continues in the same file and the whole file verifies",
+      "pass": true,
+      "observed": "(11, 12)"
+    },
+    {
+      "group": "service",
+      "id": "S1",
+      "label": "finance's owner gets finance's log from each gateway, verified",
+      "pass": true,
+      "observed": "Object {\"records\": Number(12), \"checkpoints\": Number(4), \"pubkey\": String(\"17cb79fb2b4120f2b1ec65e4198d6e08b28e813feb01e4a400839b85e18080ce\"), \"verified\": Bool(true), \"error\": Null}"
+    },
+    {
+      "group": "service",
+      "id": "S2",
+      "label": "a member cannot export the log (403); support's owner cannot see finance's at all (404)",
+      "pass": true,
+      "observed": "(403, 404)"
+    },
+    {
+      "group": "tamper",
+      "id": "T1",
+      "label": "an edited project log stops the gateway from starting",
+      "pass": true,
+      "observed": "\"/tmp/aineb-p15-2156-v2logs-audit/projects/finance/audit.jsonl line 4: the project's hash chain is broken (refusing to start)\""
+    }
+  ]
+}

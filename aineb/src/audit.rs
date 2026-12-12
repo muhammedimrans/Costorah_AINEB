@@ -55,6 +55,11 @@ impl Log {
     pub fn new(sk: SigningKey, mac_key: [u8; 32]) -> Self {
         Log { recs: Vec::new(), base: 0, retain_all: true, head: [0u8; 32], sk, mac_key }
     }
+    /// Continue a chain whose first `len` records are already on disk and end in `head` (v2: per-project logs
+    /// survive restarts as one chain). Nothing is retained in memory.
+    pub fn resume(sk: SigningKey, mac_key: [u8; 32], len: usize, head: [u8; 32]) -> Self {
+        Log { recs: Vec::new(), base: len, retain_all: false, head, sk, mac_key }
+    }
     /// false: `forget_through` drops persisted records, so memory stays bounded however long the process runs (the
     /// phase-22 soak test found the gateway growing by ~240 bytes per request because every record stayed in memory)
     pub fn set_retain_all(&mut self, on: bool) {

@@ -59,8 +59,17 @@ pub struct Grant {
     /// ... or everyone in a group (an id from the issuer's groups claim)
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub group: String,
+    /// v2 (M4) ... or one person by their verified e-mail address (issuer "*": any issuer that proves it)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub email: String,
+    /// v2 (M4): the project this grant belongs to. Its agent must be inside the project's agent prefix, it names an
+    /// e-mail or a group in the project, and it never matches another project's agents.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub project: String,
     /// exact SPIFFE ID, or `spiffe://<trust domain>/<path>/*` for every agent under that path
     pub agent: String,
+    /// required, except in a project grant (the identity service's projects.tenant then)
+    #[serde(default)]
     pub tenant: String,
     #[serde(default)]
     pub policy_class: u32,
@@ -83,7 +92,7 @@ impl Grant {
         (self.tenant.clone(), self.policy_class, self.net_class, self.risk)
     }
     fn rank(&self) -> u8 {
-        (if self.subject.is_empty() { 0 } else { 2 }) + (if self.agent.ends_with("/*") { 0 } else { 1 })
+        (if self.subject.is_empty() && self.email.is_empty() { 0 } else { 2 }) + (if self.agent.ends_with("/*") { 0 } else { 1 })
     }
 }
 
@@ -92,6 +101,15 @@ pub fn agent_matches(pattern: &str, agent: &str) -> bool {
         Some(prefix) if prefix.ends_with('/') => agent.len() > prefix.len() && agent.starts_with(prefix),
         _ => pattern == agent,
     }
+}
+
+/// v2 (M4): what else an exchange knows about the person and the agent.
+#[derive(Default, Clone, Debug)]
+pub struct Scope {
+    /// the person's verified e-mail address (lowercase), when their token proves one
+    pub email: Option<String>,
+    /// the project the agent belongs to, when the service knows the projects
+    pub project: Option<String>,
 }
 
 pub enum Pick {
@@ -150,16 +168,28 @@ impl GrantStore {
     }
 
     pub fn validate(&self, g: &Grant) -> Result<(), String> {
-        if !self.issuers.read().unwrap().contains(&g.issuer) {
+        let any_issuer = g.issuer == "*";
+        if !any_issuer && !self.issuers.read().unwrap().contains(&g.issuer) {
             return Err(format!("unknown issuer {}", g.issuer));
         }
-        match (g.subject.is_empty(), g.group.is_empty()) {
-            (false, false) => return Err("name a subject or a group, not both".into()),
-            (true, true) => return Err("name a subject (one person) or a group".into()),
-            (true, false) if !self.group_issuers.read().unwrap().contains(&g.issuer) => return Err(format!("issuer {} has no groups claim configured (management.groups_claims)", g.issuer)),
-            _ => {}
+        match (g.subject.is_empty(), g.group.is_empty(), g.email.is_empty()) {
+            (true, true, true) => return Err("name a subject (one person), a group or an e-mail address".into()),
+            (false, true, true) | (true, false, true) | (true, true, false) => {}
+            _ => return Err("name one of subject, group or e-mail".into()),
         }
-        for (k, v) in [("subject", &g.subject), ("group", &g.group)] {
+        if any_issuer && g.email.is_empty() {
+            return Err("issuer \"*\" is only for grants by e-mail address".into());
+        }
+        if !g.group.is_empty() && !self.group_issuers.read().unwrap().contains(&g.issuer) {
+            return Err(format!("issuer {} has no groups claim configured (management.groups_claims)", g.issuer));
+        }
+        if !g.email.is_empty() && (g.email != g.email.to_ascii_lowercase() || g.email.split('@').count() != 2 || g.email.starts_with('@') || !g.email.split('@').nth(1).unwrap_or("").contains('.')) {
+            return Err("email: a lowercase e-mail address".into());
+        }
+        if !g.project.is_empty() && !crate::projects::valid_project_id(&g.project) {
+            return Err("project: not a valid project id".into());
+        }
+        for (k, v) in [("subject", &g.subject), ("group", &g.group), ("email", &g.email)] {
             if v.len() > 256 || v.chars().any(|c| c.is_control()) {
                 return Err(format!("{k}: at most 256 printable characters"));
             }
@@ -212,8 +242,8 @@ impl GrantStore {
                 continue;
             }
             for a in &p.agents {
-                let before = self.select_with(None, iss, sub, &p.groups, a);
-                let after = self.select_with(Some(&c), iss, sub, &p.groups, a);
+                let before = self.select_with(None, iss, sub, &p.groups, a, &Scope::default());
+                let after = self.select_with(Some(&c), iss, sub, &p.groups, a, &Scope::default());
                 let (b, af) = (word(&before), word(&after));
                 if b != af {
                     out.push(json!({"person": p.human, "agent": a, "before": b, "after": af, "groups_overage": p.groups_overage}));
@@ -234,16 +264,24 @@ impl GrantStore {
     }
 
     pub fn select(&self, issuer: &str, subject: &str, groups: &[String], agent: &str) -> Pick {
-        self.select_with(None, issuer, subject, groups, agent)
+        self.select_with(None, issuer, subject, groups, agent, &Scope::default())
     }
-    fn select_with(&self, extra: Option<&Grant>, issuer: &str, subject: &str, groups: &[String], agent: &str) -> Pick {
+    /// v2 (M4): with the person's verified e-mail and the agent's project. A grant of another project never matches.
+    pub fn select_in(&self, issuer: &str, subject: &str, groups: &[String], agent: &str, scope: &Scope) -> Pick {
+        self.select_with(None, issuer, subject, groups, agent, scope)
+    }
+    fn select_with(&self, extra: Option<&Grant>, issuer: &str, subject: &str, groups: &[String], agent: &str, scope: &Scope) -> Pick {
         let managed = self.managed.read().unwrap();
         let cands: Vec<&Grant> = self
             .config
             .iter()
             .chain(managed.iter())
             .chain(extra)
-            .filter(|g| g.issuer == issuer && ((!g.subject.is_empty() && g.subject == subject) || (!g.group.is_empty() && groups.iter().any(|x| *x == g.group))) && agent_matches(&g.agent, agent))
+            .filter(|g| {
+                let who = (g.issuer == issuer && ((!g.subject.is_empty() && g.subject == subject) || (!g.group.is_empty() && groups.iter().any(|x| *x == g.group))))
+                    || (!g.email.is_empty() && (g.issuer == "*" || g.issuer == issuer) && scope.email.as_deref() == Some(g.email.as_str()));
+                who && agent_matches(&g.agent, agent) && (g.project.is_empty() || scope.project.as_deref() == Some(g.project.as_str()))
+            })
             .collect();
         let Some(best) = cands.iter().map(|g| g.rank()).max() else { return Pick::None };
         let top: Vec<Grant> = cands.into_iter().filter(|g| g.rank() == best).cloned().collect();
@@ -267,7 +305,7 @@ impl GrantStore {
     pub fn add(&self, mut g: Grant, by: &str, now: u64) -> Result<Grant, String> {
         self.validate(&g)?;
         let _w = self.write.lock().unwrap();
-        let same = |x: &Grant| x.issuer == g.issuer && x.subject == g.subject && x.group == g.group && x.agent == g.agent;
+        let same = |x: &Grant| x.issuer == g.issuer && x.subject == g.subject && x.group == g.group && x.email == g.email && x.agent == g.agent && x.project == g.project;
         if self.list().iter().any(same) {
             return Err("duplicate: a grant for this issuer, person or group, and agent exists".into());
         }
@@ -429,6 +467,29 @@ mod tests {
         assert_eq!(pc(s.select("entra", "bob", &["finance".into()], "spiffe://acme/agent")), 0, "prefix matches at a path boundary only");
         assert!(!agent_matches("spiffe://acme/agent/*", "spiffe://acme/agentx/y"));
         assert!(agent_matches("spiffe://acme/agent/*", "spiffe://acme/agent/a/b"));
+    }
+
+    // v2 (M4): grants by verified e-mail, and grants of a project match only that project's agents
+    #[test]
+    fn email_and_project_grants() {
+        let s = store();
+        let g = |email: &str, agent: &str, project: &str, pc: u32| Grant { issuer: "*".into(), email: email.into(), agent: agent.into(), tenant: "acme".into(), project: project.into(), policy_class: pc, ..Default::default() };
+        s.add(g("priya@acme.com", "spiffe://acme/agent/finance/*", "finance", 7), "t", 1).unwrap();
+        let pc = |p: Pick| match p {
+            Pick::One(g) => g.policy_class as i32,
+            Pick::Ambiguous(_) => -1,
+            Pick::None => 0,
+        };
+        let sc = |e: Option<&str>, p: Option<&str>| Scope { email: e.map(String::from), project: p.map(String::from) };
+        let a = "spiffe://acme/agent/finance/bot";
+        assert_eq!(pc(s.select_in("entra", "x", &[], a, &sc(Some("priya@acme.com"), Some("finance")))), 7);
+        assert_eq!(pc(s.select_in("okta", "y", &[], a, &sc(Some("priya@acme.com"), Some("finance")))), 7, "issuer * : any issuer that proves the address");
+        assert_eq!(pc(s.select_in("entra", "x", &[], a, &sc(None, Some("finance")))), 0, "no verified address, no match");
+        assert_eq!(pc(s.select_in("entra", "x", &[], a, &sc(Some("priya@acme.com"), Some("support")))), 0, "another project's agent");
+        assert_eq!(pc(s.select_in("entra", "x", &[], a, &sc(Some("priya@acme.com"), None))), 0, "a project grant needs the project");
+        assert!(s.validate(&g("Priya@acme.com", "spiffe://acme/agent/x", "", 1)).is_err(), "lowercase");
+        assert!(s.validate(&Grant { issuer: "*".into(), group: "g".into(), agent: "spiffe://acme/a".into(), tenant: "acme".into(), ..Default::default() }).is_err(), "* only with e-mail");
+        assert!(s.validate(&Grant { subject: "s".into(), ..g("a@b.co", "spiffe://acme/a", "", 1) }).is_err(), "one principal");
     }
 
     #[test]

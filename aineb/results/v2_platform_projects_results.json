@@ -1,0 +1,63 @@
+{
+  "suite": "v2 M4: platform (SaaS) agents in a project",
+  "total": 8,
+  "passed": 8,
+  "checks": [
+    {
+      "group": "platform",
+      "id": "P1",
+      "label": "a platform agent configured in finance reaches finance's route that admits its tier, at finance's upstream",
+      "pass": true,
+      "observed": "(200, 200, true)"
+    },
+    {
+      "group": "platform",
+      "id": "P2",
+      "label": "a finance route that lists no platform tier refuses it",
+      "pass": true,
+      "observed": "(403, \"{\\\"error\\\":\\\"tier_not_allowed\\\",\\\"tier\\\":\\\"bearer\\\"}\")"
+    },
+    {
+      "group": "platform",
+      "id": "P3",
+      "label": "it never falls through to a gateway-wide route, even one that admits its tier",
+      "pass": true,
+      "observed": "(404, \"{\\\"error\\\":\\\"no_route\\\"}\", 0)"
+    },
+    {
+      "group": "platform",
+      "id": "P4",
+      "label": "a platform agent in no project is refused (refuse_unassigned)",
+      "pass": true,
+      "observed": "(403, \"{\\\"error\\\":\\\"no_project\\\"}\")"
+    },
+    {
+      "group": "platform",
+      "id": "P5",
+      "label": "its decisions are recorded under the project",
+      "pass": true,
+      "observed": "Some(3)"
+    },
+    {
+      "group": "platform",
+      "id": "P6",
+      "label": "archiving the project stops its platform agents too",
+      "pass": true,
+      "observed": "(403, \"{\\\"error\\\":\\\"project_archived\\\"}\")"
+    },
+    {
+      "group": "rules",
+      "id": "R1",
+      "label": "admitting dpop loosens, admitting bearer is high risk, removing tiers tightens; unknown tiers are refused",
+      "pass": true,
+      "observed": "(Loosens, High, Tightens)"
+    },
+    {
+      "group": "rules",
+      "id": "R2",
+      "label": "a platform agent's project must be a valid project id",
+      "pass": true,
+      "observed": "\"Ok(Some(\\\"platform c: agent platform:c:a: project is not a valid project id\\\"))\""
+    }
+  ]
+}

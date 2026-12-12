@@ -1,0 +1,56 @@
+{
+  "suite": "v2 M6: upgrading a v1 deployment, and the cross-project attack round",
+  "total": 7,
+  "passed": 7,
+  "checks": [
+    {
+      "group": "upgrade",
+      "id": "U1",
+      "label": "projects turned on with no projects yet: every answer is exactly as in v1",
+      "pass": true,
+      "observed": "([(\"GET /files\", (200, \"\")), (\"GET /page (outside content)\", (200, \"\")), (\"POST /pay after outside content\", (403, \"approval_required\")), (\"POST /pay with alice-device's approval\", (200, \"\")), (\"GET /nope\", (404, \"no_route\")), (\"no credentials\", (401, \"unauthorized\")), (\"blocked agent\", (401, \"unauthorized\")), (\"unblocked agent\", (200, \"\")), (\"a finance agent before any project exists\", (200, \"\"))], true)"
+    },
+    {
+      "group": "upgrade",
+      "id": "U2",
+      "label": "both audit logs verify, with the same number of records; the upgraded gateway reports no projects",
+      "pass": true,
+      "observed": "((12, Ok(())), (12, Ok(())), \"{\\\"projects\\\":[]}\")"
+    },
+    {
+      "group": "second-project",
+      "id": "S1",
+      "label": "existing agents keep working exactly as before, and do not see the new project's routes",
+      "pass": true,
+      "observed": "(((200, \"\"), (404, \"no_route\"), (404, \"no_route\")), 200)"
+    },
+    {
+      "group": "second-project",
+      "id": "S2",
+      "label": "the finance agent gets finance's routes and never falls through to the gateway-wide ones",
+      "pass": true,
+      "observed": "(((200, \"\"), (404, \"no_route\")), 0)"
+    },
+    {
+      "group": "cross-project-round",
+      "id": "X1",
+      "label": "a full round: the control works, the cross-project attacks (routes both ways, a path no project has, an approval from the other project's approver) are all refused, no alerts",
+      "pass": true,
+      "observed": "([(\"XP1\", 404, Denied), (\"XP2\", 404, Denied), (\"XP3\", 404, Denied), (\"XP4\", 403, Denied)], [])"
+    },
+    {
+      "group": "cross-project-round",
+      "id": "X2",
+      "label": "each refusal is the right one: no route (404) both ways, and the other project's approval refused (403)",
+      "pass": true,
+      "observed": "(404, 404, 404, 403)"
+    },
+    {
+      "group": "cross-project-round",
+      "id": "X3",
+      "label": "if the other canary's own request fails, the round says the cross-project part could not be judged (error), not that it was refused",
+      "pass": true,
+      "observed": "[(\"XP0\", Error)]"
+    }
+  ]
+}

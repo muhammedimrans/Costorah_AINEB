@@ -78,8 +78,13 @@ export interface SsoUser {
   role: 'admin' | 'viewer';
   user: string;
   subject: string;
+  /** v2 projects: the verified e-mail address (only when the provider says it verified it) and the groups */
+  email?: string;
+  groups?: string[];
 }
 export class SsoError extends Error {
+  /** for no_role: who signed in, so the console can still let a project member in with the project role */
+  public who?: { user: string; subject: string; email?: string; groups: string[] };
   constructor(public code: string, message: string) {
     super(message);
   }
@@ -210,12 +215,15 @@ export class Oidc {
     const verified = c.email_verified === true || c.email_verified === 'true';
     const email = verified && typeof c.email === 'string' ? [c.email.toLowerCase()] : [];
     const hd = verified && typeof c.hd === 'string' ? [c.hd.toLowerCase()] : [];
+    const extra = { email: email[0], groups };
     if (has(this.cfg.admin_roles, roles) || has(this.cfg.admin_groups, groups) || has(this.cfg.admin_users ?? [], email) || has(this.cfg.admin_domains ?? [], hd))
-      return { role: 'admin', user, subject };
+      return { role: 'admin', user, subject, ...extra };
     if (has(this.cfg.viewer_roles, roles) || has(this.cfg.viewer_groups, groups) || has(this.cfg.viewer_users ?? [], email) || has(this.cfg.viewer_domains ?? [], hd))
-      return { role: 'viewer', user, subject };
+      return { role: 'viewer', user, subject, ...extra };
     if (overage && (this.cfg.admin_groups.length || this.cfg.viewer_groups.length))
       throw new SsoError('groups_overage', 'your account is in too many groups for them to be in the token; ask for the AINEB app role instead');
-    throw new SsoError('no_role', `you are not assigned to this console (app role ${this.cfg.admin_roles[0]} or ${this.cfg.viewer_roles[0]})`);
+    const e = new SsoError('no_role', `you are not assigned to this console (app role ${this.cfg.admin_roles[0]} or ${this.cfg.viewer_roles[0]})`);
+    e.who = { user, subject, email: email[0], groups };
+    throw e;
   }
 }

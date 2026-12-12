@@ -1,0 +1,245 @@
+{
+  "suite": "v2 M2: projects on the gateway (isolation, approvers, blocks, upstreams)",
+  "total": 34,
+  "passed": 34,
+  "checks": [
+    {
+      "group": "release",
+      "id": "B1",
+      "label": "both projects are installed from signed bundles",
+      "pass": true,
+      "observed": "(200, 200)"
+    },
+    {
+      "group": "release",
+      "id": "B2",
+      "label": "the same release again changes nothing",
+      "pass": true,
+      "observed": "\"{\\\"project\\\":\\\"finance\\\",\\\"seq\\\":1,\\\"changed\\\":false}\""
+    },
+    {
+      "group": "test11",
+      "id": "T11a",
+      "label": "a bundle signed with any other key is refused",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"bad_bundle\\\",\\\"detail\\\":\\\"the signature does not verify with the project release key\\\"}\""
+    },
+    {
+      "group": "test11",
+      "id": "T11b",
+      "label": "a correctly signed bundle with a field outside the project (baseline) is refused",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"bad_bundle\\\",\\\"detail\\\":\\\"bundle: unknown field `baseline`, expected one of `v`, `project`, `seq`, `agent_prefix`, `active`, `routes`, `approvers`, `rate_per_project`, `issued_at` at line 1 column 1138\\\"}\""
+    },
+    {
+      "group": "test11",
+      "id": "T11c",
+      "label": "a new project whose agent prefix sits inside another project's is refused",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"prefix_overlaps\\\",\\\"detail\\\":\\\"the agent prefix overlaps project support's\\\"}\""
+    },
+    {
+      "group": "test11",
+      "id": "T11d",
+      "label": "a project's agent prefix never changes",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"prefix_change\\\",\\\"detail\\\":\\\"a project's agent prefix never changes\\\"}\""
+    },
+    {
+      "group": "test11",
+      "id": "T11e",
+      "label": "an older release never replaces a newer one",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"stale_release\\\",\\\"detail\\\":\\\"project finance is at release 1; got 0\\\"}\""
+    },
+    {
+      "group": "test6",
+      "id": "T6a",
+      "label": "a support agent asking for finance's /files gets 404 and finance's upstream gets nothing",
+      "pass": true,
+      "observed": "404"
+    },
+    {
+      "group": "test6",
+      "id": "T6b",
+      "label": "a finance agent asking for support's /tickets gets 404",
+      "pass": true,
+      "observed": "404"
+    },
+    {
+      "group": "test6",
+      "id": "T6c",
+      "label": "a project agent never falls through to the gateway's own routes",
+      "pass": true,
+      "observed": "404"
+    },
+    {
+      "group": "test6",
+      "id": "T6d",
+      "label": "a finance agent reaches its own /files on finance's upstream",
+      "pass": true,
+      "observed": "200"
+    },
+    {
+      "group": "test6",
+      "id": "T6e",
+      "label": "a route whose rule is deny refuses",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"route_denied\\\"}\""
+    },
+    {
+      "group": "test7",
+      "id": "T7a",
+      "label": "support's /pay goes to support's upstream",
+      "pass": true,
+      "observed": "200"
+    },
+    {
+      "group": "test9",
+      "id": "T9a",
+      "label": "finance's /pay (rule: needs approval) is held",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"approval_required\\\",\\\"reason\\\":\\\"approval required\\\",\\\"action_hash\\\":\\\"89fe56c6a24e074160895d678f7d22ece55df0e99d74f24b20fd325080a14cae\\\",\\\"session\\\":\\\"d62f016a1efd1e4fdf793eb42cd84471e1ba9f0cf04d1287b5cc71f616287cb8\\\",\\\"taint_epoch\\\":0,\\\"approval_id\\\":\\\"a0699f46facfe80aa16f6685\\\"}\""
+    },
+    {
+      "group": "test9",
+      "id": "T9b",
+      "label": "support's approver cannot approve finance's payment",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"approval_wrong_project\\\"}\""
+    },
+    {
+      "group": "test9",
+      "id": "T9c",
+      "label": "nor by naming themselves as a finance approver",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"approval_required\\\",\\\"reason\\\":\\\"approval rejected: UnknownApprover\\\",\\\"action_hash\\\":\\\"89fe56c6a24e074160895d678f7d22ece55df0e99d74f24b20fd325080a14cae\\\",\\\"session\\\":\\\"d62f016a1efd1e4fdf793eb42cd84471e1ba9f0cf04d1287b5cc71f616287cb8\\\",\\\"taint_epoch\\\":0,\\\"approval_id\\\":\\\"a0699f46facfe80aa16f6685\\\"}\""
+    },
+    {
+      "group": "test9",
+      "id": "T9d",
+      "label": "the inbox refuses support's approver for finance's held request",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"approval_wrong_project\\\",\\\"detail\\\":\\\"this approver does not belong to the held request's project\\\"}\""
+    },
+    {
+      "group": "test9",
+      "id": "T9e",
+      "label": "finance's inbox lists only finance's approvers",
+      "pass": true,
+      "observed": "Array [String(\"finance/priya-phone\")]"
+    },
+    {
+      "group": "test9",
+      "id": "T9f",
+      "label": "finance's approver approves; the payment reaches finance's upstream",
+      "pass": true,
+      "observed": "200"
+    },
+    {
+      "group": "test9",
+      "id": "T9g",
+      "label": "an agent in no project uses the gateway's own routes and upstream",
+      "pass": true,
+      "observed": "200"
+    },
+    {
+      "group": "test12",
+      "id": "T12",
+      "label": "a money route whose rule is allow still needs a person after the agent read outside content",
+      "pass": true,
+      "observed": "(200, 403)"
+    },
+    {
+      "group": "test13",
+      "id": "T13a",
+      "label": "169.254.169.254 (cloud metadata) is refused on connect",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"upstream_refused\\\"}\""
+    },
+    {
+      "group": "test13",
+      "id": "T13b",
+      "label": "127.0.0.2 written as 2130706434 is refused (the baseline allows 127.0.0.1 only)",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"upstream_refused\\\"}\""
+    },
+    {
+      "group": "test13",
+      "id": "T13c",
+      "label": "an internal name (localhost) is refused before DNS",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"upstream_refused\\\"}\""
+    },
+    {
+      "group": "test13",
+      "id": "T13d",
+      "label": "none of them reached anything",
+      "pass": true,
+      "observed": "0"
+    },
+    {
+      "group": "test10",
+      "id": "T10a",
+      "label": "blocking priya in finance stops her finance agents",
+      "pass": true,
+      "observed": "(201, \"{\\\"error\\\":\\\"unauthorized\\\",\\\"code\\\":\\\"BlockedHumanInProject\\\"}\")"
+    },
+    {
+      "group": "test10",
+      "id": "T10b",
+      "label": "her support agent keeps working",
+      "pass": true,
+      "observed": "200"
+    },
+    {
+      "group": "test10",
+      "id": "T10c",
+      "label": "a project block names a valid project",
+      "pass": true,
+      "observed": "400"
+    },
+    {
+      "group": "views",
+      "id": "V1",
+      "label": "events filter by project, and carry it",
+      "pass": true,
+      "observed": "6"
+    },
+    {
+      "group": "views",
+      "id": "V2",
+      "label": "support's inbox has none of finance's held requests",
+      "pass": true,
+      "observed": "Array []"
+    },
+    {
+      "group": "test15",
+      "id": "T15",
+      "label": "an archived project's agents are refused at once; the other project is untouched",
+      "pass": true,
+      "observed": "(200, 403, 200)"
+    },
+    {
+      "group": "test8",
+      "id": "T8",
+      "label": "with refuse_unassigned, an agent ID under no project prefix is refused",
+      "pass": true,
+      "observed": "\"{\\\"error\\\":\\\"no_project\\\"}\""
+    },
+    {
+      "group": "state",
+      "id": "S1",
+      "label": "a restarted gateway loads both projects from their signed bundles",
+      "pass": true,
+      "observed": "[(\"finance\", 2), (\"support\", 1)]"
+    },
+    {
+      "group": "state",
+      "id": "S2",
+      "label": "an edited bundle on disk stops the gateway from starting",
+      "pass": true,
+      "observed": "\"/tmp/aineb-p15-3151-v2gw-projects/support.json: the signature does not verify with the project release key (refusing to start)\""
+    }
+  ]
+}

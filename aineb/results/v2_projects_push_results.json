@@ -1,0 +1,140 @@
+{
+  "suite": "v2 M2b: projects service pushes signed bundles; project views (bodies hidden from members)",
+  "total": 19,
+  "passed": 19,
+  "checks": [
+    {
+      "group": "push",
+      "id": "P1",
+      "label": "approving a project puts it on the gateway: empty, closed, active (release 1)",
+      "pass": true,
+      "observed": "Number(1)"
+    },
+    {
+      "group": "push",
+      "id": "P2",
+      "label": "push status per gateway: gw-a has it, gw-down does not (and says why)",
+      "pass": true,
+      "observed": "Object {\"gateways\": Object {\"gw-a\": Object {\"seq\": Number(1), \"ok\": Bool(true), \"error\": Null, \"at\": Number(1797015893)}, \"gw-down\": Object {\"seq\": Number(1), \"ok\": Bool(false), \"error\": String(\"connect: Connection refused (os error 111)\"), \"at\": Number(1797015893)}}, \"bundle_seq\": Number(1)}"
+    },
+    {
+      "group": "push",
+      "id": "P3",
+      "label": "an enforced change reaches the gateway as the next signed bundle",
+      "pass": true,
+      "observed": "Number(2)"
+    },
+    {
+      "group": "push",
+      "id": "P4",
+      "label": "a finance agent uses the new route through the gateway",
+      "pass": true,
+      "observed": "200"
+    },
+    {
+      "group": "approvers",
+      "id": "K1",
+      "label": "a proof made for another person is refused; a member cannot enroll; the approver enrolls with proof",
+      "pass": true,
+      "observed": "(403, 403, 201)"
+    },
+    {
+      "group": "approvers",
+      "id": "K2",
+      "label": "the key reaches the gateway as finance/fap-phone",
+      "pass": true,
+      "observed": "Array [String(\"finance/fap-phone\")]"
+    },
+    {
+      "group": "test17",
+      "id": "T17a",
+      "label": "a member sees the held payment but not its body",
+      "pass": true,
+      "observed": "Object {\"id\": String(\"f46b4191d65862e0ec33d705\"), \"created\": Number(1797015893), \"expires\": Number(1797016793), \"status\": String(\"pending\"), \"agent\": String(\"spiffe://acme/agent/finance/invoice-bot\"), \"human\": String(\"acme:priya\"), \"project\": String(\"finance\"), \"method\": String(\"POST\"), \"path\": String(\"/pay/inv-1\"), \"route\": String(\"/pay\"), \"effect\": String(\"money\"), \"body_preview\": String(\"hidden\"), \"body_len\": Number(34), \"body_sha256\": String(\"d5e5b9b675ce397d95f24bf556d1166917c340feadee3996f..."
+    },
+    {
+      "group": "test17",
+      "id": "T17b",
+      "label": "the approver sees the body they are approving",
+      "pass": true,
+      "observed": "String(\"{\\\"amount\\\":980,\\\"account\\\":\\\"4471-XX\\\"}\")"
+    },
+    {
+      "group": "test17",
+      "id": "T17c",
+      "label": "showing bodies to members needs a company admin; once enforced, members see them",
+      "pass": true,
+      "observed": "(403, Bool(false))"
+    },
+    {
+      "group": "held",
+      "id": "H1",
+      "label": "a member cannot approve; the approver approves through the service; the payment goes",
+      "pass": true,
+      "observed": "(403, 200, 200)"
+    },
+    {
+      "group": "held",
+      "id": "H2",
+      "label": "a member cannot deny; the owner denies; the agent's retry is refused",
+      "pass": true,
+      "observed": "(403, 200, \"{\\\"error\\\":\\\"approval_denied\\\",\\\"approval_id\\\":\\\"c2773e35157a977fa68f24b7\\\"}\")"
+    },
+    {
+      "group": "held",
+      "id": "H3",
+      "label": "support's owner cannot reach finance's held request through support",
+      "pass": true,
+      "observed": "404"
+    },
+    {
+      "group": "views",
+      "id": "V1",
+      "label": "a member reads finance's events, from every gateway that answers, and only finance's",
+      "pass": true,
+      "observed": "(5, Object {\"gw-down\": String(\"connect: Connection refused (os error 111)\")})"
+    },
+    {
+      "group": "views",
+      "id": "V2",
+      "label": "support's owner gets 404 for finance's events",
+      "pass": true,
+      "observed": "404"
+    },
+    {
+      "group": "views",
+      "id": "V3",
+      "label": "the agents view lists finance's agents only",
+      "pass": true,
+      "observed": "Some(1)"
+    },
+    {
+      "group": "views",
+      "id": "V4",
+      "label": "blocks: only agents of the project; the block reaches the gateway; lifting it works; members cannot block",
+      "pass": true,
+      "observed": "(400, Object {\"gw-a\": Number(201), \"gw-down\": String(\"connect: Connection refused (os error 111)\")}, 401, 200, 403)"
+    },
+    {
+      "group": "lifecycle",
+      "id": "L1",
+      "label": "when the approver role is removed, the key leaves the gateway",
+      "pass": true,
+      "observed": "Array []"
+    },
+    {
+      "group": "lifecycle",
+      "id": "L2",
+      "label": "a restarted service re-pushes the same bundle and the gateway keeps its release",
+      "pass": true,
+      "observed": "(true, Number(4))"
+    },
+    {
+      "group": "lifecycle",
+      "id": "L3",
+      "label": "archiving reaches the gateway; the project's agents are refused",
+      "pass": true,
+      "observed": "(200, 403)"
+    }
+  ]
+}

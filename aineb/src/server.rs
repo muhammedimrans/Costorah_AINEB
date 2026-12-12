@@ -307,6 +307,10 @@ pub struct Config {
     /// replay, revocation, blocks, rate limits, audiences, MCP rules and platform tiers.
     #[serde(default)]
     pub watch_only: bool,
+    // ---- v2: projects (docs/design/v2-projects.md)
+    /// each project's routes, upstreams and approvers come as signed bundles; see projects_gw.rs
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projects: Option<crate::projects_gw::ProjectsCfg>,
 }
 
 pub struct Secrets {
@@ -481,6 +485,10 @@ struct St {
     // phase 16
     platform: Option<crate::platform::Platform>,
     clf: Option<crate::clf::Clf>,
+    // v2
+    projects: Option<crate::projects_gw::ProjGw>,
+    /// M3: one log file (hash chain, checkpoints) per project
+    paudit: Option<crate::project_audit::ProjectAudit>,
 }
 
 /// One agent as seen by this gateway: who it acts for, how it authenticated, from where, how often.
@@ -537,6 +545,7 @@ struct EvCtx {
     decision: String,
     reason: String,
     approval_id: Option<String>,
+    project: String,
 }
 thread_local! {
     static EV: std::cell::RefCell<EvCtx> = std::cell::RefCell::new(EvCtx::default());
@@ -586,6 +595,9 @@ fn validate_policy(cfg: &Config) -> Result<Derived, String> {
     }
     let mut approvers = HashMap::new();
     for a in &cfg.approvers {
+        if a.name.contains('/') {
+            return Err(format!("approver {}: names have no '/' (project approvers are named <project>/<name>)", a.name));
+        }
         approvers.insert(a.name.clone(), VerifyingKey::from_bytes(&unhex32(&a.pubkey)?).map_err(|e| format!("approver {}: {e}", a.name))?);
     }
     let mut policies = HashMap::new();
@@ -772,6 +784,16 @@ pub(crate) fn build_tls(t: &TlsCfg) -> Result<Arc<rustls::ServerConfig>, String>
     Ok(Arc::new(cfg))
 }
 
+/// v2: an approval counts only from an approver of the agent's own project ("<project>/<name>"); an agent in no
+/// project only takes the gateway's own approvers (names without '/').
+fn approver_fits(a: &Approval, project: Option<&str>) -> bool {
+    let Ok(b) = postcard::from_bytes::<crate::taint::ApprovalBody>(&a.body) else { return false };
+    match project {
+        Some(p) => b.approver.strip_prefix(p).is_some_and(|r| r.starts_with('/')),
+        None => !b.approver.contains('/'),
+    }
+}
+
 pub fn fnv32(s: &str) -> u32 {
     let mut h: u32 = 0x811c9dc5;
     for b in s.bytes() {
@@ -909,6 +931,19 @@ impl Server {
         let audit_vk = audit_sk.verifying_key();
         let mut log = Log::new(audit_sk, sec.mac_key);
         log.set_retain_all(false); // persisted records are dropped from memory (bounded memory for long runs)
+        // v2: projects (signed bundles, verified again here; one that fails stops the start)
+        let projects = match &cfg.projects {
+            Some(p) => Some(crate::projects_gw::ProjGw::open(p)?),
+            None => None,
+        };
+        let mut approvers = approvers;
+        if let Some(pg) = &projects {
+            approvers.extend(pg.approvers());
+        }
+        let paudit = match &projects {
+            Some(_) => Some(crate::project_audit::ProjectAudit::open(&cfg.audit_dir, SigningKey::from_bytes(&sec.audit_sk), sec.mac_key, cfg.checkpoint_every)?),
+            None => None,
+        };
         let engine = Engine::new(approvers, sec.canary_key, log, sec.honey_key, Box::new(|_| Vec::new()));
         std::fs::create_dir_all(&cfg.audit_dir).map_err(|e| format!("audit_dir: {e}"))?;
         let open = |n: &str| OpenOptions::new().create(true).append(true).open(format!("{}/{}", cfg.audit_dir, n)).map_err(|e| format!("{n}: {e}"));
@@ -954,6 +989,8 @@ impl Server {
             seen: Mutex::new(HashMap::new()),
             platform,
             clf,
+            projects,
+            paudit,
             cfg,
         });
         // transparency-log anchoring runs off the request path: checkpoints are queued, the newest is anchored
@@ -1189,6 +1226,40 @@ impl St {
         jr(401, v)
     }
 
+    /// A per-second limit for any key (v2: per project, and per agent on one project route).
+    fn rate_ok_key(&self, key: &str, lim: u32, now: u64) -> bool {
+        let mut r = self.rate.lock().unwrap();
+        if r.len() > 200_000 {
+            r.retain(|_, v| v.0 == now);
+        }
+        let e = r.entry(key.to_string()).or_insert((now, 0));
+        if e.0 != now {
+            *e = (now, 0);
+        }
+        if e.1 >= lim {
+            return false;
+        }
+        e.1 += 1;
+        true
+    }
+
+    /// M3: write a record into a project's own log; a project checkpoint is also written into the gateway's log.
+    #[allow(clippy::too_many_arguments)]
+    fn project_audit(&self, project: &str, actor: &str, action: &str, decision: &str, detail: &[u8], force: bool) {
+        let Some(pa) = &self.paudit else { return };
+        if let Some(a) = pa.append(project, unix_now(), actor, action, decision, detail, force) {
+            self.engine.audit.lock().unwrap().append(unix_now(), "projects", "project.checkpoint", &crate::project_audit::ProjectAudit::anchor_text(&a), b"");
+        }
+    }
+
+    /// The gateway's own approvers plus every project's ("<project>/<name>").
+    fn with_project_approvers(&self, mut a: HashMap<String, VerifyingKey>) -> HashMap<String, VerifyingKey> {
+        if let Some(pg) = &self.projects {
+            a.extend(pg.approvers());
+        }
+        a
+    }
+
     fn rate_ok(&self, agent: &str, now: u64) -> bool {
         let lim = self.live().config.limits.per_agent_rps;
         if lim == 0 {
@@ -1269,6 +1340,11 @@ impl St {
         self.traffic.record(&ctx.agent, &ctx.human, &ctx.route, &decision, b_in, b_out, micros);
         // the path only: a query string can carry what DLP exists to stop
         let path: String = req.path().chars().take(512).collect();
+        // M3: the project's own log gets one record per request (the full target only as a MAC)
+        if !ctx.project.is_empty() {
+            let what = format!("{decision} {} {} {} route={} human={} reason={}", r.status, req.method, path, ctx.route, ctx.human, reason.chars().take(200).collect::<String>());
+            self.project_audit(&ctx.project, &ctx.agent, "request", &what, req.target.as_bytes(), false);
+        }
         self.mgmt.events.publish(crate::mgmt::Event {
             ts: unix_now(),
             kind: "request".into(),
@@ -1282,6 +1358,7 @@ impl St {
             route: ctx.route,
             peer: peer.ip().to_string(),
             approval_id: ctx.approval_id,
+            project: ctx.project,
             bytes_in: b_in,
             bytes_out: b_out,
             ms: Some((micros / 1000).min(u32::MAX as u64) as u32),
@@ -1580,6 +1657,45 @@ impl St {
                 return self.auth_fail_p14(peer, req, code);
             }
         }
+        // v2: the agent's project, from the agent ID the identity service signed (prefixes never overlap). Its
+        // agents only ever see its own routes; agents in no project use the gateway's own routes, or are refused.
+        let proj = match &self.projects {
+            // platform (SaaS) agents have no SPIFFE ID: their configured project
+            Some(pg) => match pg.for_agent(&id.agent).or_else(|| id.kind.starts_with("platform-").then(|| self.platform.as_ref().and_then(|p| p.project_of(&id.agent))).flatten().and_then(|pid| pg.get(&pid))) {
+                Some(b) => Some(b),
+                None if pg.refuse_unassigned => {
+                    self.audit_unauth(peer, req.target.as_bytes(), "deny:NoProject");
+                    ev(|e| e.reason = "no_project".into());
+                    return jr(403, json!({"error":"no_project"}));
+                }
+                None => None,
+            },
+            None => None,
+        };
+        if let Some(p) = &proj {
+            ev(|e| e.project = p.project.clone());
+            if !p.active {
+                self.audit_unauth(peer, req.target.as_bytes(), "deny:ProjectArchived");
+                ev(|e| e.reason = "project_archived".into());
+                return jr(403, json!({"error":"project_archived"}));
+            }
+            if !self.mgmt.blocks.is_empty() {
+                let pid = &p.project;
+                let mut hit = self.mgmt.blocks.check("project", pid, now).map(|_| "BlockedProject");
+                for (a, _) in &id.regs {
+                    if hit.is_none() && self.mgmt.blocks.check("project_agent", &format!("{pid} {a}"), now).is_some() {
+                        hit = Some("BlockedAgentInProject");
+                    }
+                }
+                if hit.is_none() && self.mgmt.blocks.check("project_human", &format!("{pid} {}", id.human), now).is_some() {
+                    hit = Some("BlockedHumanInProject");
+                }
+                if let Some(code) = hit {
+                    ev(|e| e.decision = "blocked".into());
+                    return self.auth_fail(peer, req, code);
+                }
+            }
+        }
         let sess = id.cnf;
         {
             let mut seen = self.seen.lock().unwrap();
@@ -1657,10 +1773,61 @@ impl St {
             return jr(429, json!({"error":"rate_limited"}));
         }
 
-        // 5. route (default deny)
+        if let Some(p) = &proj {
+            if !self.rate_ok_key(&format!("p|{}", p.project), p.rate_per_project, now) {
+                self.m.rate_limited.fetch_add(1, SeqCst);
+                return jr(429, json!({"error":"rate_limited","scope":"project"}));
+            }
+        }
+
+        // 5. route (default deny). A project's agent is matched against its project's routes only.
         let live = self.live();
         let fallback;
-        let route = match live.config.routes.iter().find(|r| route_matches(&r.prefix, req.path()) && (r.methods.is_empty() || r.methods.iter().any(|m| *m == req.method))) {
+        let proj_route_cfg;
+        let proj_route: Option<&crate::projects::ProjectRoute> = match &proj {
+            Some(p) => match p.routes.iter().find(|r| route_matches(&r.prefix, req.path()) && r.methods.iter().any(|m| *m == req.method)) {
+                Some(r) => Some(r),
+                None => {
+                    self.m.no_route.fetch_add(1, SeqCst);
+                    self.engine.audit.lock().unwrap().append(now, &hex(&sess[..4]), "route", &format!("deny:no_route:{}", p.project), req.target.as_bytes());
+                    return jr(404, json!({"error":"no_route"}));
+                }
+            },
+            None => None,
+        };
+        let mut proj_force = false;
+        if let (Some(p), Some(r)) = (&proj, proj_route) {
+            if !self.rate_ok_key(&format!("r|{}|{}|{}", p.project, r.prefix, id.agent), r.rate_per_agent, now) {
+                self.m.rate_limited.fetch_add(1, SeqCst);
+                return jr(429, json!({"error":"rate_limited","scope":"route"}));
+            }
+            match r.rule {
+                crate::projects::Decision::Deny => {
+                    self.m.deny.fetch_add(1, SeqCst);
+                    self.engine.audit.lock().unwrap().append(now, &hex(&sess[..4]), "route", &format!("deny:route_rule:{}", p.project), req.target.as_bytes());
+                    ev(|e| e.route = r.prefix.clone());
+                    return jr(403, json!({"error":"route_denied"}));
+                }
+                crate::projects::Decision::NeedsApproval => proj_force = true,
+                crate::projects::Decision::Allow => {}
+            }
+        }
+        let route = if let Some(r) = proj_route {
+            let effect = match r.effect {
+                crate::projects::Effect::Read => "read",
+                crate::projects::Effect::WriteReversible => "write_reversible",
+                crate::projects::Effect::WriteIrreversible => "write_irreversible",
+                crate::projects::Effect::Money => "money",
+            };
+            let waf = match r.waf {
+                crate::projects::WafMode::Off => "off",
+                crate::projects::WafMode::Monitor => "monitor",
+                crate::projects::WafMode::Enforce => "enforce",
+            };
+            proj_route_cfg = Route { prefix: r.prefix.clone(), methods: r.methods.clone(), effect: effect.into(), response_untrusted: r.response_untrusted, response_sensitive: false, plant_canary: false, waf: Some(waf.into()) };
+            &proj_route_cfg
+        } else {
+            match live.config.routes.iter().find(|r| route_matches(&r.prefix, req.path()) && (r.methods.is_empty() || r.methods.iter().any(|m| *m == req.method))) {
             Some(r) => r,
             None => {
                 self.m.no_route.fetch_add(1, SeqCst);
@@ -1672,10 +1839,16 @@ impl St {
                 fallback = Route { prefix: "/".into(), methods: vec![], effect: "read".into(), response_untrusted: false, response_sensitive: false, plant_canary: false, waf: Some("off".into()) };
                 &fallback
             }
+            }
         };
         ev(|e| e.route = route.prefix.clone());
         let mut effect = parse_effect(&route.effect).unwrap();
-        let pol = live.policies.get(&route.prefix).cloned().unwrap_or_default();
+        // a project route has no gateway policy of its own; it admits platform agents only on the tiers it lists
+        let pol = match proj_route {
+            Some(r) => RoutePolicy { allow_tiers: r.platform_tiers.clone(), ..RoutePolicy::default() },
+            None if proj.is_some() => RoutePolicy::default(),
+            None => live.policies.get(&route.prefix).cloned().unwrap_or_default(),
+        };
         let audit = |action: &str, what: String| {
             self.engine.audit.lock().unwrap().append(now, &hex(&sess[..4]), action, &what, req.target.as_bytes());
         };
@@ -1910,6 +2083,16 @@ impl St {
             }
         };
 
+        // v2: an approval only counts from an approver of the agent's own project ("<project>/<name>"); agents in no
+        //     project only take the gateway's own approvers
+        if let Some(a) = &approval {
+            if !approver_fits(a, proj.as_ref().map(|p| p.project.as_str())) {
+                self.m.deny.fetch_add(1, SeqCst);
+                audit("stepup", "rejected:approver_not_in_project".into());
+                return jr(403, json!({"error":"approval_wrong_project"}));
+            }
+        }
+
         // 7. policy engine: canary scan, taint rules, step-up approval, honeypot sink. The action is the request as
         //    the agent signed it (approvals bind to that), not the redacted body.
         let action = Action { method: req.method.clone(), path: req.target.clone(), body: req.body.clone(), effect };
@@ -1930,7 +2113,7 @@ impl St {
                         return jr(403, json!({"error":"approval_denied","approval_id":id}));
                     }
                 }
-                match self.mgmt.inbox.approved_for(&sess, &ah, epoch, now) {
+                match self.mgmt.inbox.approved_for(&sess, &ah, epoch, now).filter(|(_, a)| approver_fits(a, proj.as_ref().map(|p| p.project.as_str()))) {
                     Some((id, a)) => {
                         inbox_used = Some(id);
                         Some(a)
@@ -1939,7 +2122,7 @@ impl St {
                 }
             }
         };
-        let out = self.engine.authorize_with(sess, &action, approval.as_ref(), now, force_approval);
+        let out = self.engine.authorize_with(sess, &action, approval.as_ref(), now, force_approval || proj_force);
         if let Some(id) = &inbox_used {
             let ok = out.decision == Decision::Allow && out.forwarded;
             self.mgmt.inbox.finish(id, ok, &out.reason);
@@ -1986,6 +2169,7 @@ impl St {
                         status: String::new(),
                         agent: id.agent.clone(),
                         human: id.human.clone(),
+                        project: proj.as_ref().map(|p| p.project.clone()),
                         method: req.method.clone(),
                         path: req.target.clone(),
                         route: route.prefix.clone(),
@@ -2021,11 +2205,14 @@ impl St {
             Some(t) => format!("tools/call:{t}"),
             None => route.effect.clone(),
         };
-        let up = match self.forward(req, &body_out, &id, &sess, &pol, &scope, pol.mcp.is_some(), now) {
+        let up = match self.forward(req, &body_out, &id, &sess, &pol, &scope, pol.mcp.is_some(), now, proj_route) {
             Ok(u) => u,
             Err(why) => {
                 self.m.upstream_err.fetch_add(1, SeqCst);
                 audit("upstream", format!("error:{why}"));
+                if why == "upstream_refused" {
+                    return jr(502, json!({"error":"upstream_refused"}));
+                }
                 return jr(502, json!({"error":"upstream_error"}));
             }
         };
@@ -2179,13 +2366,22 @@ impl St {
 
     // ---------------------------------------------------------------- upstream
     #[allow(clippy::too_many_arguments)]
-    fn forward(&self, req: &Request, body: &[u8], id: &Ident, sess: &[u8; 32], pol: &RoutePolicy, scope: &str, mcp: bool, now: u64) -> Result<Up, &'static str> {
+    #[allow(clippy::too_many_arguments)]
+    fn forward(&self, req: &Request, body: &[u8], id: &Ident, sess: &[u8; 32], pol: &RoutePolicy, scope: &str, mcp: bool, now: u64, proj_route: Option<&crate::projects::ProjectRoute>) -> Result<Up, &'static str> {
         let lim = &self.cfg.limits;
-        let mut s = TcpStream::connect_timeout(&self.upstream, Duration::from_millis(lim.upstream_connect_ms)).map_err(|_| "connect")?;
-        let _ = s.set_read_timeout(Some(Duration::from_millis(lim.upstream_read_ms)));
-        let _ = s.set_write_timeout(Some(Duration::from_millis(lim.upstream_read_ms)));
+        // v2: a project route has its own upstream, checked on this connection (after DNS) against the baseline
+        let (mut s, host): (Box<dyn crate::projects_gw::Rw>, String) = match (proj_route, &self.projects) {
+            (Some(r), Some(pg)) => pg.connect(r, lim.upstream_connect_ms, lim.upstream_read_ms)?,
+            (Some(_), None) => return Err("upstream_refused"),
+            (None, _) => {
+                let s = TcpStream::connect_timeout(&self.upstream, Duration::from_millis(lim.upstream_connect_ms)).map_err(|_| "connect")?;
+                let _ = s.set_read_timeout(Some(Duration::from_millis(lim.upstream_read_ms)));
+                let _ = s.set_write_timeout(Some(Duration::from_millis(lim.upstream_read_ms)));
+                (Box::new(s), self.upstream.to_string())
+            }
+        };
         // HTTP/1.0 + Connection: close => the upstream cannot answer with chunked encoding
-        let mut head = format!("{} {} HTTP/1.0\r\nHost: {}\r\n", req.method, req.target, self.upstream);
+        let mut head = format!("{} {} HTTP/1.0\r\nHost: {}\r\n", req.method, req.target, host);
         let legacy = self.cfg.txn.as_ref().map(|t| t.legacy_headers).unwrap_or(true);
         if legacy {
             // phase 1-13 behaviour, or migration: unsigned identity headers
@@ -2228,9 +2424,14 @@ impl St {
         s.write_all(&bytes).map_err(|_| "write")?;
         let limit = lim.max_upstream_response as u64 + 16384;
         let mut buf = Vec::new();
-        let got = s.take(limit).read_to_end(&mut buf);
+        let got = (&mut s).take(limit).read_to_end(&mut buf);
         self.traffic.upstream(bytes.len(), buf.len());
-        got.map_err(|_| "read")?;
+        match got {
+            // a TLS upstream may close without close_notify after a complete HTTP/1.0 answer
+            Err(_) if proj_route.is_some_and(|r| r.tls) && !buf.is_empty() => {}
+            Err(_) => return Err("read"),
+            Ok(_) => {}
+        }
         if buf.len() as u64 >= limit {
             return Err("too_large");
         }
@@ -2503,16 +2704,75 @@ impl St {
                 match self.mgmt.blocks.remove(k, sub, now) {
                     Ok(Some(b)) => {
                         self.admin_event(role, "block.remove", &format!("{k}:{sub}"), "");
+                        if k.starts_with("project") {
+                            let pid = sub.split(' ').next().unwrap_or("");
+                            self.project_audit(pid, role, "block.remove", &format!("{k} {sub}"), b"", false);
+                        }
                         jr(200, json!({"removed": b}))
                     }
                     Ok(None) => bad(404, "not_found", "no such block"),
                     Err(e) => bad(500, "persist_failed", e),
                 }
             }
+            // v2: signed project bundles
+            ("GET", ["projects"]) => match &self.projects {
+                None => bad(404, "not_found", "projects are not enabled on this gateway"),
+                Some(pg) => jr(200, json!({"projects": pg.list().iter().map(|b| json!({"project": b.project, "seq": b.seq, "agent_prefix": b.agent_prefix, "active": b.active, "routes": b.routes.len(), "approvers": b.approvers.len()})).collect::<Vec<_>>()})),
+            },
+            ("GET", ["projects", pid, "audit"]) => match &self.paudit {
+                None => bad(404, "not_found", "projects are not enabled on this gateway"),
+                Some(pa) => {
+                    if let Some(a) = pa.checkpoint_now(pid) {
+                        self.engine.audit.lock().unwrap().append(now, "projects", "project.checkpoint", &crate::project_audit::ProjectAudit::anchor_text(&a), b"");
+                    }
+                    match pa.export(pid) {
+                        Some((recs, cps)) => jr(200, json!({"project": pid, "gw_id": self.cfg.gw_id, "pubkey": hex(self.audit_vk.as_bytes()), "records": recs, "checkpoints": cps})),
+                        None => bad(404, "not_found", "no log for that project on this gateway"),
+                    }
+                }
+            },
+            ("GET", ["projects", pid]) => match self.projects.as_ref().and_then(|pg| pg.get(pid)) {
+                None => bad(404, "not_found", "no such project on this gateway"),
+                Some(b) => jr(200, serde_json::to_value(&*b).unwrap()),
+            },
+            ("POST", ["projects", "release"]) => {
+                if role != "admin" {
+                    return bad(403, "forbidden", "viewer tokens cannot change anything");
+                }
+                let Some(pg) = &self.projects else { return bad(404, "not_found", "projects are not enabled on this gateway") };
+                let sb: crate::projects::SignedBundle = match serde_json::from_value(body()) {
+                    Ok(x) => x,
+                    Err(e) => return bad(400, "invalid_request", format!("{{bundle, sig}}: {e}")),
+                };
+                match pg.install(&sb) {
+                    Ok((changed, b)) => {
+                        if changed {
+                            let live = self.live();
+                            if let Ok(d) = validate_policy(&live.config) {
+                                self.engine.set_approvers(self.with_project_approvers(d.approvers));
+                            }
+                            self.admin_event(role, "project.release", &b.project, &format!("release {} ({} routes{})", b.seq, b.routes.len(), if b.active { "" } else { ", archived" }));
+                            self.project_audit(&b.project, role, "project.release", &format!("release {} routes={} approvers={} active={}", b.seq, b.routes.len(), b.approvers.len(), b.active), sb.bundle.as_bytes(), true);
+                        }
+                        jr(200, json!({"project": b.project, "seq": b.seq, "changed": changed}))
+                    }
+                    Err((st, code, why)) => {
+                        self.admin_event(role, "project.release_refused", code, &why);
+                        bad(st, code, why)
+                    }
+                }
+            }
             ("GET", ["approvals"]) => {
                 let q = query(req);
                 let st = q.get("status").map(|s| s.as_str());
-                jr(200, json!({"approvals": self.mgmt.inbox.list(st, now), "approvers": self.engine.approver_names()}))
+                // v2: ?project=<id> lists that project's held requests and approvers only
+                let mut list = self.mgmt.inbox.list(st, now);
+                let mut names = self.engine.approver_names();
+                if let Some(p) = q.get("project") {
+                    list.retain(|x| x.project.as_deref() == Some(p.as_str()));
+                    names.retain(|n| n.strip_prefix(p.as_str()).is_some_and(|r| r.starts_with('/')));
+                }
+                jr(200, json!({"approvals": list, "approvers": names}))
             }
             ("GET", ["approvals", id]) => match self.mgmt.inbox.get(id, now) {
                 Some(p) => jr(200, serde_json::to_value(p).unwrap()),
@@ -2524,6 +2784,9 @@ impl St {
                 match self.mgmt.inbox.deny(id, role, &note, now) {
                     Ok(p) => {
                         self.admin_event(role, "approval.deny", &p.agent, &format!("{id} {}", p.path));
+                        if let Some(pid) = &p.project {
+                            self.project_audit(pid, role, "approval.deny", &format!("{id} {} {} agent={} reason={note}", p.method, p.path, p.agent), b"", false);
+                        }
                         jr(200, serde_json::to_value(p).unwrap())
                     }
                     Err("not_found") => bad(404, "not_found", "no such approval"),
@@ -2687,7 +2950,7 @@ impl St {
         let kind = b["kind"].as_str().unwrap_or("");
         let subject = b["subject"].as_str().unwrap_or("");
         if !crate::mgmt::valid_block_kind(kind) {
-            return bad(400, "invalid_request", "kind: agent | human | credential");
+            return bad(400, "invalid_request", "kind: agent | human | credential | project | project_agent | project_human");
         }
         if !crate::mgmt::valid_subject(kind, subject) {
             return bad(400, "invalid_request", "subject: 1-512 printable characters (credential: 32 lowercase hex, the token's jti)");
@@ -2705,6 +2968,10 @@ impl St {
             return bad(500, "persist_failed", e);
         }
         self.admin_event(role, "block.add", &format!("{kind}:{subject}"), &reason);
+        if kind.starts_with("project") {
+            let pid = subject.split(' ').next().unwrap_or("");
+            self.project_audit(pid, role, "block.add", &format!("{kind} {subject} reason={reason}"), b"", false);
+        }
         jr(201, json!({"block": blk, "scope": "this gateway"}))
     }
 
@@ -2716,6 +2983,12 @@ impl St {
         let Some(ap) = b["approval"].as_str().and_then(parse_approval) else {
             return bad(400, "invalid_request", "approval: the approver's signed approval (aineb-tool approve, or the X-Aineb-Approval header value)");
         };
+        // v2: only an approver of the held request's own project
+        let project = self.mgmt.inbox.get(id, now).and_then(|p| p.project);
+        if !approver_fits(&ap, project.as_deref()) {
+            self.admin_event(role, "approval.reject", id, "approver_not_in_project");
+            return bad(403, "approval_wrong_project", "this approver does not belong to the held request's project");
+        }
         // the signature decides, not the admin token: only a configured approver's key can approve
         let (approver, exp) = match self.engine.verify_approval(&ap, &sess, &ah, epoch, now) {
             Ok(x) => x,
@@ -2727,6 +3000,9 @@ impl St {
         match self.mgmt.inbox.approve(id, ap, &approver, exp, now) {
             Ok(p) => {
                 self.admin_event(role, "approval.approve", &p.agent, &format!("{id} {} by {approver}", p.path));
+                if let Some(pid) = &p.project {
+                    self.project_audit(pid, &approver, "approval.approve", &format!("{id} {} {} agent={}", p.method, p.path, p.agent), b"", false);
+                }
                 jr(200, serde_json::to_value(p).unwrap())
             }
             Err(e) => bad(409, e, "the approval changed state"),
@@ -2809,7 +3085,7 @@ impl St {
             }
         }
         let full = serde_json::to_value(&new).unwrap();
-        self.engine.set_approvers(d.approvers);
+        self.engine.set_approvers(self.with_project_approvers(d.approvers));
         *self.live.write().unwrap() = Arc::new(Live { config: new, version: version.clone(), policies: d.policies });
         let note: String = note.chars().take(500).collect();
         let rec = crate::mgmt::ReleaseRec { seq: 0, version: version.clone(), previous: Some(cur.version.clone()), ts: unix_now(), actor: role.into(), source: source.into(), note: note.clone(), signed_version, changes: changes.clone() };

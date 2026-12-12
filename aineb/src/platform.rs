@@ -47,6 +47,10 @@ pub struct PlatformAgent {
     /// MCP tools this agent may call (unset: whatever the route allows)
     #[serde(default)]
     pub tools: Option<Vec<String>>,
+    /// v2 (M4): the project this platform agent belongs to (it has no SPIFFE ID to map by prefix). It then sees only
+    /// that project's routes, and only routes that admit its tier (`platform_tiers`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -241,6 +245,9 @@ impl Platform {
                 if !a.agent.starts_with("platform:") {
                     return Err(format!("platform {}: agent for client {cid} must be named platform:...", i.name));
                 }
+                if a.project.as_deref().is_some_and(|p| !crate::projects::valid_project_id(p)) {
+                    return Err(format!("platform {}: agent {}: project is not a valid project id", i.name, a.agent));
+                }
                 if a.sponsor.is_none() && i.human_claim.is_none() {
                     return Err(format!("platform {}: agent {} has no accountable human (set human_claim or a sponsor)", i.name, a.agent));
                 }
@@ -249,6 +256,11 @@ impl Platform {
             iss.push(Iss { algs, keys: KeySource::new(i.keys.clone(), KeySetKind::Oidc)?, cidrs: i.source_cidrs.iter().map(|c| parse_cidr(c)).collect::<Result<_, _>>()?, cfg: i.clone() });
         }
         Ok(Platform { iss, public_base: cfg.public_base.trim_end_matches('/').to_string(), rate_per_min: cfg.rate_per_min })
+    }
+
+    /// v2 (M4): the project a platform agent belongs to, if any.
+    pub fn project_of(&self, agent: &str) -> Option<String> {
+        self.iss.iter().flat_map(|i| i.cfg.agents.values()).find(|a| a.agent == agent).and_then(|a| a.project.clone())
     }
 
     /// Authenticate a platform agent from `Authorization: Bearer|DPoP <token>` (+ `DPoP: <proof>`).

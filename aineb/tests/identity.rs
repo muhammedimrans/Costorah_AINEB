@@ -281,7 +281,7 @@ fn idsvc_cfg(entra_keys: KeySourceCfg, okta_file: &str, bundle_file: &str) -> Id
         token_ttl_secs: 120,
         human_issuers: vec![
             HumanIssuerCfg {
-                name: "entra".into(),
+                email_claim: None,                name: "entra".into(),
                 issuer: ENTRA_ISS.into(),
                 audience: API_AUD.into(),
                 algs: vec!["RS256".into()],
@@ -293,7 +293,7 @@ fn idsvc_cfg(entra_keys: KeySourceCfg, okta_file: &str, bundle_file: &str) -> Id
                 max_lifetime_secs: 3600,
             },
             HumanIssuerCfg {
-                name: "okta".into(),
+                email_claim: None,                name: "okta".into(),
                 issuer: OKTA_ISS.into(),
                 audience: API_AUD.into(),
                 algs: vec!["RS256".into()],

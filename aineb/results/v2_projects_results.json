@@ -1,0 +1,343 @@
+{
+  "suite": "v2 M1: projects service (isolation, approvals, keys, log)",
+  "total": 48,
+  "passed": 48,
+  "checks": [
+    {
+      "group": "request",
+      "id": "R1",
+      "label": "the owner requests finance",
+      "pass": true,
+      "observed": "201"
+    },
+    {
+      "group": "request",
+      "id": "R2",
+      "label": "the owner requests support",
+      "pass": true,
+      "observed": "201"
+    },
+    {
+      "group": "request",
+      "id": "R3",
+      "label": "an agent prefix inside finance's is refused",
+      "pass": true,
+      "observed": "String(\"prefix_overlaps\")"
+    },
+    {
+      "group": "request",
+      "id": "R4",
+      "label": "nobody can request a project in someone else's name",
+      "pass": true,
+      "observed": "403"
+    },
+    {
+      "group": "request",
+      "id": "R5",
+      "label": "an agent prefix outside the company's root is refused",
+      "pass": true,
+      "observed": "String(\"bad_agent_prefix\")"
+    },
+    {
+      "group": "request",
+      "id": "R6",
+      "label": "three admins in a request are refused",
+      "pass": true,
+      "observed": "String(\"bad_admins\")"
+    },
+    {
+      "group": "request",
+      "id": "R7",
+      "label": "a requested project is invisible to people not named in it",
+      "pass": true,
+      "observed": "404"
+    },
+    {
+      "group": "request",
+      "id": "R8",
+      "label": "a named admin can see the request but not approve it",
+      "pass": true,
+      "observed": "403"
+    },
+    {
+      "group": "request",
+      "id": "R9",
+      "label": "rejecting needs a reason",
+      "pass": true,
+      "observed": "String(\"reason_required\")"
+    },
+    {
+      "group": "request",
+      "id": "R10",
+      "label": "the company admin approves both",
+      "pass": true,
+      "observed": "(200, 200)"
+    },
+    {
+      "group": "auth",
+      "id": "A1",
+      "label": "naming a person without the console token is refused",
+      "pass": true,
+      "observed": "401"
+    },
+    {
+      "group": "people",
+      "id": "P1",
+      "label": "the owner adds a member and an approver",
+      "pass": true,
+      "observed": "(200, 200)"
+    },
+    {
+      "group": "people",
+      "id": "T19",
+      "label": "a third project admin is refused",
+      "pass": true,
+      "observed": "String(\"too_many_admins\")"
+    },
+    {
+      "group": "people",
+      "id": "P2",
+      "label": "a project admin cannot add people",
+      "pass": true,
+      "observed": "403"
+    },
+    {
+      "group": "people",
+      "id": "P3",
+      "label": "nobody becomes owner through the members list",
+      "pass": true,
+      "observed": "400"
+    },
+    {
+      "group": "people",
+      "id": "P4",
+      "label": "the owner cannot be removed before ownership moves",
+      "pass": true,
+      "observed": "String(\"transfer_owner_first\")"
+    },
+    {
+      "group": "isolation",
+      "id": "T16",
+      "label": "people in one project get 404 for everything of the other (reads and writes)",
+      "pass": true,
+      "observed": "[]"
+    },
+    {
+      "group": "isolation",
+      "id": "T16b",
+      "label": "the project list shows only your own",
+      "pass": true,
+      "observed": "[\"finance\"]"
+    },
+    {
+      "group": "isolation",
+      "id": "T16c",
+      "label": "a company admin sees all",
+      "pass": true,
+      "observed": "2"
+    },
+    {
+      "group": "changes",
+      "id": "C1",
+      "label": "a project admin proposes a new route: loosens",
+      "pass": true,
+      "observed": "(String(\"loosens\"), 201)"
+    },
+    {
+      "group": "changes",
+      "id": "T20",
+      "label": "the author cannot approve their own loosening change",
+      "pass": true,
+      "observed": "String(\"someone other than the author must approve a change that loosens security\")"
+    },
+    {
+      "group": "changes",
+      "id": "C2",
+      "label": "the owner cannot approve route changes",
+      "pass": true,
+      "observed": "403"
+    },
+    {
+      "group": "changes",
+      "id": "C3",
+      "label": "the other admin approves: watch-only first",
+      "pass": true,
+      "observed": "String(\"watching\")"
+    },
+    {
+      "group": "changes",
+      "id": "C4",
+      "label": "enforcing makes release 1",
+      "pass": true,
+      "observed": "Number(1)"
+    },
+    {
+      "group": "changes",
+      "id": "C5",
+      "label": "members read the live routes",
+      "pass": true,
+      "observed": "Number(1)"
+    },
+    {
+      "group": "changes",
+      "id": "C6",
+      "label": "a member cannot propose",
+      "pass": true,
+      "observed": "403"
+    },
+    {
+      "group": "changes",
+      "id": "C7",
+      "label": "allow -> needs approval tightens and the author applies it at once (release 2)",
+      "pass": true,
+      "observed": "(String(\"tightens\"), Number(2))"
+    },
+    {
+      "group": "changes",
+      "id": "C8",
+      "label": "a money route is high risk",
+      "pass": true,
+      "observed": "String(\"high\")"
+    },
+    {
+      "group": "changes",
+      "id": "T21",
+      "label": "the other project admin cannot approve a high-risk change",
+      "pass": true,
+      "observed": "String(\"a company admin must approve a high-risk change\")"
+    },
+    {
+      "group": "changes",
+      "id": "C9",
+      "label": "a company admin approves, a project admin enforces (release 3)",
+      "pass": true,
+      "observed": "(200, Number(3))"
+    },
+    {
+      "group": "upstreams",
+      "id": "U1",
+      "label": "internal upstreams are refused when proposed, in every spelling",
+      "pass": true,
+      "observed": "[(\"169.254.169.254:80\", 400, \"upstream_refused\"), (\"0xa9.0xfe.0xa9.0xfe:80\", 400, \"upstream_refused\"), (\"[::ffff:10.0.0.1]:80\", 400, \"upstream_refused\"), (\"metadata.google.internal:80\", 400, \"upstream_refused\"), (\"127.1:80\", 400, \"upstream_refused\"), (\"10.20.1.5:80\", 400, \"upstream_refused\")]"
+    },
+    {
+      "group": "upstreams",
+      "id": "U2",
+      "label": "an internal address the baseline allows is accepted as high risk",
+      "pass": true,
+      "observed": "String(\"high\")"
+    },
+    {
+      "group": "changes",
+      "id": "C10",
+      "label": "showing request bodies to members is high risk",
+      "pass": true,
+      "observed": "String(\"high\")"
+    },
+    {
+      "group": "changes",
+      "id": "C11",
+      "label": "a change proposed before another release went live is stale",
+      "pass": true,
+      "observed": "String(\"stale\")"
+    },
+    {
+      "group": "changes",
+      "id": "C12",
+      "label": "a rollback is a change like any other, with its risk computed",
+      "pass": true,
+      "observed": "String(\"loosens\")"
+    },
+    {
+      "group": "keys",
+      "id": "K1",
+      "label": "a project admin creates a key, shown once",
+      "pass": true,
+      "observed": "201"
+    },
+    {
+      "group": "keys",
+      "id": "K2",
+      "label": "the key list never contains the secret",
+      "pass": true,
+      "observed": "1"
+    },
+    {
+      "group": "keys",
+      "id": "K3",
+      "label": "the key reads its project",
+      "pass": true,
+      "observed": "200"
+    },
+    {
+      "group": "keys",
+      "id": "T18a",
+      "label": "the key gets 404 for another project",
+      "pass": true,
+      "observed": "[404, 404, 404, 404]"
+    },
+    {
+      "group": "keys",
+      "id": "K4",
+      "label": "the key proposes a change",
+      "pass": true,
+      "observed": "201"
+    },
+    {
+      "group": "keys",
+      "id": "T18b",
+      "label": "the key cannot approve, change people or make keys (403)",
+      "pass": true,
+      "observed": "[403, 403, 403]"
+    },
+    {
+      "group": "keys",
+      "id": "K5",
+      "label": "a revoked key is refused",
+      "pass": true,
+      "observed": "401"
+    },
+    {
+      "group": "keys",
+      "id": "K6",
+      "label": "a wrong secret is refused",
+      "pass": true,
+      "observed": "401"
+    },
+    {
+      "group": "people",
+      "id": "P5",
+      "label": "after the owner moves to fa1, fa1 can remove fo",
+      "pass": true,
+      "observed": "(200, 200)"
+    },
+    {
+      "group": "people",
+      "id": "P6",
+      "label": "the removed person no longer sees the project",
+      "pass": true,
+      "observed": "404"
+    },
+    {
+      "group": "log",
+      "id": "L1",
+      "label": "a second instance on the same log sees the same state",
+      "pass": true,
+      "observed": "Number(4)"
+    },
+    {
+      "group": "archive",
+      "id": "AR1",
+      "label": "the owner asks to archive, a company admin archives, nothing changes after",
+      "pass": true,
+      "observed": "(200, String(\"archived\"), 409)"
+    },
+    {
+      "group": "log",
+      "id": "L2",
+      "label": "a tampered log stops the service from starting",
+      "pass": true,
+      "observed": "\"/tmp/aineb-p15-3692-v2-projects/state/projects.log line 1: the hash chain is broken; refusing to start\""
+    }
+  ]
+}
